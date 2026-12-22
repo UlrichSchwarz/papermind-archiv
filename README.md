@@ -6,6 +6,16 @@ Lokales Dokumentenarchiv mit Volltextsuche, OCR, Galerie, E-Mail-Import, Zugriff
   <img src="papermind-social.png" width="360" alt="Papermind – Dein Archiv. Deine Daten. Backups mit hybrider Post-Quanten-Verschlüsselung">
 </p>
 
+## Einblicke
+
+Alle Bilder zeigen ein Beispielarchiv mit erfundenen Belegen.
+
+![Dashboard mit Arbeitslisten und Eingängen der letzten sieben Tage](bilder/uebersicht.png)
+
+| Galerie | Suche und Dokumentansicht |
+| --- | --- |
+| ![Galerie mit Vorschaubildern und Tags](bilder/galerie.png) | ![Trefferliste mit geöffneter Beispielrechnung](bilder/dokument.png) |
+
 ## Funktionen im Überblick
 
 Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrekturen mit separaten Dateien. So lässt sich ein Scan lesbarer machen, ohne die eingegangene Datei zu verändern.
