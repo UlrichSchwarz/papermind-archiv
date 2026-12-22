@@ -1,0 +1,201 @@
+"""One-shot polling. No recursive traversal and no source removal in copy mode."""
+
+import fcntl
+import os
+import tempfile
+import time
+from pathlib import Path
+
+from .core import LIMIT, checksum, event
+from .isolation import sandbox
+
+
+def identity(path):
+    st = path.lstat()
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+
+
+def scan(store, directory, *, consume=False, test_directory=False):
+    source = Path(directory).absolute()
+    if source.is_symlink() or not source.is_dir() or (not test_directory and not source.is_mount()):
+        raise RuntimeError("Scannereingang ist nicht eingehängt.")
+    if test_directory and not source.resolve().is_relative_to(store.home / "testeingang"):
+        raise ValueError("Für Tests nur den separaten Testeingang im Datenverzeichnis verwenden.")
+    results = []
+    with (store.home / "scanner.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for path in source.iterdir():
+            if path.is_symlink() or path.suffix.lower() != ".pdf" or not path.is_file():
+                continue
+            try:
+                before = identity(path)
+                if time.time() - before[3] / 1e9 < 180:
+                    continue
+                if before[2] == 0 or before[2] > LIMIT:
+                    raise ValueError("Ungültige Dateigröße.")
+                with tempfile.TemporaryDirectory(dir=store.home / "tmp") as work:
+                    local = Path(work) / "scan.pdf"
+                    with (
+                        os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as f,
+                        local.open("xb") as temp,
+                    ):
+                        while block := f.read(1024**2):
+                            if temp.tell() + len(block) > LIMIT:
+                                raise ValueError("Datei zu groß.")
+                            temp.write(block)
+                    sha = checksum(local)
+                    if before != identity(path) or sha != checksum(path):
+                        raise ValueError("Datei hat sich verändert.")
+                    with store.connect() as db:
+                        imported = db.execute(
+                            "SELECT doc FROM imports WHERE source=? AND sha=? AND doc IS NOT NULL LIMIT 1",
+                            (str(path), sha),
+                        ).fetchone()
+                    if imported and not consume:
+                        continue
+                    sandbox(Path(work), local, check=True)
+                    with local.open("rb") as f:
+                        doc, status = store.ingest(f, path.name, str(path), expected=sha)
+                    if consume:
+                        with store.connect() as db:
+                            if checksum(store.original(db, doc)) != sha:
+                                raise ValueError("Original nicht bestätigt.")
+                        if (
+                            before != identity(path)
+                            or sha != checksum(path)
+                            or before != identity(path)
+                        ):
+                            raise ValueError("Quelle hat sich verändert. Kein Entfernen.")
+                        path.unlink()
+                        with store.connect(True) as db:
+                            event(db, doc, "Scanner quittiert")
+                    results.append((doc, status))
+            except (OSError, ValueError, RuntimeError) as exc:
+                msg = (
+                    str(exc) if isinstance(exc, (ValueError, RuntimeError)) else type(exc).__name__
+                )
+                with store.connect(True) as db:
+                    previous = db.execute(
+                        "SELECT status FROM imports WHERE source=? ORDER BY id DESC LIMIT 1",
+                        (str(path),),
+                    ).fetchone()
+                    if not previous or previous[0] != msg:
+                        db.execute(
+                            "INSERT INTO imports(source,status) VALUES (?,?)", (str(path), msg)
+                        )
+                results.append((None, msg))
+    return results
+
+
+def valid_folder(value):
+    if not isinstance(value, str) or len(value) > 400:
+        return False
+    return value == "" or all(
+        part
+        and part == part.strip()
+        and not part.startswith(".")
+        and not any(ord(c) < 32 or c in '\\:*?"<>|' for c in part)
+        and len(part.encode()) <= 255
+        for part in value.split("/")
+    )
+
+
+def scanner_control(home, *, status=None, request=None):
+    """Exchange only folder settings with the local distributor, outside the archive DB."""
+    import json
+    import secrets
+
+    path = Path(home) / "scanner-control.json"
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(path.read_text()) if path.exists() else {}
+        now = int(time.time())
+        if status is not None:
+            data["status"] = {**status, "at": now}
+            if status["receipt"] == data.get("pending", {}).get("id"):
+                data.pop("pending", None)
+        if request is not None:
+            last = data.get("status", {})
+            if not 0 <= now - last.get("at", 0) <= 180:
+                raise ValueError("Scannerverteiler nicht erreichbar. Bitte Verbindung prüfen.")
+            if data.get("pending") and data["pending"]["expires"] >= now:
+                raise ValueError("Ein Auftrag läuft bereits. Bitte kurz warten.")
+            if not valid_folder(request.folder) or request.root not in last["roots"]:
+                raise ValueError("Nur vorhandene Unterordner innerhalb der Freigabe angeben.")
+            if request.revision != last["revision"]:
+                raise ValueError("Der Eingang wurde geändert. Bitte neu laden.")
+            if request.apply and not (
+                last.get("result") == "checked"
+                and last["receipt"] == request.check
+                and last["target"] == [request.root, request.folder]
+                and last["until"] >= now
+            ):
+                raise ValueError("Bitte den gewünschten Ordner erneut prüfen.")
+            data["pending"] = {
+                **request.model_dump(),
+                "id": secrets.token_hex(16),
+                "expires": now + 120,
+            }
+        if status is not None or request is not None:
+            with tempfile.NamedTemporaryFile(dir=home, delete=False) as out:
+                out.write(json.dumps(data).encode())
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(out.name, path)
+        return data
+
+
+def scanner_bridge():
+    import json
+    import sys
+
+    home = Path(os.environ["ARCHIV_HOME"])
+    message = json.load(sys.stdin)
+    state = scanner_control(home, status=message)
+    print(json.dumps(state.get("pending")))
+
+
+WAITING = {
+    "password": (
+        "Passwortgeschütztes PDF",
+        "Papermind kann diese PDF nicht öffnen, weil sie mit einem Passwort gesperrt ist. Speichere sie ohne Passwort und lege die neue Datei in den Scannerordner.",
+    ),
+    "pages": (
+        "Mehr als 200 Seiten oder leer",
+        "Papermind nimmt PDFs mit 1 bis 200 Seiten an. Teile die Datei auf und lege die Teile in den Scannerordner.",
+    ),
+    "size": (
+        "Leer oder größer als 100 MB",
+        "Papermind nimmt Dateien bis 100 MB an. Scanne das Dokument in mehreren Teilen oder mit geringerer Auflösung.",
+    ),
+    "damaged": (
+        "PDF beschädigt",
+        "Teile dieser PDF lassen sich nicht lesen. Scanne das Dokument noch einmal, wenn du es noch hast.",
+    ),
+    "incomplete": (
+        "PDF unvollständig",
+        "Diese PDF hört mittendrin auf. Wahrscheinlich wurde der Scan unterbrochen. Scanne das Dokument noch einmal.",
+    ),
+    "server": (
+        "Übernahme fehlgeschlagen",
+        "Papermind konnte diese Datei seit mindestens 15 Minuten nicht übernehmen. Das liegt nicht an der Datei. Lass sie im Scannerordner liegen und prüfe, ob TrueNAS läuft.",
+    ),
+}
+
+
+def waiting_scans(home):
+    """Files still in the scanner folder. Shown only to the owner, never stored in the archive."""
+    import json
+
+    try:
+        rows = json.loads((Path(home) / "scanner-control.json").read_bytes())["status"]["waiting"]
+        return [
+            {
+                "name": Path(row["name"]).name[:240],
+                "reason": "Scannereingang · " + WAITING[row["reason"]][0],
+                "help": WAITING[row["reason"]][1] + " Die Datei liegt weiterhin im Scannerordner.",
+            }
+            for row in rows[:20]
+        ]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []

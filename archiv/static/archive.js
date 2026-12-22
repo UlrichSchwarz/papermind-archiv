@@ -1,0 +1,1613 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const fmt = (v) => (v ? v.split("-").reverse().join(".") : "Ohne Datum");
+const berlinDate = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric"
+});
+function resultDate(item) {
+  if (!filter.sort.value.startsWith("imported_")) return fmt(item.day);
+  const stamp = new Date(item.imported);
+  return Number.isFinite(stamp.getTime()) ? "Eingang " + berlinDate.format(stamp) : "Ohne Eingangsdatum";
+}
+const opts = (items) =>
+  items
+    .map((x) => '<option value="' + esc(x) + '">' + esc(x) + "</option>")
+    .join("");
+const form = $("filters"),
+  filter = form.elements,
+  modal = $("modal");
+const names = {
+  title: "Titel",
+  party: "Absender",
+  kind: "Typ",
+  day: "Dokumentdatum",
+  reference: "Referenz",
+  amount: "Betrag",
+  currency: "Währung",
+  due: "Fälligkeit",
+  tags: "Tags",
+};
+const stages = {
+  queued: "Wartet auf Erkennung",
+  working: "Erkennung läuft",
+  quarantine: "Verarbeitung gesperrt",
+  error: "Prüfung erforderlich",
+};
+const initial = location.hash.match(/^#doc-(\d+)(?:-page-(\d+))?$/);
+let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashboard" ? "dashboard" : location.hash === "#kurzfassungen" ? "summaries" : location.hash === "#fotos" ? "photos" : "all",
+  current = Number(initial?.[1]) || 0,
+  page = Number(initial?.[2]) || 1,
+  offset = 0,
+  activeFilter = null,
+  catalog,
+  doc,
+  result,
+  editing = false,
+  request = 0,
+  selection = 0,
+  messageTimer,
+  debounce;
+function failure(message, technical = "") {
+  return Object.assign(Error(message), { technical });
+}
+function describe(target, message, technical) {
+  target.textContent = message;
+  if (!technical) return;
+  const box = document.createElement("details"), title = document.createElement("summary");
+  title.textContent = "Technische Details";
+  box.className = "technical";
+  box.append(title, technical);
+  target.append(box);
+}
+function helpBox({title, what, step}) {
+  return '<div class="helpBox"><strong>'+esc(title)+'</strong><p>'+esc(what)+'</p>'+
+    (step ? '<p><b>Was du tun kannst</b> '+esc(step)+'</p>' : "")+'</div>';
+}
+// Problems first in plain language. Keep opened details open across refreshes.
+function explainPanel(target, problems, technical) {
+  const open = target.querySelector(":scope > details")?.open;
+  target.innerHTML = problems.length
+    ? problems.map(helpBox).join("")+'<details'+(open?" open":"")+'><summary>Technische Details</summary>'+technical+'</details>'
+    : technical;
+}
+function notice(message, technical) {
+  clearTimeout(messageTimer);
+  if (modal.open) {
+    let err = $("error");
+    if (!err) {
+      err = document.createElement("p");
+      err.id = "error";
+      err.className = "warning";
+      $("modalBody").prepend(err);
+    }
+    describe(err, message, technical);
+    return;
+  }
+  const toast = $("toast");
+  describe(toast, message, technical);
+  toast.hidden = false;
+  const hide = () => {
+    if (toast.querySelector("details[open]")) messageTimer = setTimeout(hide, 5000);
+    else toast.hidden = true;
+  };
+  messageTimer = setTimeout(hide, technical ? 15000 : 5000);
+}
+window.addEventListener("unhandledrejection", (e) =>
+  notice(
+    e.reason?.technical !== undefined
+      ? e.reason.message
+      : "Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.",
+    e.reason?.technical ?? String(e.reason?.message || e.reason || ""),
+  ),
+);
+async function api(url, method = "GET", body) {
+  const headers = {
+    "X-CSRF": document.querySelector("meta[name=csrf]").content,
+  };
+  if (body && !(body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  const r = await fetch(url, { headers, method, body }).catch((e) => {
+    throw failure(
+      "Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.",
+      method + " " + url.split("?")[0] + " · " + e.message,
+    );
+  });
+  if (r.status === 401) {
+    location.href = "/login";
+    throw failure("Bitte erneut anmelden.");
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok)
+    throw failure(
+      r.status >= 500 && !data.detail
+        ? "In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal."
+        : typeof data.detail === "string"
+          ? data.detail
+          : "Eine Eingabe passt nicht. Prüfe deine Angaben und versuche es noch einmal.",
+      data.technical || (typeof data.detail === "string" ? "" : "HTTP " + r.status + " · " + method + " " + url.split("?")[0]),
+    );
+  return data;
+}
+function show(title, html, wide = false) {
+  modal.classList.toggle("wide", wide);
+  $("modalTitle").textContent = title;
+  $("modalBody").innerHTML = html;
+  if (!modal.open) {
+    modal.showModal();
+    $("modalBody").scrollTop = 0;
+    $("close").focus({preventScroll:true});
+  }
+}
+$("close").onclick = () => modal.close();
+modal.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented) {
+    e.preventDefault();
+    modal.close();
+  }
+});
+$("logout").onclick = async () => {
+  await api("/logout", "POST");
+  location.href = "/login";
+};
+const base = (id) => "/api/documents/" + id;
+async function info() {
+  catalog = await api("/api/catalog");
+  const c = catalog;
+  $("problems").hidden = !c.problems.length || view !== "inbox";
+  $("problems").innerHTML = c.problems
+    .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
+    .join("");
+  $("count").textContent = c.inbox + c.problems.length;
+  $("count").hidden = !c.inbox && !c.problems.length;
+  $("review").hidden = view === "inbox" || (!c.inbox && !c.problems.length);
+  $("summary").innerHTML =
+    (c.total === 1 ? "1 Dokument" : c.total + " Dokumente") +
+    (c.inbox + c.problems.length
+      ? ' &nbsp;·&nbsp; <span class="warn">' +
+        (c.inbox + c.problems.length) +
+        " zur Prüfung</span>"
+      : " · Alles abgelegt");
+  $("summaries").hidden = !c.summaries;
+  $("summaries").setAttribute("aria-pressed", view === "summaries");
+  $("photos").hidden = !c.photos;
+  $("photos").setAttribute("aria-pressed", view === "photos");
+  $("metrics").hidden = view !== "dashboard";
+  form.hidden = view === "dashboard";
+  document.querySelector(".stage").hidden = form.hidden || view === "gallery";
+  $("galleryPanel").hidden = view !== "gallery";
+  $("gallery").setAttribute("aria-pressed", view === "gallery");
+  $("dashboard").setAttribute("aria-pressed", view === "dashboard");
+  $("heading").textContent = view === "gallery" ? "Galerie" : view === "dashboard" ? "Dashboard" :
+    view === "summaries" ? "Kurzfassungen" : view === "photos"
+      ? "Fotos"
+      : view === "inbox"
+        ? "Eingang"
+        : "Papermind";
+  $("status").textContent = c.busy ? "Verarbeitung läuft" : "Papermind bereit";
+  $("statusInfo").textContent = c.busy
+    ? c.busy + " in Bearbeitung"
+    : "Lokale Ablage";
+  $("status").closest(".status").classList.toggle("busy", !!c.busy);
+  $("search").setAttribute("aria-pressed", view === "all" && !activeFilter);
+  renderPresets();
+  $("inbox").setAttribute("aria-pressed", view === "inbox");
+  for (const [key, id] of [
+    ["party", "parties"],
+    ["kind", "kinds"],
+    ["tag", "tags"],
+  ])
+    $(id).innerHTML = opts(
+      c.labels.filter((v) => v.category === key).map((v) => v.name),
+    );
+  const year = filter.year.value;
+  filter.year.innerHTML =
+    '<option value="">Alle</option><option value="unknown">Datum unbekannt</option>' +
+    opts(c.years);
+  filter.year.value = year;
+  $("favorites").replaceChildren();
+  for (const t of c.labels.filter((v) => v.category === "tag" && v.favorite)) {
+    let b = document.createElement("button");
+    b.innerHTML = '<i class="dot"></i>' + esc(t.name);
+    b.setAttribute("aria-pressed", filter.tag.value === t.name);
+    b.onclick = () => {
+      const name = filter.tag.value === t.name ? "" : t.name;
+      reset(searchView(), name);
+    };
+    $("favorites").append(b);
+  }
+}
+function empty(text, desc) {
+  return '<div class="empty"><h2>' + esc(text) + "</h2>" + esc(desc) + "</div>";
+}
+async function load(id = 0, focusPage = 0) {
+  const n = ++request;
+  if(view==="dashboard"){
+    securityStatus();
+    selection++;
+    history.replaceState(null,"","#dashboard");
+    return dashboard();
+  }
+  const params = new URLSearchParams(new FormData(form));
+  if (activeFilter) {
+    params.set("period", activeFilter.period);
+    params.set("basis", activeFilter.basis);
+    for(const key of ["focus","imported_on"])if(activeFilter[key])params.set(key,activeFilter[key]);
+  }
+  params.set("view", view);
+  params.set("offset", offset);
+  const r = await api("/api/documents?" + params);
+  if (n !== request) return;
+  result = r;
+  if (view === "gallery") {
+    if (offset && offset >= r.total) {
+      offset = Math.max(0, Math.floor((r.total-1)/50)*50);
+      return load();
+    }
+    return drawGallery(r);
+  }
+  const filtered = !!activeFilter || [...new FormData(form).values()].some(Boolean);
+  $("listTitle").textContent = filtered
+    ? "Suchergebnisse"
+    : view === "inbox"
+      ? "Zur Prüfung"
+      : view === "photos"
+        ? "Mit Bildbeschreibung"
+        : view === "summaries" ? "Mit Zusammenfassung" : "Zuletzt importiert";
+  $("total").textContent = r.total;
+  $("paging").hidden = r.total <= 50;
+  $("prev").disabled = !offset;
+  $("next").disabled = offset + 50 >= r.total;
+  const list = $("list");
+  list.replaceChildren();
+  for (const d of r.items) {
+    const b = document.createElement("button");
+    b.className = "item";
+    b.dataset.id = d.id;
+    const label =
+      d.review_label || stages[d.job] ||
+      (d.state === "held"
+        ? "Zurückgestellt"
+        : d.state === "inbox"
+          ? "Unbestätigt"
+          : "");
+    b.innerHTML =
+      "<strong>" +
+      esc(d.title) +
+      "</strong><small>" +
+      esc(
+        [view === "photos" ? "D-" + d.id : d.party, resultDate(d)]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      "</small>" +
+      (label ? '<small class="warn">' + esc(label) + "</small>" : "") +
+      (d.snippet
+        ? '<div class="snippet">' +
+          (d.page ? "S. " + d.page : "Alttext") +
+          " · " +
+          esc(d.snippet) +
+          "</div>"
+        : "");
+    if (view === "photos" && d.thumbnail) {
+      const thumb = document.createElement("img");
+      thumb.className = "thumb";
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      thumb.src = base(d.id) + "/file/preview-1?small=true";
+      b.prepend(thumb);
+    }
+    b.onclick = () => openDoc(d.id, d.page || 1, true);
+    list.append(b);
+  }
+  if (!r.items.length)
+    list.innerHTML = empty(
+      view === "inbox" && !filtered && !catalog.problems.length
+        ? "Alles erledigt"
+        : "Keine Treffer",
+      filtered ? "Suchbegriff oder Filter ändern." : "",
+    );
+  const target =
+    r.items.find((d) => d.id === id) ||
+    (id && !filtered && view === "all" ? null : r.items[0]);
+  if (target)
+    await openDoc(
+      target.id,
+      focusPage && target.id === id ? focusPage : target.page || 1,
+      false,
+    );
+  else if (id && !filtered && view === "all")
+    await openDoc(id, focusPage || 1, false);
+  else {
+    selection++;
+    current = 0;
+    doc = null;
+    $("detail").innerHTML = empty(
+      catalog.total ? "Kein Dokument ausgewählt" : "Das Archiv ist leer",
+      catalog.total
+        ? "Wähle einen Treffer für die Vorschau."
+        : "Importiere ein PDF, E-Mail, Office, Text oder Bild, um zu beginnen.",
+    );
+  }
+}
+async function refresh(id = current, p = page) {
+  await info();
+  await load(id, p);
+}
+function searchView() { return view === "gallery" ? "gallery" : "all"; }
+function reset(next, tag = "", preset = null) {
+  if (next === "gallery" || view === "gallery") {
+    selection++;
+    current = 0;
+    history.replaceState(null,"", next === "gallery" ? "#galerie" : location.pathname);
+  }
+  clearMarked();
+  activeFilter = preset;
+  clearTimeout(debounce);
+  if(next==="dashboard") { current=0; sample=null; }
+  else if(view==="dashboard" && next!=="gallery") history.replaceState(null,"",location.pathname);
+  view = next;
+  offset = 0;
+  editing = false;
+  form.reset();
+  filter.tag.value = tag;
+  if (preset) for (const key of ["q","tag","party","kind","sort"]) filter[key].value = preset[key] ?? "";
+  const expand = !!(preset && (preset.tag || preset.party || preset.kind));
+  $("filterRow").hidden = !expand;
+  $("filterButton").setAttribute("aria-expanded", expand);
+  return refresh(0, 1);
+}
+$("summaries").onclick = () => reset("summaries");
+$("photos").onclick = () => reset("photos");
+$("inbox").onclick = $("review").onclick = () => reset("inbox");
+$("search").onclick = () => {
+  reset("all");
+  filter.q.focus();
+};
+$("prev").onclick = () => {
+  offset -= 50;
+  load();
+};
+$("next").onclick = () => {
+  offset += 50;
+  load();
+};
+$("filterButton").onclick = () => {
+  $("filterRow").hidden = !$("filterRow").hidden;
+  $("filterButton").setAttribute("aria-expanded", !$("filterRow").hidden);
+};
+form.onsubmit = (e) => {
+  e.preventDefault();
+  clearTimeout(debounce);
+  load();
+};
+form.oninput = e => {
+  if (view === "gallery" && e.target !== filter.sort) clearMarked();
+  clearTimeout(debounce);
+  offset = 0;
+  debounce = setTimeout(() => {
+    editing = false;
+    load();
+  }, 180);
+};
+form.querySelector("[type=reset]").onclick = (e) => {
+  e.preventDefault();
+  reset(view);
+};
+function nav() {
+  return (
+    '<div class="inline pageNav"><button id="backPage" aria-label="Vorige Seite" ' +
+    (page <= 1 ? "disabled" : "") +
+    ">‹</button><small>Seite " +
+    page +
+    " von " +
+    doc.pages.length +
+    '</small><button id="nextPage" aria-label="Nächste Seite" ' +
+    (page >= doc.pages.length ? "disabled" : "") +
+    ">›</button></div>"
+  );
+}
+function evidence(text) {
+  const words = filter.q.value.trim().split(/\s+/).filter(Boolean);
+  const lines = text
+    .split(/\n+/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+  let pos = lines.findIndex((line) =>
+    words.some((w) => line.toLowerCase().includes(w.toLowerCase())),
+  );
+  if (pos < 0)
+    pos = lines.findIndex((line) => /gesamtbetrag|rechnungsbetrag/i.test(line));
+  if (pos < 0) pos = 0;
+  const line = lines[pos] || "";
+  const word = words.find((w) => line.toLowerCase().includes(w.toLowerCase()));
+  const found = word ? line.toLowerCase().indexOf(word.toLowerCase()) : 0;
+  const start = Math.max(0, found - 50);
+  let match = esc(line.slice(start, start + 170));
+  if (word)
+    match =
+      esc(line.slice(start, found)) +
+      "<mark>" +
+      esc(line.slice(found, found + word.length)) +
+      "</mark>" +
+      esc(
+        line.slice(
+          found + word.length,
+          Math.max(found + word.length, start + 170),
+        ),
+      );
+  let before = lines[pos - 1] || "";
+  let after = pos === 0 ? lines.slice(1, 3).join(" · ") : "";
+  return (
+    (before
+      ? '<span class="context">' + esc(before.slice(-110)) + "</span>"
+      : "") +
+    (start ? "… " : "") +
+    match +
+    (start + 170 < line.length ? " …" : "") +
+    (after
+      ? '<span class="context">' + esc(after.slice(0, 110)) + "</span>"
+      : "")
+  );
+}
+function turnButtons() {
+  return '<div class="inline turns" role="group" aria-label="Vorschau drehen">' +
+    '<button type="button" data-turn="-90" title="90° nach links drehen" aria-label="90° nach links drehen">↶</button>' +
+    '<button type="button" data-turn="90" title="90° nach rechts drehen" aria-label="90° nach rechts drehen">↷</button></div>';
+}
+function bindTurns(container, item, number) {
+  const controls = container.querySelector(".turns");
+  if (!controls) return;
+  const buttons = controls.querySelectorAll("button");
+  for (const button of buttons) button.onclick = async () => {
+    buttons.forEach(b=>b.disabled=true);
+    const url = base(item.id)+"/file/preview-"+number;
+    try {
+      const {angle} = await api(base(item.id)+"/pages/"+number+"/rotate","POST",{
+        version:item.version, degrees:Number(button.dataset.turn)
+      });
+      for (const img of document.images) {
+        if (img.getAttribute("src")?.split("?")[0] === url)
+          img.src = url+"?rotation="+angle;
+      }
+      if (container === viewer && entry.id === item.id && sheet === number) enlarge(1);
+    } catch (error) {
+      if (viewer.open) $("galleryMessage").textContent = error.message;
+      else notice(error.message);
+    } finally {
+      buttons.forEach(b=>b.disabled=false);
+    }
+  };
+}
+function retryButton(d, prominent=false){
+  if(["queued","working"].includes(d.job))return "";
+  const locked=d.job==="quarantine";
+  return '<button type="button" id="retry" class="'+(prominent||locked?"primary":"link")+'"'+
+    (locked?'':' title="Text aus dem Original neu lesen"')+'>'+
+    (locked?"Vertrauen und erkennen":"Erneut erkennen")+'</button>';
+}
+function reviewPanel(d){
+  if(!d.review)return "";
+  const [main,...others]=d.review.reasons;
+  const pages=d.pages.filter(p=>p.warning);
+  const target=main.target;
+  const action={
+    kind:["Zum Dokumenttyp","kind"],
+    form:["Zu den Angaben","fields"],
+    integrity:["Original prüfen","checkIntegrity"],
+    original:["Original laden","originalLink"],
+    similar:d.similar.length?["Vergleichen","similar"]:null,
+    proof:d.suggestions.length?["Fundstellen vergleichen","proof"]:["Zu den Angaben","fields"],
+    page:d.pages.length?[pages.length?"Seiten prüfen ("+pages.length+")":"Seiten ansehen","page"]:null
+  }[target];
+  const jump=action?'<button type="button" data-jump="'+action[1]+'"'+
+    (target==="integrity"?' class="primary"':'')+'>'+action[0]+'</button>':"";
+  const retry=target==="integrity"?"":retryButton(d,true);
+  const details=others.map(r=>'<p><b>'+esc(r.title)+'</b> '+esc(r.step)+'</p>').join("")+
+    (pages.length>1?'<div class="inline">'+pages.map(p=>
+      '<button type="button" data-review-page="'+Number(p.number)+'">Seite '+Number(p.number)+'</button>').join("")+'</div>':"")+
+    [d.warning,d.error].filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join("");
+  return '<section class="reviewGuide" aria-label="Prüfhinweise">'+
+    '<strong>'+esc(main.title)+'</strong>'+
+    (d.note?'<p class="reviewNote">'+esc(d.note)+'</p>':"")+
+    '<p>'+esc(main.step)+'</p>'+
+    (retry||jump?'<div class="inline">'+retry+jump+'</div>':"")+
+    (details?'<details><summary>Weitere Hinweise</summary>'+details+'</details>':"")+'</section>';
+}
+function bindReview(panel,d){
+  const guide=panel.querySelector(".reviewGuide");
+  if(!guide)return;
+  guide.onclick=e=>{
+    const b=e.target.closest("[data-jump],[data-review-page]");
+    if(!b)return;
+    const {jump,reviewPage}=b.dataset;
+    if(reviewPage)return viewPage(d.id,Number(reviewPage));
+    if(jump==="page")return viewPage(d.id,d.pages.find(p=>p.warning)?.number||1);
+    if(jump==="originalLink")return $("originalLink").click();
+    let target;
+    if(jump==="fields"||jump==="kind")target=$("editForm").elements.namedItem(jump==="kind"?"kind":"title");
+    else if(jump==="similar")target=panel.querySelector(".similar");
+    else if(jump==="proof"){
+      target=panel.querySelector(".proof");
+      if(target)target.closest("details").open=true;
+    }else target=$(jump);
+    if(target){
+      target.scrollIntoView({block:"center"});
+      target.focus({preventScroll:true});
+      if(jump==="checkIntegrity"&&!target.disabled)target.click();
+    }
+  };
+}
+
+async function openDoc(id, num = 1, clicked = false) {
+  const n = ++selection;
+  const d = await api(base(id));
+  if (n !== selection) return;
+  if (current !== id || clicked) editing = false;
+  current = id;
+  doc = d;
+  page = Math.max(1, Math.min(num, d.pages.length));
+  const data = d.pages.length ? await api(base(id) + "/pages/" + page) : null;
+  if (n !== selection) return;
+  history.replaceState(null, "", "#doc-" + id + "-page-" + page);
+  document
+    .querySelectorAll(".item")
+    .forEach((b) =>
+      b.setAttribute("aria-pressed", Number(b.dataset.id) === id),
+    );
+  const panel = $("detail");
+  const showForm =
+    editing ||
+    ((d.state !== "filed" || view === "inbox" || d.job==="error") &&
+      !["queued", "working", "quarantine"].includes(d.job));
+  const preview = d.files.includes("preview-" + page);
+  const file = base(id) + "/file/";
+  panel.innerHTML =
+    '<div class="row"><h2>' +
+    (showForm ? "Angaben prüfen" : "Fundstelle") +
+    "</h2>" +
+    (data ? nav() : "") +
+    "</div>" +
+    reviewPanel(d) +
+    (d.ai_filed?'<p class="muted">Automatisch abgelegt · KI-Vorschlag mit dem Dokumenttext abgeglichen</p>':"") +
+    '<div class="paper"><div class="muted">' +
+    esc(d.reference || "D-" + id) +
+    '</div><h2 class="title">' +
+    esc(d.title) +
+    '</h2><div class="muted">' +
+    esc([d.party, fmt(d.day)].filter(Boolean).join(" · ")) +
+    "</div>" +
+    (d.summary
+      ? '<div class="photoCaption"><small>' +
+        (d.summary_source.startsWith("KI-Mac") ? "KI-Vorschlag · " : "Zusammenfassung · ") +
+        esc(d.summary_source) + "</small>" + esc(d.summary) + "</div>"
+      : "") +
+    (d.description
+      ? '<div class="photoCaption"><small>' +
+        (d.description_source.startsWith("KI-Mac")
+          ? "KI-Vorschlag"
+          : "Bildbeschreibung") +
+        " · " +
+        esc(d.description_source) +
+        "</small>" +
+        esc(d.description) +
+        "</div>"
+      : "") +
+    (data
+      ? (d.description && !data.text
+          ? ""
+          : '<div class="excerpt">' +
+            (evidence(data.text) || "Keine Textstelle erkannt.") +
+            "</div>") +
+        '<button class="preview' +
+        (d.description && preview ? " largePhoto" : "") +
+        '" id="preview">' +
+        (preview ? '<img alt="" src="' + file + "preview-" + page + '">' : "") +
+        "<span>" +
+        (preview ? "Seitenvorschau" : "Seitentext") +
+        " öffnen<small>" +
+        esc(data.source) +
+        " · Seite " +
+        page +
+        "</small></span>↗</button>" + (preview ? turnButtons() : "")
+      : "") +
+    "</div>" +
+    (d.review ? "" : [d.note,stages[d.job]]
+      .filter(Boolean)
+      .map((s) => '<p class="warning">' + esc(s) + "</p>")
+      .join("") + (d.warning || d.error
+        ? '<div class="warning">Beim Lesen dieses Dokuments ist etwas aufgefallen. Das Original ist gespeichert.<details class="technical"><summary>Technische Details</summary>' +
+          esc([d.warning,d.error].filter(Boolean).join(" · ")) + "</details></div>"
+        : "")) +
+    d.similar
+      .map(
+        (v) =>
+          '<button class="link similar" data-ref="' +
+          v +
+          '">Ähnliches Dokument D-' +
+          v +
+          " öffnen</button>",
+      )
+      .join("") +
+    (showForm
+      ? editForm(d)
+      : '<div class="tags">' +
+        esc(d.kind) +
+        d.tags.map((t) => '<span class="tag">' + esc(t) + "</span>").join("") +
+        "</div>" +
+        (d.due ? '<p class="muted">Fälligkeit · ' + fmt(d.due) + "</p>" : "")) +
+    '<div class="inline controls">' +
+    (!showForm && d.job === "done"
+      ? '<button id="edit">Bearbeiten</button>'
+      : "") +
+    '<a id="originalLink" class="button" download href="' +
+    file +
+    'original">Original laden</a><button type="button" id="checkIntegrity">Integrität prüfen</button><small id="checkResult" role="status"></small>' +
+    (d.has_legacy_text ? '<button id="alttext">Alttext lesen</button>' : "") +
+    (d.files.includes("ocr")
+      ? '<a class="button" download href="' + file + 'ocr">OCR-PDF</a>'
+      : "") +
+    (d.files.includes("pdfa")
+      ? '<a class="button" download href="' + file + 'pdfa">PDF/A-2b laden</a>'
+      : "") +
+    (d.files.includes("archive")
+      ? '<a class="button" download href="' +
+        file +
+        'archive">Archivfassung</a>'
+      : "") +
+    (d.review ? "" : retryButton(d)) +
+    "</div>" +
+    "<details><summary>Details und Freigaben</summary><small>" +
+    esc(d.name) +
+    " · D-" +
+    id +
+    "</small><small>Importiert am " +
+    esc(new Date(d.imported).toLocaleDateString("de-DE")) +
+    "</small>" +
+    (d.legacy_id ? "<small>Paperless-ID " + d.legacy_id + "</small>" : "") +
+    (d.versions.length > 1
+      ? '<label>Aktive Textfassung<select id="version">' +
+        opts(d.versions) +
+        "</select></label>"
+      : "") +
+    (catalog.clients.length
+      ? catalog.clients
+          .map(
+            (c, i) =>
+              "<label>MCP · " +
+              esc(c) +
+              '<select id="grant' +
+              i +
+              '"><option value="none">Gesperrt</option><option value="metadata">Metadaten</option><option value="text">Metadaten und Text</option></select></label>',
+          )
+          .join("")
+      : "<small>Keine MCP-Clients eingerichtet.</small>") +
+    "</details>";
+  if ($("alttext"))
+    $("alttext").onclick = async () => {
+      const r = await api(base(id) + "/legacy");
+      show(
+        "Paperless-Text ohne Seitenangabe",
+        '<pre class="fulltext">' + esc(r.text) + "</pre>",
+        true,
+      );
+    };
+  if ($("edit"))
+    $("edit").onclick = () => {
+      editing = true;
+      openDoc(id, page);
+    };
+  $("checkIntegrity").onclick=async e=>{
+    const button=e.currentTarget, result=$("checkResult");
+    button.disabled=true;
+    result.textContent="Lese Original und Arbeitsfassungen …";
+    try {
+      const r=await api(base(id)+"/integrity","POST");
+      if(r.state==="alarm") securityStatus();
+      if(r.help) describe(result,r.help.title+". "+r.help.what+" "+r.help.step,
+        securityLabels[r.state]+(r.files ? " · "+decimal(r.files)+" Dateien · "+decimal(r.damaged||0)+" abweichend" : ""));
+      else result.textContent=securityLabels[r.state]+(r.files ? " · "+decimal(r.files)+" Dateien" : "")+
+        (r.state==="ok" && r.dual_verified ? " · SHA-256 stimmt überein · Signaturen gültig (Ed25519 und ML-DSA-65)" : "");
+    } finally { button.disabled=false; }
+  };
+  if ($("retry"))
+    $("retry").onclick = async e => {
+      const button=e.currentTarget;
+      if(button.disabled)return;
+      if(editing && !confirm("Ungespeicherte Änderungen gehen verloren. Trotzdem erneut erkennen?"))return;
+      button.disabled=true;
+      const label=button.textContent;
+      button.textContent="Erkennung startet …";
+      try{
+        await api(base(id) + "/retry", "POST");
+        if(current!==id||!button.isConnected)return;
+        editing=false;
+        await refresh(id,page);
+      }catch(error){
+        button.disabled=false;
+        button.textContent=label;
+        throw error;
+      }
+    };
+  if ($("version")) {
+    $("version").value = d.version;
+    $("version").onchange = async (e) => {
+      await api(base(id) + "/version/" + e.target.value, "POST");
+      refresh(id, page);
+    };
+  }
+  panel
+    .querySelectorAll(".similar")
+    .forEach((b) => (b.onclick = () => openDoc(Number(b.dataset.ref))));
+  catalog.clients.forEach((c, i) => {
+    const select = $("grant" + i);
+    select.value = Object.hasOwn(d.grants, c)
+      ? d.grants[c]
+        ? "text"
+        : "metadata"
+      : "none";
+    if(d.managed_agents?.includes(c)){
+      select.disabled=true;
+      select.after("Über Einstellungen → Agenten geregelt");
+      return;
+    }
+    select.onchange = async () => {
+      await api(
+        base(id) +
+          "/grant?" +
+          new URLSearchParams({ client: c, level: select.value }),
+        "PUT",
+      );
+      notice("Freigabe gespeichert.");
+    };
+  });
+  if (data) {
+    $("backPage").onclick = () =>
+      showForm ? viewPage(id, page - 1) : openDoc(id, page - 1);
+    $("nextPage").onclick = () =>
+      showForm ? viewPage(id, page + 1) : openDoc(id, page + 1);
+    if (preview) bindTurns(panel, d, page);
+    $("preview").onclick = () => viewPage(id, page);
+  }
+  if (showForm) bindEditor(d);
+  bindReview(panel,d);
+  if (clicked && matchMedia("(max-width:759px)").matches)
+    panel.scrollIntoView({ behavior: "smooth" });
+}
+async function viewPage(id, num, textOnly = false) {
+  const data = await api(base(id) + "/pages/" + num);
+  const has = doc.files.includes("preview-" + num);
+  show(
+    doc.title + " · " + num + " / " + doc.pages.length,
+    '<div class="row"><button id="earlier" ' +
+      (num === 1 ? "disabled" : "") +
+      ">Zurück</button>" +
+      (has && !textOnly ? turnButtons() : "") +
+      (has
+        ? '<button id="toggle">' + (textOnly ? "Seite" : "Text") + "</button>"
+        : "") +
+      '<button id="later" ' +
+      (num === doc.pages.length ? "disabled" : "") +
+      ">Weiter</button></div>" +
+      (has && !textOnly
+        ? '<img class="docpage" alt="Dokumentseite ' +
+          num +
+          '" src="' +
+          base(id) +
+          "/file/preview-" +
+          num +
+          '">'
+        : '<pre class="fulltext">' + esc(data.text) + "</pre>"),
+    true,
+  );
+  if (has && !textOnly) bindTurns(modal, doc, num);
+  $("earlier").onclick = () => viewPage(id, num - 1, textOnly);
+  $("later").onclick = () => viewPage(id, num + 1, textOnly);
+  if (has) $("toggle").onclick = () => viewPage(id, num, !textOnly);
+}
+function editForm(d) {
+  const field = (k, extra = "") =>
+    "<label>" +
+    names[k] +
+    "<input " +
+    extra +
+    ' name="' +
+    k +
+    '" value="' +
+    esc(d[k]) +
+    '"></label>';
+  return (
+    '<form id="editForm">' +
+    field("title", "required maxlength=400") +
+    (d.summary || !d.description
+      ? '<label>Zusammenfassung<textarea name="summary" rows="4" maxlength="1400">' +
+        esc(d.summary) + "</textarea></label>"
+      : "") +
+    (d.description || [".heic", ".jpg", ".png", ".jpeg"].includes(d.ext)
+      ? '<label>Bildbeschreibung<textarea name="description" rows="4" maxlength="1400">' +
+        esc(d.description) +
+        "</textarea></label>"
+      : "") +
+    '<div class="fields">' +
+    field("party", "list=parties") +
+    field("day", "type=date") +
+    field("kind", "list=kinds") +
+    field("reference") +
+    "</div>" +
+    '<div id="invoice" class="fields">' +
+    field("amount") +
+    field("currency") +
+    field("due", "type=date") +
+    "</div>" +
+    '<label>Tags · optional<input id="tagEntry" list="tags" placeholder="Tag wählen oder eingeben"></label><div id="chosen" class="tags"></div>' +
+    (d.suggestions.length
+      ? "<details><summary>Warum diese Vorschläge?</summary>" +
+        d.suggestions
+          .map(
+            (s, i) =>
+              '<div class="entry">' +
+              esc(names[s.field] + " · " + s.value) +
+              "<small>" +
+              esc(s.rule) +
+              ' · <button type="button" class="link proof" data-index="' +
+              i +
+              '">Seite ' +
+              s.page +
+              "</button></small><small>" +
+              esc(s.evidence) +
+              "</small></div>",
+          )
+          .join("") +
+        "</details>"
+      : "") +
+    '<div class="inline"><button class="primary" value="filed"'+
+    (d.review?.reasons.some(r=>r.target==="integrity")?' disabled title="Zuerst das Original prüfen"':'')+'>' +
+    (d.job === "error"
+      ? "Trotz Fehler ablegen"
+      : d.state === "filed"
+        ? "Speichern"
+        : "Bestätigen und ablegen") +
+    '</button><button type="button" id="hold">Zurückstellen</button></div><div id="reason" hidden><label>Grund<input name="note" value="' +
+    esc(d.note) +
+    '"></label><button value="held">Mit Grund zurückstellen</button></div></form>'
+  );
+}
+function bindEditor(d) {
+  const f = $("editForm"),
+    entry = $("tagEntry"),
+    chosen = new Set(d.tags);
+  const draw = () => {
+    $("chosen").replaceChildren();
+    for (const t of chosen) {
+      const b = document.createElement("button");
+      b.className = "tag";
+      b.type = "button";
+      b.textContent = t + " ×";
+      b.onclick = () => {
+        editing = true;
+        chosen.delete(t);
+        draw();
+      };
+      $("chosen").append(b);
+    }
+  };
+  function add() {
+    if (entry.value.trim()) chosen.add(entry.value.trim());
+    entry.value = "";
+    draw();
+  }
+  entry.onchange = add;
+  entry.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      add();
+    }
+  };
+  draw();
+  f.elements.kind.oninput = () => {
+    $("invoice").hidden =
+      !/rechnung|mahnung/i.test(f.elements.kind.value) && !d.amount && !d.due;
+  };
+  f.elements.kind.oninput();
+  f.oninput = () => (editing = true);
+  $("hold").onclick = () => {
+    $("reason").hidden = false;
+    f.elements.note.focus();
+  };
+  f.querySelectorAll(".proof").forEach(
+    (b) =>
+      (b.onclick = () =>
+        viewPage(d.id, d.suggestions[Number(b.dataset.index)].page)),
+  );
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    add();
+    const state = e.submitter?.value || "filed";
+    if(state==="filed" && f.querySelector('[value="filed"]').disabled){
+      notice("Prüfe zuerst die Integrität des Originals.");
+      return;
+    }
+    const values = Object.fromEntries(new FormData(f));
+    if (state === "filed") values.note = "";
+    await api(base(d.id), "PUT", {
+      ...values,
+      state,
+      tags: [...chosen],
+      revision: d.revision,
+    });
+    editing = false;
+    await refresh(view === "inbox" ? 0 : d.id, page);
+    notice(state === "held" ? "Zurückgestellt." : "Angaben gespeichert.");
+  };
+}
+$("add").onclick = () => {
+  show(
+    "Dokumente importieren",
+    '<form id="upload"><label>PDF, E-Mail, Office, Text oder Bild · max. 100 MiB je Datei<input type="file" id="files" multiple required accept=".pdf,.png,.jpeg,.jpg,.tif,.tiff,.eml,.txt,.heic,.heif,.doc,.docx,.xls,.xlsx,.odt,.ods"></label><label class="check"><input type="checkbox" id="trusted">Quelle ist bekannt. Jetzt verarbeiten.</label><small>Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.</small><button class="primary">Importieren</button></form>',
+  );
+  $("upload").onsubmit = async (e) => {
+    e.preventDefault();
+    const button = e.submitter;
+    button.disabled = true;
+    const results = [];
+    try {
+      for (const file of $("files").files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("trusted", $("trusted").checked);
+        results.push(await api("/api/documents", "POST", fd));
+      }
+    } finally {
+      button.disabled = false;
+    }
+    modal.close();
+    form.reset();
+    clearMarked();
+    activeFilter = null;
+    view = "all";
+    offset = 0;
+    editing = false;
+    await refresh(results[0].id, 1);
+    notice(results.map((r) => r.status + " · D-" + r.id).join(", "));
+  };
+};
+function periodText(key) {
+  const [label, start, end] = catalog.periods[key];
+  return label + (start ? " · " + fmt(start) + (start === end ? "" : " – " + fmt(end)) : "");
+}
+function renderPresets() {
+  $("savedFilters").hidden = !catalog.filters.length;
+  $("savedFilters").innerHTML = "<h3>Meine Filter</h3>";
+  for (const item of catalog.filters) {
+    const button = document.createElement("button");
+    button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 5H21L14 13V19L10 21V13Z"/></svg>' + esc(item.name);
+    button.setAttribute("aria-pressed", item.id === activeFilter?.id);
+    button.onclick = () => reset(searchView(), "", item);
+    $("savedFilters").append(button);
+  }
+  $("activeFilter").hidden = !activeFilter;
+  if (activeFilter) {
+    const {name, period, basis} = activeFilter;
+    $("filterDescription").textContent = name + (period === "any" ? "" :
+      " · " + (basis === "day" ? "Dokumentdatum" : "Eingangsdatum") + " · " +
+      periodText(period).split(" · ").slice(name === catalog.periods[period][0] ? 1 : 0).join(" · "));
+  }
+}
+$("clearFilter").onclick = () => reset(searchView());
+
+function setupFilters() {
+  $("pinConfig").insertAdjacentHTML("beforebegin", `
+    <details class="setting" name="config" id="filterConfig">
+      <summary>Meine Filter<small>Zeiträume und Suchkriterien für die Seitenleiste speichern.</small></summary>
+      <p>Die Zeiträume passen sich automatisch an. „Letzte Woche“ umfasst Montag bis Sonntag der Vorwoche. „Letzte 7 Tage“ zählt heute mit.</p>
+      <div id="presetList"></div>
+      <form id="presetForm">
+        <h3 id="presetTitle">Neuer Filter</h3>
+        <label>Name<input name="name" placeholder="z. B. Rechnungen der letzten Woche" required maxlength="60"></label>
+        <div class="fields">
+          <label>Zeitraum<select name="period">${Object.entries(catalog.periods).map(([key,[label]]) =>
+            '<option value="'+esc(key)+'">'+esc(label)+'</option>').join("")}</select></label>
+          <label>Datum<select name="basis"><option value="imported">Eingangsdatum</option><option value="day">Dokumentdatum</option></select></label>
+        </div>
+        <small id="rangePreview" aria-live="polite"></small>
+        <label>Sortierung<select name="sort">${$("resultSort").innerHTML}</select></label>
+        <div class="fields">
+          <label>Suchbegriff<input name="q" maxlength="250" placeholder="Optional"></label>
+          <label>Dokumenttyp<input name="kind" list="kinds" maxlength="250" placeholder="Alle"></label>
+          <label>Absender<input name="party" list="parties" maxlength="250" placeholder="Alle"></label>
+          <label>Tag<input name="tag" list="tags" maxlength="250" placeholder="Alle"></label>
+        </div>
+        <button class="primary">Speichern und anzeigen</button>
+        <button type="button" id="cancelPreset" hidden>Bearbeitung abbrechen</button>
+      </form>
+    </details>`);
+  const editor = $("presetForm"), fields = editor.elements;
+  let id;
+  function preview() {
+    fields.basis.disabled = fields.period.value === "any";
+    $("rangePreview").textContent = periodText(fields.period.value);
+  }
+  function edit(item) {
+    id = item?.id ?? "new";
+    editor.reset();
+    fields.period.value = "lastweek";
+    if (item) for (const key of ["name","period","basis","q","kind","party","tag","sort"])
+      fields.namedItem(key).value = item[key] ?? "";
+    $("presetTitle").textContent = item ? "Filter bearbeiten" : "Neuer Filter";
+    $("cancelPreset").hidden = !item;
+    preview();
+    if (item) fields.namedItem("name").focus();
+  }
+  fields.period.onchange = preview;
+  $("cancelPreset").onclick = () => edit();
+  edit();
+  for (const item of catalog.filters) {
+    const row = document.createElement("div");
+    row.className = "row entry";
+    row.innerHTML = "<strong>" + esc(item.name) + "</strong><button>Bearbeiten</button><button>Löschen</button>";
+    row.children[1].onclick = () => edit(item);
+    row.children[2].onclick = async () => {
+      if (!confirm("Filter „"+item.name+"“ löschen? Die Dokumente bleiben erhalten.")) return;
+      await api("/api/filters/"+item.id, "DELETE", {});
+      if (activeFilter?.id === item.id) await reset(searchView());
+      else await info();
+      openSettings();
+    };
+    $("presetList").append(row);
+  }
+  editor.onsubmit = async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(editor));
+    if (!data.name.trim()) return notice("Bitte einen Namen eingeben.");
+    const saved = await api("/api/filters/"+id, "PUT", data);
+    modal.close();
+    await reset(searchView(),"",saved);
+  };
+}
+$("settings").onclick = () => {
+  const menu=$("settingsMenu");
+  menu.hidden=!menu.hidden;
+  $("settings").setAttribute("aria-expanded",String(!menu.hidden));
+  if(!menu.hidden) menu.scrollIntoView({block:"nearest"});
+};
+for(const link of document.querySelectorAll("[data-config]")){
+  link.onclick=e=>{e.preventDefault();openSettings(link.dataset.config)};
+}
+function openSettings(section) {
+  const activeSection = modal.open ? modal.querySelector(".setting[open]")?.id : null;
+  show(
+    "Einstellungen",
+    '<p class="settingsIntro">Was möchtest du einrichten?</p><p class="muted">Alle Einstellungen sind optional. Du kannst direkt mit der Suche oder dem Import beginnen.</p><details class="setting" name="config" id="pinConfig"><summary>Häufige Suchen anheften<small>Mit einem Klick alle Belege zu einem Tag öffnen.</small></summary><p>Wähle zum Beispiel „Steuer“. Der Tag erscheint links unter Favoriten. Mit × entfernst du nur den Schnellzugriff.</p><div id="favList" class="tags"></div><form id="favoriteForm"><label>Tag für die Seitenleiste<input placeholder="z. B. Steuer" name="tag" required list="tags"></label><button>Hinzufügen</button></form>' +
+      '</details><details class="setting" name="config" id="ruleConfig"><summary>Neue Dokumente automatisch einordnen<small>Wenn im Text „Stromabrechnung“ steht, den Tag „Energie“ vorschlagen.</small></summary><p>Gib einen Suchtext ein und wähle, was das Archiv vorschlagen soll. „Regel testen“ zeigt passende Belege. Erst „Regel aktivieren“ schaltet die Regel für neue Dokumente ein. Bestehende Belege bleiben unverändert.</p>'  +
+      catalog.rules
+        .filter((r) => r.active)
+        .map(
+          (r) =>
+            '<div class="row entry"><div>' +
+            esc(r.phrase + " → " + r.value) +
+            "<small>" +
+            (r.auto ? "Automatisch ablegen" : "Vorschlagen") +
+            '</small></div><button class="remove" data-id="' +
+            r.id +
+            '">Deaktivieren</button></div>',
+        )
+        .join("") +
+      '<form id="rule"><label>Wenn der Text Folgendes enthält<input placeholder="z. B. Stromabrechnung" name="phrase" minlength="3" required></label><div class="fields"><label>Dann vorschlagen<select name="field"><option value="tags">Tag</option><option value="kind">Typ</option><option value="party">Absender</option></select></label><label>Vorschlag<input placeholder="z. B. Energie" name="value" required></label></div><label class="check"><input name="auto" type="checkbox">Ohne Rückfrage ablegen</label><small>Nur bei erkanntem Typ, Absender und Datum und ohne Warnung. Lässt du das Feld frei, prüfst du den Vorschlag selbst.</small><button>Regel testen</button><div id="testResult"></div></form></details>',
+  );
+  $("modalBody").insertAdjacentHTML(
+    "beforeend",
+    '<details class="setting" name="config" id="aliasConfig"><summary>Absender einheitlich benennen<small>Verschiedene Schreibweisen unter einem Namen speichern.</small></summary><p>Trägst du „SW Musterstadt“ als Variante von „Stadtwerke Musterstadt“ ein, verwendet das Archiv künftig beim Speichern den vollständigen Namen.</p>'  +
+      catalog.aliases
+        .map(
+          (a, i) =>
+            '<div class="row entry">' +
+            esc(a.alias + " → " + a.name) +
+            '<button data-index="' +
+            i +
+            '" class="aliasRemove">Entfernen</button></div>',
+        )
+        .join("") +
+      '<form id="aliases"><div class="fields"><label>Andere Schreibweise<input placeholder="SW Musterstadt" name="alias" required></label><label>Einheitlicher Name<input placeholder="Stadtwerke Musterstadt" name="party" list="parties" required></label></div><button>Zuordnung speichern</button></form></details>',
+  );
+  setupFilters();
+  if(section || activeSection){
+    const target=$(section || activeSection);
+    for(const child of $("modalBody").children) child.hidden=child!==target;
+    target.open=true;
+    target.querySelector("summary").onclick=e=>e.preventDefault();
+  }
+  const examples={tags:"Energie",kind:"Rechnung",party:"Stadtwerke Musterstadt"};
+  $("rule").elements.field.onchange = e => $("rule").elements.value.placeholder="z. B. "+examples[e.target.value];
+  $("aliases").onsubmit = async (e) => {
+    e.preventDefault();
+    await api(
+      "/api/alias?" + new URLSearchParams(new FormData(e.target)),
+      "PUT",
+    );
+    await info();
+    openSettings();
+  };
+  modal.querySelectorAll(".aliasRemove").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        await api(
+          "/api/alias?" +
+            new URLSearchParams({
+              alias: catalog.aliases[Number(b.dataset.index)].alias,
+            }),
+          "DELETE",
+        );
+        await info();
+        openSettings();
+      }),
+  );
+  async function favorite(tag, on) {
+    await api("/api/favorite?" + new URLSearchParams({ tag, on }), "PUT");
+    await info();
+    openSettings();
+  }
+  for (const t of catalog.labels.filter((v) => v.favorite)) {
+    const b = document.createElement("button");
+    b.textContent = t.name + " ×";
+    b.onclick = () => favorite(t.name, false);
+    $("favList").append(b);
+  }
+  $("favoriteForm").onsubmit = (e) => {
+    e.preventDefault();
+    favorite(e.target.elements.tag.value, true);
+  };
+  modal.querySelectorAll(".remove").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        await api("/api/rules/" + b.dataset.id, "DELETE");
+        await info();
+        openSettings();
+      }),
+  );
+  $("rule").oninput = () => $("testResult").replaceChildren();
+  $("rule").onsubmit = async (e) => {
+    e.preventDefault();
+    const rule = {
+      ...Object.fromEntries(new FormData(e.target)),
+      auto: e.target.elements.auto.checked,
+    };
+    const r = await api("/api/rules", "POST", rule);
+    $("testResult").innerHTML =
+      "<p>" +
+      r.total +
+      (r.total === 1 ? " passendes Dokument" : " passende Dokumente") +
+      "</p>" +
+      r.examples.map((t) => "<small>" + esc(t) + "</small>").join("") +
+      '<button type="button" class="primary" id="activate">Regel aktivieren</button>';
+    $("activate").onclick = async () => {
+      await api("/api/rules?apply=true", "POST", rule);
+      await info();
+      openSettings();
+    };
+  };
+};
+async function init() {
+  const requestedSetting=location.hash;
+  await info();
+  try {
+    await load(current, page);
+  } catch (error) {
+    if (!initial) throw error;
+    notice("Verlinkte Fundstelle nicht verfügbar.");
+    await load();
+  }
+  if(requestedSetting==="#mcpConfig")return location.replace("/portal#agents");
+  const selected=Array.from(document.querySelectorAll("[data-config]")).find(a=>a.hash===requestedSetting);
+  if(selected){
+    $("settings").click();
+    selected.click();
+    history.replaceState(null,"",location.pathname);
+  }
+  let previous = JSON.stringify(await api("/api/status"));
+  setInterval(async () => {
+    if (view==="dashboard" || editing || modal.open || $("viewer").open || document.hidden) return;
+    const state = JSON.stringify(await api("/api/status"));
+    if (editing || modal.open) return;
+    if (catalog.busy || previous !== state) await refresh(current, page);
+    previous = state;
+  }, 3000);
+}
+let sample, logPages = [0], logNext, dashRequest = 0;
+const decimal = (n, digits=0) => n.toLocaleString("de-DE",{maximumFractionDigits:digits});
+const sizeGiB = n => decimal(n/1073741824,2) + " GiB";
+function gauge(label,value,max,display){
+  return '<div class="meter"><div class="row"><span>'+esc(label)+'</span><strong>'+esc(display)+'</strong></div>'+
+    (max && value!=null ? '<progress aria-label="'+esc(label)+'" max="'+max+'" value="'+Math.min(max,Math.max(0,value))+'"></progress>' : '')+'</div>';
+}
+const securityLabels = {
+  ok: "Prüfung bestanden", pending: "Neue Änderungen werden geprüft", stale: "Sicherheitsprüfung überfällig",
+  alarm: "Problem gefunden", invalid: "Prüfergebnis nicht bestätigt",
+  unconfigured: "Noch nicht eingerichtet"
+};
+const securityTime = t => t ? new Date(t*1000).toLocaleString("de-DE") : "Ausstehend";
+function reasonLabel(reason) {
+  return ({database:"Dateien oder Datenbank",vault:"Originalablage",mount:"TrueNAS-Verbindung",
+    lock:"Schreibschutz",files:"Dateiprüfsummen",docs:"Originale",chain:"Ereigniskette",
+    inventory:"Signierter Bestand",ok:"Bestanden"})[reason] || "Prüfdienst";
+}
+const monitors = [...document.querySelectorAll("#operations .monitor")];
+for(const trigger of monitors) {
+  const panel=$(trigger.getAttribute("aria-controls"));
+  const close=document.createElement("button");
+  close.type="button";
+  close.className="reportClose";
+  close.textContent="Schließen";
+  close.onclick=()=>{trigger.click();trigger.focus()};
+  panel.append(close);
+  trigger.onclick=()=>{
+    const expand=trigger.getAttribute("aria-expanded")!=="true";
+    for(const button of monitors){
+      const on=button===trigger && expand;
+      button.setAttribute("aria-expanded",String(on));
+      $(button.getAttribute("aria-controls")).hidden=!on;
+    }
+  };
+}
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Escape" || view!=="dashboard" || document.querySelector("dialog[open]"))return;
+  const trigger=monitors.find(b=>b.getAttribute("aria-expanded")==="true");
+  if(trigger){trigger.click();trigger.focus()}
+});
+const updateLabels={
+  queued:"Wartet auf Installation", "waiting-idle":"Wartet auf freie Verarbeitung",
+  preflight:"Vorprüfung läuft", backup:"Sicherung läuft", "backup-verified":"Sicherung geprüft",
+  installing:"Installation läuft", installed:"Installiert", "rolled-back":"Zurück zur vorherigen Version",
+  "install-failed":"Installation fehlgeschlagen", failed:"Installation fehlgeschlagen",
+  rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
+};
+const releaseNotes={
+  "0.16.1":"Mehr Schutz vor Überlastung und beim Anmelden. Tags, die den Zugriff eines Agenten regeln, vergibt nur noch der Administrator.",
+  "0.16.0":"Der Eingang zeigt Scans, die nicht übernommen werden konnten, mit Grund und nächstem Schritt.",
+  "0.15.0":"Kleinere Vorschaubilder für eine schnellere Galerie, Schonfrist für nicht lesbare Mails und eine Anmeldesperre je Gerät.",
+  "0.14.1":"Papermind lässt sich mit einem passenden HTTPS-Zertifikat auch über eine freigegebene lokale IPv4-Adresse öffnen.",
+  "0.14.0":"Unter Einstellungen → Agenten kannst du Leserechte wählen und mit einem kopierbaren Prompt die Verbindung testen. Lokale MCP-Agenten können Papermind direkt erreichen.",
+  "0.13.1":"Unter Agenten zeigt eine Grafik laufende MCP-Anfragen, den letzten Kontakt und die Aktivität der letzten 24 Stunden.",
+  "0.13.0":"Unter Einstellungen → Agenten verwaltest du lokale MCP-Zugänge und Leserechte nach Typ, Datum, Absender oder Tag.",
+  "0.12.1":"Im Eingang siehst du den Grund und den nächsten Schritt direkt über dem Dokument. „Erneut erkennen“ startet die Texterkennung dort mit einem Klick.",
+  "0.12.0":"Die Texterkennung erhält bei mehr Seiten automatisch mehr Zeit. Unter Lokale KI kannst du ein Zeitlimit einstellen oder nach Modellgröße und Seitenzahl berechnen lassen.",
+  "0.11.0":"Fehler werden in einfacher Sprache erklärt. Die technischen Angaben stehen aufklappbar darunter.",
+  "0.10.1":"Erneut importierte Dokumente kommen aus dem Papierkorb in den Eingang zurück.",
+  "0.10.0":"Scannereingang in den Einstellungen prüfen und wechseln, wenn der lokale Verteiler verbunden ist.",
+  "0.9.2":"Zentrierter Dokumentzoom und Vollbild im Papermind-Fenster ohne Browserwechsel.",
+  "0.9.1":"Das Symbol für Dokumentrechte ist jetzt genauso groß wie die übrigen Symbole der Seitenleiste.",
+  "0.9.0":"E-Mail-Importregeln je Postfach ansehen, bearbeiten, pausieren und hinzufügen.",
+  "0.8.0":"Direkte Einstellungen in der Seitenleiste, übersichtliche Benutzerliste und konfigurierbare IMAP-Konten.",
+  "0.7.0":"Automatische Ablage bei eindeutiger KI-Einordnung und konkrete Prüfgründe bei Unsicherheit.",
+  "0.6.1":"Prüfgrund und nächste Schritte direkt im Eingang.",
+  "0.6.0":"Arbeitslisten, Eingangsverlauf und direkte Filter im Dashboard.",
+  "0.5.0":"LXC-Installation mit Ersteinrichtung und lokaler Entschlüsselung im Browser.",
+  "0.4.1":"Wöchentliche Wiederanlaufprobe auf dem Server mit einmaligem Prüfschlüssel.",
+  "0.4.0":"Einrichtung auf einem neuen Gerät, verschlüsseltes Notfallpaket und geprüfte Wiederherstellung.",
+  "0.3.1":"Wöchentliche Wiederanlaufprobe mit Prüfbericht und Warnung bei fehlgeschlagenen oder verspäteten Läufen.",
+  "0.3.0":"Sicherheit, Sicherungen und Updates im Dashboard. Details und Verlauf lassen sich einzeln öffnen.",
+  "0.2.3":"Automatische Installation mit Sicherung und Wiederherstellung bei Fehlern.",
+  "0.2.2":"Automatische Versionierung und Veröffentlichung.",
+  "0.2.1":"Versionsanzeige in Anmeldung und Verwaltung."
+};
+function renderOperations(result){
+  const pdf=result?.pdfa, host=result?.host;
+  const stamp=t=>t?new Date(t*1000).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",
+    year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Berlin"}):"Kein Nachweis";
+  const line=(key,value,alert=false)=>'<div class="row'+(alert?' attention':'')+'"><span>'+esc(key)+'</span><span>'+esc(value)+'</span></div>';
+  const backup=$("backupBox"),update=$("updateBox");
+  const current=$("updateTitle").textContent.trim().slice(1);
+  const known=host && !host.stale;
+  const absent=host?"Bericht veraltet":"Kein Statusbericht";
+  const notes=releaseNotes[current];
+  const version=line("Installierte Version","v"+current)+(notes?'<p>'+esc(notes)+'</p>':"");
+  const kit=host?.keykit;
+  $("kitStatus").innerHTML=(kit && known ?
+    line("Schlüsseldateien bei Prüfung",decimal(kit.count))+
+    line("Paket geöffnet",stamp(kit.checked))+
+    line("Archiv aus Paket wiederhergestellt",stamp(kit.tested),!kit.tested):
+    line("Prüfnachweis",known?"Ausstehend":absent,true))+
+    "<small>Offline-Kopie nicht bestätigt. Paket und Passwort getrennt aufbewahren. Erstellung und Prüfung im lokalen Einrichtungsassistenten. Hier werden keine Schlüssel hochgeladen.</small>";
+  $("pdfStatus").innerHTML=pdf?
+    line("Geprüfte Fassungen",decimal(pdf.passed)+" von "+decimal(pdf.total))+
+    line("Passwortgeschützt",decimal(pdf.protected))+
+    line("Ohne PDF-Fassung",decimal(pdf.missing))+
+    line("Noch ungeprüft",decimal(pdf.unknown),!!pdf.unknown)+
+    line("Prüfung fehlgeschlagen",decimal(pdf.failed),!!pdf.failed)+
+    (pdf.retry?line("Erneute Erstellung vorgemerkt",decimal(pdf.retry),true):"")+
+    "<small>Pro Dokument zählt die bevorzugte Archivfassung. Die PDF/A-Prüfung ist unabhängig von der Signaturprüfung.</small>":
+    "Prüfdaten nicht verfügbar";
+  const noReport={title:"Kein aktueller Bericht vom Server",
+    what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
+    step:"Warte einige Minuten. Bleibt der Hinweis bestehen, prüfe, ob der Server läuft."};
+  if(!host){
+    backup.dataset.state=update.dataset.state="stale";
+    $("backupTitle").textContent=$("updateNote").textContent=absent;
+    $("backupNote").textContent="Sicherung nicht bestätigt";
+    explainPanel($("backupDetails"),[noReport],"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
+    explainPanel($("updateDetails"),[noReport],version+"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
+    return;
+  }
+  const daily=host.daily, safety=host.safety, now=Date.now()/1000;
+  const overdue=!daily || now-daily.at>36*3600 || daily.at>now+60;
+  const keyLate=!host.keycheck || now-host.keycheck>36*3600;
+  const drill=host.drill;
+  const drillFailed=host.drill_error || ["failed","interrupted","invalid"].includes(drill?.state);
+  const testing=drill?.state==="running";
+  const lastGood=drill?.last || host.restore;
+  const drillLate=!testing && (!lastGood || now-lastGood>8*86400);
+  const drillPhases={prepare:"Vorbereitung",restore:"Entschlüsselung und Dateiprüfung",boot:"Kaltstart",
+    web:"Anwendungstest",cleanup:"Bereinigung",complete:"Abgeschlossen"};
+  const drillLabel={ok:"Bestanden",running:"Läuft",failed:"Fehlgeschlagen",interrupted:"Unterbrochen",
+    invalid:"Ungültiger Bericht"}[drill?.state] || "Noch kein automatischer Lauf";
+  const drillDuration=drill?.end && drill.start?Math.max(0,drill.end-drill.start):null;
+  const backupFail=host.storage_error||host.daily_error||host.safety_error||host.keys_error;
+  const disabled=!host.daily_timer||!host.keys_timer||!host.drill_timer;
+  const history=host.history||[], last=history[0];
+  const failed=host.update_error || ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(last?.state);
+  const label=updateLabels[last?.state];
+  const asOf='<small>Berichtsstand '+esc(stamp(host.at))+' Uhr · Ortszeit Berlin</small>';
+  const on=v=>v?"Aktiv":"Inaktiv";
+  const detail=(item,empty)=>item?stamp(item.at)+" · "+sizeGiB(item.size):empty;
+  backup.dataset.state=!known?"stale":backupFail||drillFailed?"alarm":disabled||overdue||keyLate||drillLate?"stale":testing?"pending":"ok";
+  $("backupTitle").textContent=!known?absent:backupFail?"Sicherung prüfen":drillFailed?"Probelauf fehlgeschlagen":disabled?"Automatik ausgeschaltet":
+    !daily?"Keine Sicherung":overdue?"Sicherung überfällig":keyLate?"Schlüssel prüfen":drillLate?"Probelauf überfällig":testing?"Probelauf läuft":"Sicherung geprüft";
+  $("backupNote").textContent=daily?detail(daily,""):"Tägliche Datensicherung";
+  const lastCopy=daily?"Die letzte bestätigte Sicherung ist vom "+stamp(daily.at)+" Uhr.":"Es gibt noch keine bestätigte Sicherung.";
+  const reachable="Prüfe, ob der Server und TrueNAS laufen und genug Speicherplatz frei ist.";
+  const issues=[];
+  const issue=(when,title,what,step)=>{if(when)issues.push({title,what,step})};
+  if(!known)issues.push(noReport);
+  else {
+    issue(host.storage_error,"Speicher für Sicherungen nicht erreichbar","Papermind kann gerade keine neue Sicherung speichern. "+lastCopy,"Prüfe, ob TrueNAS eingeschaltet und im Netzwerk erreichbar ist.");
+    issue(host.daily_error&&!host.storage_error,"Letzte Sicherung hat nicht geklappt",lastCopy+" Deine Dokumente im Archiv sind davon nicht betroffen.",reachable);
+    issue(!host.daily_error&&!host.storage_error&&overdue,daily?"Sicherung ist überfällig":"Noch keine Sicherung",lastCopy,reachable);
+    issue(host.safety_error,"Sicherung vor einem Update hat nicht geklappt","Vor jedem Update legt Papermind eine eigene Sicherung an. Die letzte davon wurde nicht bestätigt.",reachable);
+    issue(host.keys_error||keyLate,"Sicherung der Schlüssel prüfen","Die Kopien der Schlüssel für die Echtheitsprüfung wurden zuletzt nicht bestätigt. Dokumente und Sicherungen selbst sind davon nicht betroffen.",reachable);
+    issue(drillFailed,"Probelauf der Wiederherstellung hat nicht geklappt","Papermind testet jede Woche, ob sich das Archiv aus einer Sicherung wiederherstellen lässt. Der letzte Test ist nicht durchgelaufen. Dein Archiv läuft normal weiter.","Lösche keine Sicherungen. Lass die Ursache klären, bevor du dich auf die Sicherung verlässt.");
+    issue(!drillFailed&&drillLate,"Probelauf der Wiederherstellung ist überfällig","Seit mehr als acht Tagen wurde nicht bestätigt, dass sich das Archiv aus einer Sicherung wiederherstellen lässt.","Prüfe, ob der Server am Sonntagmorgen läuft. Verpasste Tests holt er nach.");
+    issue(disabled,"Automatik ist ausgeschaltet","Mindestens eine automatische Sicherung oder Prüfung läuft nicht mehr von selbst.","Welche es ist, steht in den technischen Details. Sie muss auf dem Server wieder eingeschaltet werden.");
+  }
+  explainPanel($("backupDetails"),issues,(!known?'<p class="attention">Veralteter Bericht. Angaben beziehen sich auf den letzten Stand.</p>':"")+
+    (host.storage_error?'<p class="attention">Sicherungsziel nicht erreichbar.</p>':"")+
+    line("Tägliche Sicherung · 02:15 Uhr",on(host.daily_timer),!host.daily_timer)+
+    line("Letzte tägliche Kopie",detail(daily,"Keine bestätigte Kopie"),overdue)+
+    line("SHA-256 nach Rücklesen",host.daily_error?"Prüfung oder Sicherung fehlgeschlagen":daily?"Bestanden · "+stamp(daily.checked):"Nicht bestätigt",host.daily_error)+
+    line("Letzte Kopie vor einem Update",host.safety_error?"Prüfung fehlgeschlagen":detail(safety,"Keine bestätigte Kopie"),host.safety_error)+
+    line("Vorhandene Kopien",(daily?.count??"–")+" täglich · "+(safety?.count??"–")+" vor Updates")+
+    line("Verschlüsselung",daily||safety?"Hybrid · ML-KEM-768 + X25519":"Nicht bestätigt")+
+    line("Signaturschlüssel · 02:05 Uhr",!host.keys_timer?"Zeitplan inaktiv":host.keys_error?"Prüfung fehlgeschlagen":stamp(host.keycheck),host.keys_error||keyLate||!host.keys_timer)+
+    '<h3>Wiederanlaufprobe</h3>'+
+    line("Serverzeitplan · Sonntag 06:00 Uhr",on(host.drill_timer),!host.drill_timer)+
+    line("Letzter Lauf",drillLabel,drillFailed)+
+    (host.drill_error?'<p class="attention">Der Prüfdienst meldet einen Fehler.</p>':"")+
+    (drill?.automatic?line("Prüfverfahren","Wochensicherung · Einmalschlüssel"):"")+
+    (drill?.phase && drill.state!=="ok"?line("Prüfschritt",drillPhases[drill.phase],drillFailed):"")+
+    (drill?.start?line("Beginn",stamp(drill.start)):"")+
+    (drill?.backup?line("Getestete Sicherung",stamp(drill.backup)):"")+
+    (drill?.version?line("Getestete Version","v"+drill.version):"")+
+    (drillDuration!==null?line("Dauer",Math.floor(drillDuration/60)+" Min. "+drillDuration%60+" Sek."):"")+
+    (drill?.documents?line("Geprüfter Bestand",decimal(drill.documents)+" Dokumente · "+decimal(drill.files)+" Dateien"):"")+
+    line("Letzte erfolgreiche Probe",lastGood?stamp(lastGood):"Kein Nachweis",drillLate)+
+    (drillLate?'<p class="attention">Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.</p>':"")+
+    (drill?.state==="ok"?'<small>Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.</small>':"")+
+    '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf);
+  update.dataset.state=!known?"stale":failed?"alarm":!host.update_timer?"stale":host.queued?"pending":"ok";
+  $("updateNote").textContent=!known?absent:failed?(last && last.state!=="installed"?label:"Updatefehler"):
+    !host.update_timer?"Automatik ausgeschaltet":host.queued?host.queued+" wartet auf Installation":"Automatik aktiv";
+  const updateIssues=[];
+  if(!known)updateIssues.push(noReport);
+  else {
+    if(failed)updateIssues.push({title:"Letztes Update hat nicht geklappt",
+      what:last?.state==="rolled-back"?"Papermind hat den Fehler bemerkt und die vorherige Version wiederhergestellt. Du kannst normal weiterarbeiten.":
+        ["rejected","preflight-rejected"].includes(last?.state)?"Das Update wurde vor der Installation gestoppt. An deinem Archiv wurde nichts geändert.":
+        "Das Update konnte nicht abgeschlossen werden. Angezeigt wird weiterhin Version "+current+".",
+      step:"Du musst nichts sofort tun. Gib die technischen Details weiter, wenn du nach der Ursache suchen lässt."});
+    if(!host.update_timer)updateIssues.push({title:"Automatische Updates sind ausgeschaltet",
+      what:"Neue Versionen werden nicht mehr von selbst installiert. Papermind läuft normal weiter.",
+      step:"Die Automatik muss auf dem Server wieder eingeschaltet werden."});
+  }
+  explainPanel($("updateDetails"),updateIssues,version+
+    (!known?'<p class="attention">Der letzte Bericht ist veraltet.</p>':"")+
+    line("Automatische Installation",on(host.update_timer),!host.update_timer)+
+    line("Warteschlange",host.queued??"–")+
+    (host.update_error?'<p class="attention">Letzter Updateversuch fehlgeschlagen. Lokalen Prüfbericht kontrollieren.</p>':"")+
+    '<h3>Installationsverlauf</h3>'+
+    (history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state],
+      ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>Noch keine automatischen Installationen.</small>")+
+    "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf);
+}
+let opsRequest=0;
+async function operationsStatus(){
+  const requestId=++opsRequest;
+  let result;
+  try {result=await api("/api/operations");} catch {result=null;}
+  if(requestId===opsRequest)renderOperations(result);
+}
+
+async function securityStatus() {
+  if(view==="dashboard")operationsStatus();
+  let s;
+  try {s=await api("/api/integrity");} catch {s={state:"invalid",help:{title:"Prüfergebnis nicht abrufbar",
+    what:"Papermind konnte das Ergebnis der Sicherheitsprüfung gerade nicht laden.",
+    step:"Prüfe deine Netzwerkverbindung und lade die Seite in einigen Minuten neu."}};}
+  const warn=$("integrityAlert");
+  warn.hidden=["ok","pending","unconfigured"].includes(s.state);
+  const title=s.help?.title || securityLabels[s.state];
+  warn.textContent=title+" · Erklärung im Dashboard unter Sicherheit";
+  $("integrityHelp").hidden=!s.help;
+  $("integrityHelp").innerHTML=s.help ? helpBox(s.help) : "";
+  const box=$("integrityBox");
+  box.hidden=false;
+  $("integrityTitle").textContent=title;
+  box.dataset.state=s.state;
+  const full=s.last_full;
+  $("integrityTime").textContent="Vollprüfung · "+securityTime(full?.end)+" · täglich 01:15 Uhr";
+  const metric=(label,n)=>'<div><small>'+label+'</small><strong>'+ (Number.isInteger(n)?decimal(n):"–")+'</strong></div>';
+  $("integrityTotals").innerHTML=metric("Dokumente",s.total)+metric("Dateien im Prüflauf",s.files)+
+    metric("Originale geschützt",s.locked)+metric("Verkettete Ereignisse",s.events);
+  $("dualStatus").textContent=s.help ? "Erklärung öffnen" : s.dual_verified ? "Ed25519 und ML-DSA-65 gültig" : "Bestätigung ausstehend";
+  $("integrityDetail").textContent=s.end ? "Stand "+securityTime(s.end)+" · "+
+    (s.anchored?"TrueNAS-Snapshot geschützt":s.ok?"TrueNAS-Bestätigung ausstehend":reasonLabel(s.reason)) : "Keine bestätigten Daten";
+  if(s.end && !s.dual_verified)$("integrityDetail").append(" · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");
+  $("integrityReports").innerHTML=(s.reports||[]).map(r=>'<div class="row"><span>'+esc(securityTime(r.end))+
+    ' · '+(r.full?"Vollprüfung":"Kurzprüfung")+'</span><span>'+esc(reasonLabel(r.reason))+(r.hybrid?" · Ed25519 + ML-DSA-65":" · Ed25519")+' · '+decimal(r.files)+' Dateien</span></div>').join("") || "Noch kein Prüfbericht";
+}
+securityStatus();
+setInterval(()=>{if(!document.hidden)securityStatus()},60000);
+
+let paused = false, trendData = [], lastStats = "", previousTrend = "";
+const workButtons = [...document.querySelectorAll("#workList button")];
+function openList(name, options={}, destination="all") {
+  return reset(destination, "", {name, period:"any", basis:"imported", sort:"imported_desc", ...options});
+}
+for(const button of workButtons){
+  button.disabled = true;
+  const name = button.firstChild.textContent.trim();
+  const focus = button.dataset.work;
+  button.onclick = () => openList(name, {focus}, focus==="untagged" ? "gallery" : "all");
+}
+function drawTrend(){
+  const span = Number($("trendPeriod").value);
+  if(!trendData.length)return;
+  const key = span+JSON.stringify(trendData);
+  if(key===previousTrend)return;
+  previousTrend=key;
+  const days = trendData.slice(-span);
+  const sum = data => data.reduce((n,d)=>n+d.count,0);
+  const total = sum(days), change = total-sum(trendData.slice(-2*span,-span));
+  const top = Math.max(1,...days.map(d=>d.count));
+  const label = n => decimal(n)+(n===1?" Dokument":" Dokumente");
+  const button = $("trendTotal");
+  button.textContent = label(total)+(total?" ›":"");
+  button.disabled = !total;
+  button.onclick = () => openList("Letzte "+span+" Tage",{period:span===7?"seven":"thirty"});
+  $("trendCompare").textContent = (change>0?"+":"")+decimal(change)+" ggü. den "+span+" Tagen davor";
+  $("trendFrom").textContent = fmt(days[0].day).slice(0,6);
+  const bars = $("trendBars");
+  const picker = $("trendDay");
+  picker.hidden = !total || span!==30;
+  picker.replaceChildren(new Option("Tag auswählen",""));
+  for (const {day,count} of days.slice().reverse()) {
+    if(count)picker.add(new Option(fmt(day)+" · "+label(count),day));
+  }
+  const focused = document.activeElement?.dataset.day;
+  bars.replaceChildren();
+  const hint = $("trendHint");
+  const clear = () => {hint.textContent=total?"Tag auswählen":"Keine Eingänge"};
+  clear();
+  for(const {day,count} of days){
+    const b = document.createElement("button");
+    const text=fmt(day)+" · "+label(count);
+    b.title=text;
+    b.dataset.day=day;
+    b.setAttribute("aria-label",text);
+    b.disabled=!count;
+    const h=count?Math.max(7,Math.round(100*count/top)):3;
+    b.innerHTML='<svg viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true"><rect y="'+(100-h)+'" width="20" height="'+h+'" rx="2"/></svg>';
+    b.onmouseenter=b.onfocus=()=>{hint.textContent=text};
+    b.onmouseleave=b.onblur=clear;
+    b.onclick=()=>openList("Eingang am "+fmt(day),{imported_on:day});
+    bars.append(b);
+    if(day===focused)b.focus({preventScroll:true});
+  }
+}
+$("trendPeriod").onchange=drawTrend;
+$("trendDay").onchange=()=>{
+  const day=$("trendDay").value;
+  $("trendDay").value="";
+  if(day)openList("Eingang am "+fmt(day),{imported_on:day});
+};
+function updateClock(){
+  $("dashTime").textContent=lastStats+(paused?" · Pausiert":" · Alle 5 Sekunden");
+}
+$("dashPause").onclick=()=>{
+  paused=!paused;
+  ++dashRequest;
+  $("dashPause").setAttribute("aria-pressed",paused);
+  $("dashPause").textContent=paused?"Fortsetzen":"Pause";
+  updateClock();
+  if(!paused)dashboard();
+};
+$("dashReload").onclick=()=>{securityStatus();dashboard()};
+$("numbers").onclick=e=>{
+  const button=e.target.closest("[data-kind]");
+  if(!button)return;
+  if(button.dataset.kind)openList("Dokumenttyp",{kind:button.dataset.kind});
+  else openList("Ohne Dokumenttyp",{focus:"untyped"});
+};
+
+async function dashboard(){
+  const n=++dashRequest;
+  let r;
+  try{
+    r=await api("/api/dashboard?"+new URLSearchParams({category:$("logFilter").value,before:logPages.at(-1)}));
+  }catch{
+    if(n===dashRequest && view==="dashboard"){
+      $("dashTime").classList.add("warn");
+      $("dashTime").textContent="Keine Verbindung · "+(lastStats||"Noch keine Daten");
+    }
+    return;
+  }
+  if(n!==dashRequest || view!=="dashboard")return;
+  const {stats:s,load:m}=r;
+  const b=r.batch?.applied ? null : r.batch;
+  trendData=s.arrivals;
+  drawTrend();
+  for(const button of workButtons){
+    const count=s[button.dataset.work];
+    button.querySelector("strong").textContent=decimal(count);
+    button.disabled=!count;
+  }
+  $("summary").textContent=decimal(s.total)+" Dokumente · "+decimal(s.filed)+" abgelegt";
+  const waiting=s.total-s.filed+s.import_errors;
+  $("count").textContent=decimal(waiting);
+  $("count").hidden=$("review").hidden=!waiting;
+  $("status").textContent=s.busy?"Verarbeitung läuft":"Papermind bereit";
+  $("statusInfo").textContent=s.busy?decimal(s.busy)+" in Bearbeitung":"Lokale Ablage";
+  $("status").closest(".status").classList.toggle("busy",!!s.busy);
+  let cpu=null;
+  if(sample && sample.cpu!=null && m.cpu!=null && m.clock>sample.clock && m.cpu>=sample.cpu)
+    cpu=Math.min(100,100*(m.cpu-sample.cpu)/((m.clock-sample.clock)*m.cores));
+  sample=m;
+  const metric=(label,value,info)=>'<div class="box stat"><small>'+esc(label)+'</small><strong>'+decimal(value)+'</strong><span>'+esc(info)+'</span></div>';
+  const title=x=>'<h2><span class="diamond">◇</span> '+esc(x)+'</h2>';
+  const batchTitle=s.errors ? "Fehler prüfen" : s.busy ? "In Arbeit" : b ?
+    (b.done===b.total ? "Analyse fertig" : b.age>180 ? "Analyse wartet" : "In Analyse") : "Bereit";
+  const focusedKind=document.activeElement?.dataset.kind;
+  $("numbers").innerHTML='<div class="loadCards"><div class="box systemLoad">'+title("Auslastung · Papermind")+
+    gauge("CPU"+(m.cores?" · "+m.cores+" Kerne":""),cpu,100,cpu==null?(m.cpu==null?"Nicht verfügbar":"Messung läuft"):decimal(cpu,1)+" %")+
+    gauge("Arbeitsspeicher",m.used,m.memory,m.memory?sizeGiB(m.used)+" von "+sizeGiB(m.memory):"Nicht verfügbar")+
+    gauge("Speicherplatz",m.disk-m.free,m.disk,sizeGiB(m.disk-m.free)+" von "+sizeGiB(m.disk))+
+    '</div><div class="box">'+title(b?"Lokale Analyse · KI-Mac":"Verarbeitung")+
+    '<strong class="batchTitle'+(s.errors?' needsReview':'')+'">'+batchTitle+'</strong>'+
+    '<p>'+decimal(s.busy)+' in Bearbeitung · '+decimal(s.errors)+' Fehler</p>'+
+    (b ? gauge("Dokumente",b.done,b.total,decimal(b.done)+" von "+decimal(b.total))+
+      '<small>'+(b.done===b.total?"Übernahme ausstehend":decimal(b.recent)+" Ergebnisse in den letzten 10 Min. · "+decimal(b.total-b.done)+" ausstehend")+'</small>':
+      '<small>'+sizeGiB(m.free)+' freier Speicherplatz</small>')+
+    '</div></div><div class="quickStats">'+metric("Dokumente",s.total,sizeGiB(s.bytes)+" Originale")+
+    metric("Abgelegt",s.filed,decimal(s.total-s.filed)+" zur Prüfung")+
+    metric("Kurzfassungen",s.summaries,decimal(s.photos)+" Bildbeschreibungen")+
+    metric("Verwendete Tags",s.tags,decimal(s.assignments)+" Zuordnungen")+
+    '</div><div class="box">'+title("Häufigste Dokumenttypen")+'<div class="typeGrid">'+
+    (s.types.map(([name,count])=>'<button class="kindLink" data-kind="'+esc(name)+'">'+gauge(name||"Ohne Typ",count,s.types[0][1],decimal(count))+'</button>').join("")||"Noch keine Dokumente")+'</div></div>';
+  if(focusedKind!==undefined){
+    [...$("numbers").querySelectorAll("[data-kind]")].find(b=>b.dataset.kind===focusedKind)?.focus({preventScroll:true});
+  }
+  $("events").innerHTML=r.events.map(e=>'<div class="logLine"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString("de-DE"))+'</time><strong>'+esc(e.action)+'</strong><span>'+esc(e.actor)+'</span><span>'+(e.doc?'D-'+e.doc:'')+'</span></div>').join("")||'<p class="muted">Keine passenden Ereignisse</p>';
+  logNext=r.events.at(-1)?.id;
+  $("newer").disabled=logPages.length===1;
+  $("older").disabled=!r.more;
+  lastStats="Statistik und Protokoll · "+new Date().toLocaleTimeString("de-DE");
+  $("dashTime").classList.remove("warn");
+  updateClock();
+}
+$("logFilter").onchange=()=>{logPages=[0];dashboard()};
+$("older").onclick=()=>{if(logNext){logPages.push(logNext);dashboard()}};
+$("newer").onclick=()=>{if(logPages.length>1){logPages.pop();dashboard()}};
+$("dashboard").onclick=()=>reset("dashboard");
+setInterval(()=>{if(view==="dashboard"&&!paused&&!document.hidden&&!modal.open)dashboard()},5000);
+
+window.addEventListener("DOMContentLoaded", init);

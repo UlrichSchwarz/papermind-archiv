@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!papermind.py
+!archiv/
+!archiv/**/*.py
+!archiv/schema.sql
+!archiv/templates/*.html
+!archiv/static/*.js
+!archiv/static/*.css
+!archiv/static/*.svg

@@ -1,0 +1,243 @@
+# Papermind
+
+Lokales Dokumentenarchiv mit Volltextsuche, OCR, Galerie, E-Mail-Import, Zugriffsrechten und lesender MCP-Schnittstelle.
+
+<p align="center">
+  <img src="papermind-social.png" width="360" alt="Papermind – Dein Archiv. Deine Daten. Backups mit hybrider Post-Quanten-Verschlüsselung">
+</p>
+
+## Funktionen im Überblick
+
+Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrekturen mit separaten Dateien. So lässt sich ein Scan lesbarer machen, ohne die eingegangene Datei zu verändern.
+
+[Dokumente verwalten](#dokumente-verwalten) · [Sicherheit](#sicherheit) · [Post-Quanten-Verschlüsselung](#post-quanten-verschlüsselung) · [Sicherungen](#sicherungen-und-wiederanlauf) · [Installation](#schnellstart-im-lxc) · [Dashboard](#dashboard)
+
+**Was ist nach der Installation verfügbar?** Der LXC-Installer richtet die Webanwendung, die lokale Datenbank, OCR und den IMAP-Abruf ein. Ein Postfach muss zuerst konfiguriert werden. Die folgenden Abschnitte kennzeichnen Funktionen, die separate Dienste, Programme oder Schlüssel brauchen. Ein fehlender Prüfbericht ist keine Bestätigung der Sicherheit.
+
+## Dokumente verwalten
+
+| Bereich | Was du tun kannst |
+| --- | --- |
+| Eingang | Dateien hochladen, Bearbeitungsstand verfolgen und Fehler erneut prüfen lassen. Bei offenen Fällen zeigt Papermind Ursache und nächsten Schritt. |
+| OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. |
+| Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
+| Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
+| Galerie | Vorschaubilder filtern, durch Dokumente und Seiten blättern, im Fenster vergrößern, einpassen und drehen. Titel bearbeiten oder mehreren Dokumenten gemeinsam Tags hinzufügen und entfernen. |
+| Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
+| Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. |
+
+**Dateiformate.** PDF, JPEG, PNG, TIFF, TXT und EML werden direkt verarbeitet. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
+
+### E-Mail und Scanner
+
+Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfach mehrere Regeln anlegen, bearbeiten und pausieren. Die Vorschau beschreibt die Wirkung vor dem Speichern. Der Verbindungstest öffnet den Posteingang nur lesend.
+
+- Der eingerichtete IMAP-Dienst prüft aktive Konten alle fünf Minuten über TLS auf Port 993. Betreff, Zeitraum und Dateimuster bestimmen, welche Nachrichten oder Anhänge infrage kommen.
+- Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
+- „Als gelesen markieren“ berücksichtigt ungelesene Nachrichten. Ein IMAP-Kennzeichen kann auch bereits gelesene Nachrichten erfassen. Regeln laufen der Reihe nach. Eine frühere Markierung kann die Treffer späterer Regeln verändern.
+- **Optionale Scannerverteilung.** Ein separater Dienst kann einen vorhandenen Scanordner abholen. Im Betrieb mit zweiter Originalablage wird die Quelldatei erst entfernt, wenn Archiv und Speicher den Empfang bestätigt haben. Diese doppelte Bestätigung setzt den Verteilerdienst voraus.
+
+Unter **Einstellungen → Scannereingang** zeigt ein verbundener Verteiler den aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen.
+
+### Lokale KI und Langzeitarchivierung
+
+Unter **Einstellungen → Lokale KI** können Administratoren die Wartezeit für die Einordnung neuer Scans und E-Mail-Importe einstellen. Die Verbindung zum lokalen Dienst muss auf dem Server eingerichtet sein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
+
+Wähle die Modellgröße und eine Beispielgröße und klicke auf **Richtwert übernehmen**, um einen festen Wert vorzuschlagen. Im Automatikmodus entscheidet die tatsächliche Seitenzahl der erkannten Fassung. Die Beispielgröße zeigt dann nur eine Vorschau. Klicke auf **Speichern**, um die Auswahl ab der nächsten Anfrage zu verwenden.
+
+| Modellgröße | 1–5 Seiten | 6–20 Seiten | 21–50 Seiten | 51–200 Seiten |
+|---|---:|---:|---:|---:|
+| Bis 4B | 3 Min. | 5 Min. | 7 Min. | 9 Min. |
+| Über 4B bis 8B | 5 Min. | 8 Min. | 10 Min. | 12 Min. |
+| Über 8B bis 14B | 7 Min. | 10 Min. | 13 Min. | 16 Min. |
+| Über 14B | 9 Min. | 12 Min. | 15 Min. | 18 Min. |
+
+Die Werte sind grobe Schätzungen für die gesamte Anfrage inklusive Modellstart und Wiederholungen. Der Dienst arbeitet bei langen Dokumenten mit einem Textauszug. Eigene Fristen des KI-Servers können früher greifen. Die Modellgröße dient der Schätzung und wechselt das installierte Modell nicht.
+
+Für die **Texterkennung** berechnet Papermind die Frist separat. Pro OCR-Durchgang sind es 4 Minuten für die erste Seite und 20 Sekunden für jede weitere zu erkennende Seite. Für eine einzelne Seite gilt innerhalb von Tesseract weiterhin eine Grenze von 60 Sekunden. Bei einem Abbruch bleibt das Original erhalten.
+
+Mit einem **separaten lokalen KI-Dienst** lassen sich Titel, Zusammenfassungen, Dokumenttypen und Tags vorschlagen sowie Fotos beschreiben. Die automatische Ablage gleicht Vorschläge mit dem erkannten Text ab. [Wann eine Prüfung nötig ist](#automatische-ablage). Eine zusätzliche lokale Bildprüfung kann unklare Leerseiten beurteilen.
+
+Für die **PDF/A-Archivierung** erzeugt und prüft ein separater Dienst bei Bedarf zusätzliche Archivkopien für Scans und E-Mail-Importe. Das Dashboard zeigt den Prüfstand. PDF/A dient der langfristigen Lesbarkeit. Ob eine Datei seit der Archivierung verändert wurde, prüft Papermind gesondert.
+
+### Lokale Agenten anbinden
+
+Die Grafik unter **Einstellungen → Agenten** zeigt den letzten erfolgreichen MCP-Kontakt und die Anzahl der erfolgreichen Anfragen der letzten 24 Stunden pro Zugang. Die Anzeige aktualisiert sich alle vier Sekunden, solange die Seite sichtbar ist. Grün kennzeichnet eine gerade laufende Anfrage, Türkis einen erfolgreichen Kontakt in den letzten fünf Minuten. Bei längeren Pausen markiert eine gestrichelte violette Linie den zuletzt aktiven Zugang. Kurze Anfragen können zwischen zwei Aktualisierungen enden. Der Kontaktverlauf beginnt nach einem Schlüsselwechsel neu.
+
+Administratoren können unter **Einstellungen → Agenten → Agent anbinden** einen lokalen Assistenten einrichten. Er muss MCP über Streamable HTTP unterstützen und alle Daten im lokalen Netz verarbeiten.
+
+1. Namen und Leserechte wählen. **Nur verbinden** startet ohne Dokumentzugriff. Alternativ alle aktuellen und künftigen bestätigten Ablagen mit Metadaten oder mit Volltext ausdrücklich freigeben. Eingang und Papierkorb bleiben gesperrt.
+2. **Schlüsseldatei speichern** und auf dem Rechner des Agenten geschützt ablegen. Die Datei ist nur einmal verfügbar. Niemals den Schlüssel in den Chat einfügen.
+3. **Prompt kopieren** und im lokalen Agenten einfügen. Der Prompt enthält die Serveradresse und den Dateinamen. Kann der Agent seine Einstellungen bearbeiten, richtet er die Verbindung ein und ruft `check_connection` auf. Dieser Test liest keine Dokumente. Die Bestätigung erscheint in Papermind.
+
+Für eine manuelle Einrichtung die angezeigte interne Serveradresse mit dem Pfad `/mcp/agent` und dem Schlüssel als Bearer-Token verwenden. Der lokale Proxy muss POST auf diesem Pfad vom Gerät des Agenten zulassen. Der bisherige Adapter über `python -m archiv.mcp` mit `ARCHIV_URL` und `ARCHIV_CLIENT_KEY` bleibt verfügbar.
+
+Bei bestehenden Zugängen unter **Verwalten** den Prompt erneut anzeigen. Papermind speichert nur den Prüfwert des Schlüssels. Bei Verlust unter **Verwalten → Schlüssel und Zugang** einen neuen Schlüssel erstellen. Der alte Schlüssel verliert dabei sofort seine Gültigkeit.
+
+Unter **Verwalten** gilt immer genau eine Auswahl.
+
+| Auswahl | Zugriff |
+|---|---|
+| Einzelfreigaben | Pro Dokument unter **Freigaben** oder **Details und Freigaben** einstellbar. |
+| Nach Kriterien | Einer der ausgewählten Dokumenttypen und alle weiteren gesetzten Kriterien müssen passen. Das Dokumentdatum zählt einschließlich beider Grenzen. Bei aktiver Datumsgrenze bleiben undatierte Dokumente gesperrt. Absender und Tag müssen genau übereinstimmen. |
+| Alle abgelegten Dokumente | Alle bestätigten und fertig verarbeiteten Dokumente außerhalb des Papierkorbs. |
+
+Kriterien und Gesamtauswahl gelten auch für neue oder wiederhergestellte Dokumente. Frühere Einzelfreigaben ruhen in diesen beiden Modi und gelten wieder beim Wechsel zurück. Bei **Nur Metadaten** sind Volltextsuche und Seitenabruf gesperrt. **Vorschau prüfen** zeigt die Anzahl der erreichbaren Dokumente und Volltextfreigaben. Erst **Zugriff speichern** aktiviert die Änderung. Auch eine Pause wird so gespeichert. Beim Entfernen eines Agenten erlöschen Schlüssel und Freigaben.
+
+## Sicherheit
+
+### Zugriff auf das Archiv
+
+| Schutz | Umsetzung |
+| --- | --- |
+| Anmeldung | Benutzernamen und mit Argon2 gehashte Passwörter, Begrenzung fehlgeschlagener Anmeldungen und zeitlich begrenzte Sitzungen. Änderungen über die Weboberfläche erfordern einen CSRF-Schutzwert. |
+| Benutzerrechte | Administratoren verwalten Konten, Rollen und Sperren. Leser sehen freigegebene Dokumente. Bearbeiter dürfen Titel und Tags nur mit entsprechender Freigabe am jeweiligen Dokument ändern. Tags, die den Zugriff eines Agenten regeln, vergibt nur der Administrator. |
+| MCP | Die lesende Schnittstelle unterstützt Suche, Dokumentangaben und Seitenabruf. Jeder Agent erhält eigene Zugangsdaten. Die Rechte lassen sich einzeln oder nach Kriterien vergeben und entziehen. Den Datenweg des angeschlossenen Agenten vor der Freigabe prüfen. |
+| Postfächer | Die IMAP-Konfiguration wird verschlüsselt gespeichert. Der Dienst erhält den Schlüssel separat. Gespeicherte Passwörter werden beim Bearbeiten nicht an den Browser zurückgegeben. |
+| Betrieb | Der LXC-Installer bindet die Webanwendung an die lokale Loopback-Adresse. Der Zugriff vom eigenen Rechner erfolgt über einen SSH-Tunnel. Linux kann die Verarbeitung importierter Dateien über Bubblewrap isolieren. |
+
+### Integrität und Signaturen
+
+Mit den **separaten Prüf-, Signatur- und Speicherdiensten** lässt sich der Weg vom Original bis zum Prüfbericht nachvollziehen.
+
+1. **Prüfsummen bilden.** Papermind berechnet SHA-256-Prüfsummen für die Dateien. Ein Manifest führt Originale und zugehörige Dateiversionen einschließlich vorhandener PDF/A-Kopien zusammen.
+2. **Verlauf schützen.** Die Ereignisse werden in ihrer Reihenfolge kryptografisch verkettet. Der Prüfdienst vergleicht den bisherigen Teil der Kette mit dem schon signierten Stand. So fallen nachträgliche Änderungen, Löschungen und Umordnungen im versiegelten Verlauf auf.
+3. **Doppelt signieren.** Ein getrennter Dienst signiert denselben Manifestinhalt mit **Ed25519 und ML-DSA-65**. Beide Signaturen müssen gültig sein. Die Anwendung prüft sie mit öffentlichen Schlüsseln. Die Signaturen liegen getrennt von den Dokumenten und verändern die Originaldateien nicht.
+4. **Originale getrennt schützen.** Ein unabhängiger Speicherdienst prüft und sperrt die Originalkopien, hält ZFS-Snapshots gegen reguläres Löschen fest und bestätigt den geschützten Stand mit eigenen Signaturen. Administrativer Zugriff auf den Speicher muss weiterhin abgesichert werden.
+5. **Regelmäßig nachprüfen.** Die nächtliche Vollprüfung und laufende Statusprüfungen liefern Berichte an das Sicherheitsdashboard. Bei Abweichungen erfolgen lokale Warnungen. Für ein einzelnes Dokument lassen sich die Dateien erneut gegen den signierten Stand prüfen.
+
+**Prüfstatus lesen.** „Ausstehend“ kann bedeuten, dass neue Dateien noch nicht im bestätigten Stand enthalten sind. Bei einem veralteten Bericht zuerst den Prüfdienst kontrollieren. Bei einem Alarm die betroffene Datei und die unabhängige Kopie sichern und vergleichen, bevor ein neuer Referenzstand übernommen wird.
+
+Die Signaturen belegen den Abgleich mit dem versiegelten Stand. Sie bestätigen weder die inhaltliche Richtigkeit des eingegangenen Dokuments noch die Identität des ursprünglichen Ausstellers. Auch fehlerfreie OCR oder KI-Zuordnungen lassen sich daraus nicht ableiten.
+
+## Post-Quanten-Verschlüsselung
+
+Papermind verwendet zwei hybride Verfahren für unterschiedliche Aufgaben.
+
+| Aufgabe | Verfahren | Was wird geschützt? |
+| --- | --- | --- |
+| Sicherungen vertraulich halten | **age mit X25519 und ML-KEM-768** | Beide Verfahren schützen gemeinsam den Schlüssel, mit dem die Sicherungsdaten verschlüsselt sind. Zum Erstellen genügt der öffentliche Empfängerschlüssel. Zum Wiederherstellen wird die passende private Identität benötigt. |
+| Veränderungen erkennen | **Ed25519 und ML-DSA-65** | Die klassische und die Post-Quanten-Signatur schützen den Prüfstand. Zur Kontrolle sind nur die öffentlichen Prüfschlüssel erforderlich. |
+
+Der Befehl `python -m archiv backup` verlangt für neue Sicherungen einen hybriden age-Empfänger mit dem Präfix `age1pq1`. Für die Kommandozeile werden age und age-keygen mit PQ-Unterstützung benötigt. Ältere X25519-Sicherungen bleiben mit dem passenden alten Schlüssel lesbar. Sie erhalten durch ein Softwareupdate keinen nachträglichen Post-Quanten-Schutz.
+
+**Schutzgrenze.** Die Backup-Verschlüsselung gilt für die erzeugte Sicherungsdatei. Das laufende Archiv, temporäre Klartextdateien, exportierte Dokumente und der Speicher der Originale benötigen eigene Zugriffsrechte und gegebenenfalls Datenträgerverschlüsselung. Das Notfallpaket ist separat mit einem Passwort geschützt. Wer Paket und Passwort besitzt, kann die enthaltenen Schlüssel verwenden.
+
+## Sicherungen und Wiederanlauf
+
+| Bestandteil | Zweck |
+| --- | --- |
+| Archivbackup | Enthält einen konsistenten SQLite-Stand und die zugehörigen Archivdateien. Der separate Sicherungsdienst kann regelmäßig verschlüsselte Kopien auf einem anderen Speicher anlegen. |
+| Sicherung der Signaturschlüssel | Private Signaturschlüssel werden separat mit einem eigenen hybriden age-Empfänger verschlüsselt. Diese Sicherung zusätzlich zum Archivbackup aufbewahren. |
+| Notfallpaket | Bündelt die verfügbaren Entschlüsselungs- und öffentlichen Prüfschlüssel für einen Gerätewechsel. Paket, Passwort und aktuelle Sicherung getrennt und unabhängig vom bisherigen Rechner verwahren. |
+| Wiederanlaufprobe | Der optionale Dienst prüft die jüngste Sicherungsdatei gegen ihre Prüfsumme. Für die vollständige Testwiederherstellung erzeugt er eine zusätzliche Sicherung mit einem einmaligen Empfänger und nutzt einen isolierten Testcontainer ohne Netzwerk. Der dauerhafte private Schlüssel wird dafür nicht benötigt. |
+| Updates | Der separate Update-Dienst sichert vor der Installation, prüft den Start und kann bei Fehlern auf den vorherigen Stand zurückgehen. Das Dashboard zeigt Version, Sicherungsstand, Wiederanlaufprobe und Updateverlauf. |
+
+**Für den Ernstfall** die Wiederherstellung mit dem eigenen Notfallpaket auf einem getrennten System ausprobieren. Die automatische Probe testet den Wiederanlauf mit einem Einmalschlüssel. Ob das eigene Passwort und der dauerhaft verwahrte Schlüssel verfügbar sind, zeigt erst die persönliche Probe. Zusätzlich die Konfiguration externer Dienste und die Postfachzugänge gesondert sichern.
+
+[Wiederherstellung im Browser](#erste-anmeldung-und-import) · [Wiederherstellung auf der Kommandozeile](#wiederherstellung-ohne-grafische-oberfläche)
+
+## Schnellstart im LXC
+
+Für einen **neuen Debian-13-LXC** mit systemd, lokalem SSH-Zugang als root und Internet für die Installation. Auf dem eigenen Rechner mit Git ausführen. MEIN-LXC durch den eigenen lokalen SSH-Alias mit Root-Anmeldung ersetzen.
+
+```sh
+git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git Papermind
+cd Papermind
+bash install.sh MEIN-LXC
+```
+
+Der Befehl überträgt den versionierten Code per SSH. Ein GitHub-Konto ist nicht nötig. Am Ende zweimal ein Einrichtungspasswort mit mindestens zwölf Zeichen eingeben. Im Anschluss den angezeigten SSH-Tunnel öffnen und offen lassen.
+
+```sh
+ssh -N -L 127.0.0.1:8741:127.0.0.1:8741 MEIN-LXC
+```
+
+Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeben. Der Dienst lauscht ausschließlich auf Loopback. Keine Portfreigabe einrichten. Für ein bereits lokal ausgechecktes Release direkt im LXC als root `bash install.sh` ausführen. Der Installer verweigert ein Überschreiben des Dienstes oder Datenordners. Das Basissystem und die SSH-Anmeldung müssen vorab bereitstehen.
+
+### Erste Anmeldung und Import
+
+- **Leeres Archiv** übernimmt das Einrichtungspasswort für das Konto archiv.
+- **Sicherung wiederherstellen** lädt eine vollständige Papermind-Datensicherung im age-Format. Die zugehörige .sha256-Datei möglichst mit auswählen. Dazu entweder das Notfallpaket mit Passwort, eine private age-Schlüsseldatei oder den privaten age-Schlüssel als Text verwenden. Neue hybride und ältere X25519-Sicherungen sind unterstützt.
+- Nur einen vertrauenswürdigen Server und Browser verwenden. Entschlüsselung und optionale äußere Prüfsumme laufen im Browser. Die Anwendung sendet keine privaten Schlüssel an den Server. Die entschlüsselten Daten werden in Abschnitten über den SSH-Tunnel übertragen. Für die temporäre Kopie und das Archiv auf dem LXC mindestens die doppelte Sicherungsgröße plus 1 GiB auf einem geschützten Datenträger bereitstellen.
+- Während der Übertragung kann abgebrochen werden. Nach einem Verbindungsabbruch erneut anmelden und den Import neu starten. Datenbank, Fremdschlüssel, Originale und Dateiprüfsummen werden vor Aktivierung geprüft. Nur vertrauenswürdige eigene Sicherungen importieren. Nach dem Import gelten die bisherigen Zugangsdaten, Rechte und Freigaben aus der Sicherung.
+- Die Einrichtung schließt nach Erfolg dauerhaft. Der Dienst startet automatisch neu. Mit dem bisherigen Archivpasswort anmelden. Die Übernahme umfasst den vollständigen Bestand und führt keine Archive zusammen.
+
+Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerabholung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
+
+## Dashboard
+
+Die Übersicht zeigt Archivbestand, Verarbeitung, Systemlast, Speicher und ein nach Kategorien filterbares Ereignisprotokoll. Die Bereiche Sicherheit, Sicherungen und Updates öffnen die jeweiligen Prüfberichte, sofern die zugehörigen Dienste eingerichtet sind.
+
+- Unter **Arbeitslisten** führen Verarbeitungsfehler, zurückgestellte Belege und fehlende Dokumenttypen zu einer gefilterten Suche. **Ohne Tags** öffnet die Galerie für die gemeinsame Bearbeitung. Ein Dokument kann in mehreren Arbeitslisten liegen.
+- **Eingänge** zählt die aktiven Dokumente nach ihrem Importdatum in Berliner Ortszeit. Der Vergleich umfasst die unmittelbar vorherigen 7 oder 30 Kalendertage. Die Gesamtzahl öffnet den ganzen Zeitraum, ein Balken den jeweiligen Tag. Bei schmalen Bildschirmen gibt es für 30 Tage zusätzlich eine Tagesauswahl.
+- **Pause** hält die automatische Aktualisierung von Statistik und Protokoll an. Sicherheits- und Sicherungsberichte bleiben aktiv. **Aktualisieren** ruft die Daten bei Bedarf einmal ab. Geöffnete Berichte lassen sich mit Escape schließen.
+- Die Bestandszahlen lassen Einträge im Papierkorb aus. Das Ereignisprotokoll bleibt als Verlauf erhalten.
+
+## Automatische Ablage
+
+Der separat eingerichtete lokale KI-Dienst kann einen Vorschlag für neue Scans und E-Mail-Importe mit dem erkannten Volltext abgleichen. Nur unberührte Eingänge mit passendem Typ und ausreichend Textbelegen werden automatisch abgelegt. Warnungen, Dublettenverdacht, unvollständiger Text und widersprüchliche Angaben bleiben zur Prüfung. Die Regeln ersetzen keine fachliche Prüfung. Entscheidungen sind im Ereignisprotokoll sichtbar. Eine reine Neuinstallation bindet keinen KI-Dienst ein.
+
+## Weitere Installationsarten
+
+Repository auf einem vertrauenswürdigen Rechner abrufen.
+Nur den Anwendungscode übertragen. Alle Datenordner außerhalb des Projekts auf einem verschlüsselten Laufwerk anlegen.
+
+```sh
+git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git Papermind
+cd Papermind
+```
+
+Python 3.12 oder 3.13 und uv verwenden.
+Unter Debian 13 als Administrator die Abhängigkeiten installieren. Danach als eigener Benutzer ohne Administratorrechte weiterarbeiten.
+
+```sh
+apt-get install python3 python3-tk tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng bubblewrap ghostscript poppler-utils
+```
+
+Unter Linux `bash portable/install-linux.sh` ausführen. Für ein abgeschottetes Ziel zuvor den uv-Cache mit gleicher Plattform, Python-Version und uv-Version vorbereiten und `--offline` ergänzen. UV und UV_CACHE_DIR können auf lokale Installationsmedien verweisen.
+Unter macOS Homebrew, uv, Tesseract, Ghostscript und Python mit Tk bereitstellen und `bash scripts/setup-mac.sh` ausführen.
+Für Schlüsselprüfung und hybride Entschlüsselung werden age und age-keygen mit PQ-Unterstützung (Option -pq) im Suchpfad benötigt.
+
+```sh
+.venv/bin/python papermind.py
+```
+
+Der Einrichtungsassistent öffnet ein neues oder vorhandenes Archiv, verbindet mit einem vorhandenen HTTPS-Server oder prüft und verwendet ein Notfallpaket. Ein lokaler Server lauscht auf dem Loopback-Interface an Port 8741. Der Assistent startet ihn separat. Zum kontrollierten Beenden im Terminal den Befehl serve nutzen und mit Strg+C beenden.
+
+## Wiederherstellung ohne grafische Oberfläche
+
+Ein Paket kann archive.agekey für Datensicherungen, signing.agekey für die separat verschlüsselten Signaturschlüssel, legacy.agekey für ältere Sicherungen sowie integrity.pub, ml65.pub, nas.pub und nas-ml65.pub enthalten. Export übernimmt nur vorhandene Dateien mit genau diesen Namen. Die Anzahl kontrollieren. Für die Vollausstattung sind es sieben. Bei Schlüsselwechsel ein neues Paket mit neuem Namen erstellen und alte Pakete für ältere Sicherungen behalten.
+
+```sh
+.venv/bin/python papermind.py export /schluessel /offline/paket.age
+.venv/bin/python papermind.py check /offline/paket.age
+.venv/bin/python papermind.py restore /offline/paket.age /backup/kopie.age /daten/neu
+.venv/bin/python papermind.py serve /daten/neu
+```
+
+Bei vorhandenem Paket mit check beginnen. Passwörter nur in der lokalen Eingabeaufforderung eingeben. Paketpasswort und Anmeldepasswort getrennt im unabhängigen Passwortmanager aufbewahren. Paket und aktuelle Sicherung samt kopie.age.sha256 auf unabhängigen Medien sichern. Die Signaturschlüsselsicherung zusätzlich aufbewahren. Die Datensicherung allein enthält diese Schlüssel nicht.
+
+Mindestens doppelte Sicherungsgröße plus Reserve einplanen. Ziel darf noch nicht existieren. Entschlüsselung, SQLite, Fremdschlüssel, Originalbestand und Dateiprüfsummen werden geprüft. Vor produktivem Wechsel zusätzlich unabhängige Signaturen prüfen. Für einen getrennten Server das wiederhergestellte Verzeichnis bei gestopptem Dienst über eine lokale geschützte Verbindung übertragen und dort mit `python -m archiv verify` bei gesetztem ARCHIV_HOME nachprüfen. Der Modus receive nimmt ausschließlich einen bereits authentifizierten lokalen TAR-Datenstrom in ein leeres Ziel entgegen. Keine Schlüssel auf den Webserver kopieren. Der Sonderbefehl unpack schreibt entschlüsselte Schlüssel ausschließlich in einen neuen Ordner auf einem separaten, verschlüsselten Offline-Medium.
+
+Für ein leeres Archiv den Befehl new mit neuem Zielverzeichnis nutzen. Bei Gerätewechsel mit weiterlaufendem Server genügt die Anmeldung im Browser. Für einen kompletten Umzug auch bisheriges Archivpasswort bereithalten und Dienste separat einrichten. Erst nach bestandener Wiederanlaufprobe die bisherige Abholung deaktivieren und die neue starten.
+
+## Optionaler Linux-Container
+
+Nur aus einem frischen, geprüften Checkout bauen. Docker Compose mit Linux-Hostnetz verwendet die Loopback-Adresse des Hosts. Für die erste Einrichtung `docker compose run --rm papermind .venv/bin/python -m archiv password` und dann `docker compose up` ausführen. Der benannte Datenträger bleibt lokal. Die Wiederherstellung auf dem vertrauenswürdigen Rechner durchführen. Der Container enthält keine privaten Schlüssel. Je nach Laufzeit kann die OCR-Isolierung eingeschränkt sein. Keine privilegierten Container einsetzen.
+
+## Umfang
+
+Dieses Repository enthält den Anwendungscode mit synthetischen Tests. Die lokalen Dienste für Verteilung, PDF/A-Erzeugung, Signierung, Sicherung und KI laufen separat. Lokale Konfiguration, Schlüssel und Archivbestand sind ausgeschlossen. Die optionale KI-Leerseitenprüfung bleibt ohne eingerichteten lokalen SSH-Zugang deaktiviert.
+
+## Tests
+
+`uv run pytest` führt die mitgelieferten Tests aus. Der Versionsstand wird durch das Release-Tag gekennzeichnet und in der Anwendung angezeigt.
+
+## Lizenz
+
+Copyright © 2026 UlrichSchwarz
+
+Papermind steht unter der [GNU Affero General Public License, Version 3](LICENSE) (AGPL-3.0-only). Wer eine veränderte Fassung über ein Netzwerk anbietet, muss deren Nutzern auch den Quellcode anbieten. Das Programm wird ohne jede Gewährleistung bereitgestellt.
+
+Die verwendeten Bibliotheken haben eigene Lizenzen. PyMuPDF steht unter AGPL-3.0 oder einer kommerziellen Lizenz von Artifex.

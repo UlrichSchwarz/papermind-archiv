@@ -1,0 +1,10 @@
+services:
+  papermind:
+    build: .
+    network_mode: host
+    volumes:
+      - archive:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  archive:

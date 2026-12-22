@@ -1,0 +1,489 @@
+import json
+import logging
+import os
+import re
+import shutil
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+from .core import activate, checksum, event, norm, refkey, sync_dir, update_meta
+from .isolation import sandbox
+
+
+def suggestions(db, pages):
+    found = []
+
+    def add(key, value, page, line, rule):
+        if value and not any(k == key and norm(v) == norm(value) for k, v, *_ in found):
+            found.append((key, value, page, line[:300], rule))
+
+    known = [
+        (r[0], r[1])
+        for r in db.execute("""SELECT key,name FROM labels WHERE category='party'
+        UNION ALL SELECT a.alias,l.name FROM aliases a JOIN labels l ON a.key=l.key AND a.category=l.category WHERE l.category='party'""")
+    ]
+    rules = db.execute("SELECT * FROM rules WHERE active=1").fetchall()
+    lines = [
+        (p["number"], line.strip())
+        for p in pages
+        for line in p["text"].splitlines()
+        if line.strip()
+    ]
+    invoice = False
+    heading = None
+    warning = False
+    home = None
+    for i, (page, line) in enumerate(lines):
+        text = norm(line)
+        if i < 7 and page == 1:
+            match = next((v for k, v in known if text == k), None)
+            if (
+                match
+                or re.fullmatch(r".{2,65}\b(gmbh|ag|kg|e\.v\.|eg|gbr|versicherung)", text)
+                or re.match(r"^(stadtwerke|finanzamt|sparkasse|amtsgericht)\s", text)
+            ):
+                add("party", match or line, page, line, "Briefkopf")
+        if re.match(r"^(?:\d+\.\s*)?(mahnung|zahlungserinnerung)\b", text):
+            warning = True
+            add("kind", "Mahnung", page, line, "Überschrift")
+        if re.match(r"^(?:strom|jahres|abschlags|schluss)?rechnung\b(?!\s*(?:nr|nummer))", text):
+            heading = (page, line)
+        for word, value in [
+            ("kontoauszug", "Kontoauszug"),
+            ("vertrag", "Vertrag"),
+            ("bescheid", "Bescheid"),
+        ]:
+            if re.match(r"^\w*" + word + r"\b", text):
+                add("kind", value, page, line, "Überschrift")
+        m = re.search(
+            r"(?i)\b(?:rechnungs?\s*[-.]?\s*(?:nummer|nr\.?|no\.?|#)|belegnummer|invoice\s*(?:number|no\.?))\s*[:#-]?\s*([\w./-]+(?:[ ]+\d+)*(?=\s*$)|[\w./-]+)",
+            line,
+        )
+        if m:
+            invoice = True
+            add("reference", re.sub(r"(?<=\d) +(?=\d)", "", m[1]), page, line, "Rechnungsnummer")
+        m = re.search(
+            r"(?i)^(rechnungsdatum|belegdatum|datum|fällig(?:keit| am)?|zahlbar bis|invoice date)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})",
+            line,
+        )
+        if m:
+            try:
+                dt = datetime.strptime(m[2], "%d.%m.%Y" if "." in m[2] else "%Y-%m-%d")
+                key = "due" if norm(m[1]).startswith(("fällig", "zahlbar")) else "day"
+                add(key, dt.date().isoformat(), page, line, m[1])
+            except ValueError:
+                pass
+        m = re.search(
+            r"(?i)^(?:gesamtbetrag|rechnungsbetrag|endbetrag|summe brutto)\s*:?\s*(?:EUR|€)?\s*(-?[\d. ]+,\d\d)\s*(€|EUR|CHF|USD)?",
+            line,
+        )
+        if m:
+            add("amount", m[1].strip(), page, line, "Gesamtbetrag")
+            if m[2] or "€" in line or "EUR" in line.upper():
+                add(
+                    "currency",
+                    "EUR" if not m[2] or m[2] == "€" else m[2].upper(),
+                    page,
+                    line,
+                    "Währung",
+                )
+        if "stromlieferung" in text:
+            home = (page, line)
+        for r in rules:
+            if norm(r["phrase"]) in text:
+                add(r["field"], r["value"], page, line, f"Regel {r['id']}.{r['version']}")
+    if heading and invoice and not warning:
+        add("kind", "Rechnung", *heading, "Überschrift und Rechnungsnummer")
+    if home and any(f == "party" and "stadtwerke" in norm(v) for f, v, *_ in found):
+        add("tags", "Wohnen", *home, "Versorger und Stromlieferung")
+    found.sort(key=lambda t: 0 if norm(t[4]) == "rechnungsdatum" else 1)
+    return found
+
+
+def finish(db, doc, version, pages, warning):
+    d = db.execute("SELECT * FROM documents WHERE id=?", (doc,)).fetchone()
+    db.executemany(
+        "INSERT INTO pages VALUES (?,?,?,?,?,?)",
+        [(doc, version, p["number"], p["text"], p["source"], p["warning"]) for p in pages],
+    )
+    changes = suggestions(db, pages)
+    meta = {"title": d["title"], "tags": []}
+    conflicts = set()
+    auto = False
+    for key, value, page, line, rule in changes:
+        previous = db.execute(
+            """SELECT decision FROM suggestions WHERE doc=? AND field=? AND value=?
+            AND decision!='open' ORDER BY version DESC LIMIT 1""",
+            (doc, key, value),
+        ).fetchone()
+        decision = previous[0] if previous else "open"
+        db.execute(
+            "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,?)",
+            (doc, version, key, value, page, line, rule, decision),
+        )
+        if decision == "rejected":
+            continue
+        if key == "tags":
+            meta[key].append(value)
+        elif key in meta and key != "title" and meta[key] != value:
+            conflicts.add(key)
+        else:
+            meta[key] = value
+        if rule.startswith("Regel "):
+            auto |= bool(
+                db.execute(
+                    "SELECT auto FROM rules WHERE id=?", (rule.split()[1].split(".")[0],)
+                ).fetchone()[0]
+            )
+    if conflicts:
+        warning = (
+            warning + " · " if warning else ""
+        ) + "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
+    if (
+        meta.get("party")
+        and meta.get("reference")
+        and db.execute(
+            "SELECT 1 FROM documents WHERE party=? AND refkey=? AND id!=?",
+            (meta["party"], refkey(meta["reference"]), doc),
+        ).fetchone()
+    ):
+        warning = (warning + " · " if warning else "") + "Mögliche Dublette"
+    if warning and d["confirmed"] and not d["version"]:
+        db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
+    if not d["confirmed"]:
+        auto = auto and not warning and meta.get("kind") and meta.get("party") and meta.get("day")
+        if meta.get("kind") and meta.get("party"):
+            meta["title"] = meta["party"] + " · " + meta["kind"]
+        update_meta(db, doc, meta, "Regel", bool(auto))
+        if auto:
+            db.execute("UPDATE documents SET state='filed' WHERE id=?", (doc,))
+            db.execute(
+                "UPDATE suggestions SET decision='accepted' WHERE doc=? AND version=?",
+                (doc, version),
+            )
+    if version == 1 and d["legacy_id"] is None:
+        reader = db.execute("select value from settings where key='workflow_reader'").fetchone()
+        if reader and not db.execute("select 1 from trash where doc=?", (doc,)).fetchone():
+            db.execute(
+                "insert or ignore into permissions(login,doc,editable) values(?,?,0)",
+                (reader[0], doc),
+            )
+            event(db, doc, "Workflow · Leserecht vergeben")
+    activate(db, doc, version)
+    db.execute("UPDATE documents SET warning=? WHERE id=?", (warning, doc))
+    db.execute("UPDATE jobs SET state='done',error='',claimed=NULL WHERE doc=?", (doc,))
+    event(db, doc, "Verarbeitet", str(version))
+
+
+def process_one(archive):
+    with archive.connect(True) as db:
+        db.execute(
+            "UPDATE jobs SET state='queued' WHERE state='working' AND claimed<?",
+            (time.time() - 420,),
+        )
+        row = db.execute("""SELECT d.*,j.doc FROM jobs j JOIN documents d ON j.doc=d.id
+            WHERE j.state='queued' ORDER BY d.id LIMIT 1""").fetchone()
+        if not row:
+            return False
+        doc = row["doc"]
+        scanner = (
+            row["legacy_id"] is None
+            and row["ext"] == ".pdf"
+            and db.execute(
+                """SELECT 1 FROM imports WHERE doc=? AND status='Gespeichert'
+            AND (source IN ('Scanner-TrueNAS','Scanner-Test') OR source LIKE '/%.pdf')""",
+                (doc,),
+            ).fetchone()
+            is not None
+        )
+        src = archive.original(db, doc)
+        expected = row["sha"]
+        if row["legacy_id"] is not None:
+            derived = db.execute(
+                "SELECT path,sha FROM files WHERE doc=? AND role='archive'", (doc,)
+            ).fetchone()
+            if derived and (
+                not row["version"] or row["ext"] not in (".pdf", ".png", ".jpg", ".jpeg")
+            ):
+                src = archive.home / derived[0]
+                expected = derived[1]
+        version = db.execute(
+            "SELECT coalesce(max(version),0)+1 FROM pages WHERE doc=?", (doc,)
+        ).fetchone()[0]
+        db.execute(
+            "UPDATE jobs SET state='working',claimed=?,attempts=attempts+1 WHERE doc=?",
+            (time.time(), doc),
+        )
+    try:
+        with tempfile.TemporaryDirectory(dir=archive.home / "tmp") as workdir:
+            work = Path(workdir)
+            inputfile = work / ("input" + src.suffix)
+            shutil.copyfile(src, inputfile)
+            if checksum(inputfile) != expected:
+                raise ValueError("Prüfsumme des Originals stimmt nicht.")
+            review_note = ""
+            ai_review = scanner and os.getenv("ARCHIV_BLANK_AI") == "1"
+
+            def heartbeat():
+                with archive.connect(True) as conn:
+                    conn.execute(
+                        "UPDATE jobs SET claimed=? WHERE doc=? AND state='working'",
+                        (time.time(), doc),
+                    )
+
+            sandbox(work, inputfile, scanner=scanner, review=ai_review, heartbeat=heartbeat)
+            if ai_review:
+                from .blank_ai import review
+
+                work, review_note = review(work, inputfile, heartbeat)
+            removed = []
+            note = work / "removed.json"
+            if scanner and note.exists() and (not ai_review or work.name == "filtered"):
+                if note.is_symlink() or note.stat().st_size > 1500:
+                    raise ValueError("Ungültiger Seitenbericht.")
+                removed = json.loads(note.read_text())
+                if not isinstance(removed, list) or not all(
+                    type(n) == int and 1 <= n <= 200 for n in removed
+                ):
+                    raise ValueError("Ungültige Leerseitenliste.")
+            report = work / "pages.json"
+            if report.is_symlink() or report.stat().st_size > 64 * 1024**2:
+                raise ValueError("Ungültiges Verarbeitungsergebnis.")
+            pages = json.loads(report.read_text())
+            if not 1 <= len(pages) <= 200 or [p["number"] for p in pages] != list(
+                range(1, len(pages) + 1)
+            ):
+                raise ValueError("Unvollständige Seitenfolge.")
+            warning = ", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])
+            if row["version"] and warning:
+                raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
+            folder = archive.home / "ableitungen" / str(doc) / str(version)
+            folder.mkdir(parents=True, exist_ok=True)
+            files = []
+            names = [(str(p["number"]) + ".jpg", "preview-" + str(p["number"])) for p in pages]
+            if (work / "ocr.pdf").exists():
+                names.append(("ocr.pdf", "ocr"))
+            for name, role in names:
+                path = work / name
+                if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+                    raise ValueError("Ungültige Ausgabedatei.")
+                target = folder / name
+                os.replace(path, target)
+                files.append(
+                    (
+                        doc,
+                        role,
+                        version,
+                        str(target.relative_to(archive.home)),
+                        checksum(target),
+                        target.stat().st_size,
+                    )
+                )
+            sync_dir(folder)
+            sync_dir(folder.parent)
+            with archive.connect(True) as db:
+                db.executemany("INSERT INTO files VALUES (?,?,?,?,?,?)", files)
+                if row["ext"] == ".eml" and version == 1 and not row["legacy_id"]:
+                    info = work / "mail.json"
+                    if info.is_symlink() or info.stat().st_size > 1024**2:
+                        raise ValueError("Ungültige Maildaten.")
+                    current = db.execute(
+                        "select revision,confirmed from documents where id=?", (doc,)
+                    ).fetchone()
+                    if current[0] == 1 and not current[1]:
+                        update_meta(db, doc, json.loads(info.read_text())["meta"], "E-Mail", True)
+                finish(db, doc, version, pages, warning)
+                if review_note:
+                    event(db, doc, "KI-Leerseitenprüfung", review_note)
+                if removed:
+                    event(
+                        db,
+                        doc,
+                        "Leerseiten in OCR-Kopie entfernt",
+                        f"Fassung {version} · Originalseiten " + ", ".join(map(str, removed)),
+                    )
+    except Exception as exc:
+        msg = (
+            str(exc)
+            if type(exc) in (RuntimeError, ValueError)
+            else "Verarbeitung fehlgeschlagen: " + type(exc).__name__
+        )
+        with archive.connect(True) as db:
+            db.execute("UPDATE jobs SET state='error',error=? WHERE doc=?", (msg[:700], doc))
+            event(db, doc, "Fehler", type(exc).__name__)
+        if os.getenv("ARCHIV_DEBUG"):
+            logging.getLogger(__name__).exception("OCR %s", doc)
+    return True
+
+
+def worker(archive, stop):
+    cleanup = 0
+    while not stop.is_set():
+        try:
+            if time.monotonic() >= cleanup:
+                cleanup = time.monotonic() + 3600
+                archive.clean_tmp()
+            if not process_one(archive):
+                stop.wait(0.8)
+        except Exception:
+            logging.getLogger(__name__).exception("Auftragsverarbeitung")
+            stop.wait(5)
+
+
+# These codes also drive the review guidance in the inbox.
+AI_REVIEW = {
+    "original": "Das Original ließ sich nicht verifizieren. Prüfe die Integrität, bevor du das Dokument ablegst.",
+    "legacy": "Der Eintrag wurde zusätzlich mit dem Altbestand abgeglichen. Prüfe, ob die bisherige Zuordnung und der KI-Vorschlag zusammenpassen.",
+    "excerpt": "Die KI hat nur einen Ausschnitt des Dokuments ausgewertet. Prüfe auch die übrigen Seiten.",
+    "changed": "Seit der KI-Analyse hat sich die Fassung oder die Zuordnung geändert. Vergleiche die aktuellen Angaben mit dem Original.",
+    "text": "Für einen zuverlässigen Abgleich fehlt ausreichend lesbarer Text. Prüfe die Seiten und die vorgeschlagenen Angaben.",
+    "uncertain": "Die KI beschreibt den Inhalt nicht eindeutig. Prüfe Titel, Typ und Zusammenfassung.",
+    "kind": "Der vorgeschlagene Typ lässt sich am Dokumentanfang nicht eindeutig belegen. Prüfe den Typ am Original.",
+    "conflict": "Der KI-Vorschlag passt nicht zur bisherigen Einordnung oder zur Texterkennung. Vergleiche den Dokumenttyp mit dem Original.",
+    "content": "Titel, Zusammenfassung oder Tags lassen sich nicht ausreichend aus dem erkannten Text belegen. Vergleiche die Vorschläge mit dem Original.",
+    "duplicate": "Ein ähnliches Dokument ist bereits vorhanden. Vergleiche beide Belege vor der Ablage.",
+    "warning": "Die Verarbeitung hat einen Warnhinweis geliefert. Prüfe ihn vor der Ablage.",
+}
+
+
+def ai_evidence(text, kind, title, summary, proposed_tags):
+    """Require independent textual support. A model's own confidence is not evidence."""
+    source = norm(text)
+    if sum(c.isalpha() for c in source) < 80:
+        return "text"
+    proposal = norm(" ".join([kind, title, summary, *proposed_tags]))
+    if re.search(
+        r"\b(unklar\w*|unsicher\w*|unbekannt\w*|vermutlich|möglicherweise|wahrscheinlich|eventuell|unleserlich\w*|mutmaßlich\w*|nicht (?:eindeutig|erkennbar|lesbar|ersichtlich|bestimmbar))\b",
+        proposal,
+    ):
+        return "uncertain"
+    k = norm(kind)
+    if k in {
+        "",
+        "dokument",
+        "sonstiges",
+        "schreiben",
+        "brief",
+        "e-mail",
+        "email",
+        "notiz",
+        "text",
+        "sonstige",
+        "foto",
+        "mitteilung",
+    }:
+        return "kind"
+    if not re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", source[:600]):
+        return "kind"
+    if re.search(r"\b(?:kein[e]?|keinerlei|nicht als)\s+" + re.escape(k) + r"\b", source):
+        return "conflict"
+    stop = {
+        "diese",
+        "dieser",
+        "dieses",
+        "einer",
+        "einen",
+        "eine",
+        "einem",
+        "über",
+        "durch",
+        "oder",
+        "werden",
+        "wurde",
+        "sowie",
+        "sind",
+        "wird",
+        "enthalten",
+        "enthält",
+        "dokument",
+        "seite",
+        "ihre",
+        "ihren",
+        "hier",
+        "sich",
+        "betreff",
+    }
+
+    def words(value):
+        return set(re.findall(r"[^\W\d_]{4,}", norm(value))) - stop
+
+    evidence = words(source) - words(k)
+    if (
+        len(words(title) & evidence) < 2
+        or len(words(summary) & evidence) < 3
+        or not any(words(tag) & words(source) for tag in proposed_tags)
+        or len(words(title) - words(source)) > len(words(title) & evidence)
+    ):
+        return "content"
+    # Never file a proposal with an invented long number or money amount.
+    for number in re.findall(r"\d+[.,]\d{2}\b|\d{3,}", proposal):
+        if not re.search(r"(?<!\d)" + re.escape(number) + r"(?!\d)", source):
+            return "content"
+    return ""
+
+
+def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
+    i = d["id"]
+    if d["legacy_id"] is not None:
+        return "legacy"
+    if d["warning"]:
+        return "warning"
+    if result.get("auszug") is not False:
+        return "excerpt"
+    pages = db.execute(
+        "SELECT text,warning FROM pages WHERE doc=? AND version=? ORDER BY number",
+        (i, d["version"]),
+    ).fetchall()
+    if not pages or any(w or not text.strip() for text, w in pages):
+        return "text"
+    text = " ".join(" ".join(t.split()) for t, _ in pages).strip()
+    if result.get("zeichen") != len(text) or len(text) > 4400:
+        return "changed"
+    if (
+        d["party"]
+        and d["refkey"]
+        and db.execute(
+            "SELECT 1 FROM documents WHERE party=? COLLATE NOCASE AND refkey=? AND id!=?",
+            (d["party"], d["refkey"], i),
+        ).fetchone()
+    ):
+        return "duplicate"
+    prior = [previous_kind, result["result"]["typ"]]
+    prior.extend(
+        r[0]
+        for r in db.execute(
+            "SELECT value FROM suggestions WHERE doc=? AND version=? AND field='kind' AND decision!='rejected'",
+            (i, d["version"]),
+        )
+    )
+    if any(v and norm(v) != norm(d["kind"]) for v in prior):
+        return "conflict"
+    return ai_evidence(
+        text, d["kind"], d["title"], result["result"]["zusammenfassung"], proposed_tags
+    )
+
+
+def record_ai_filing(db, d, reason):
+    """Called under the same write lock as the guarded classification."""
+    i = d["id"]
+    if reason:
+        if reason not in AI_REVIEW:
+            raise ValueError("Unbekannter Prüfgrund")
+        event(db, i, "KI-Prüfung erforderlich", reason)
+        return
+    if (
+        db.execute(
+            """UPDATE documents SET state='filed',confirmed=1,revision=revision+1
+        WHERE id=? AND revision=? AND legacy_id IS NULL AND state='inbox' AND warning='' AND note=''
+        AND NOT EXISTS(SELECT 1 FROM trash WHERE doc=documents.id)
+        AND NOT EXISTS(SELECT 1 FROM grants WHERE doc=documents.id)
+        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND actor='Nutzer')
+        AND EXISTS(SELECT 1 FROM jobs WHERE doc=documents.id AND state='done' AND error='')""",
+            (i, d["revision"]),
+        ).rowcount
+        != 1
+    ):
+        raise ValueError("Ablagezustand geändert")
+    event(db, i, "KI-Ablage automatisch", "Volltext und Einordnung abgeglichen")

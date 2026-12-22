@@ -1,0 +1,581 @@
+"""Runs only inside the job sandbox. No access to the application database."""
+
+import json
+import os
+import re
+import resource
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pymupdf as pdf
+from PIL import Image, ImageOps
+
+Image.MAX_IMAGE_PIXELS = 40_000_000
+MAX_PAGES = 200
+
+
+def ocr_timeout(pages):
+    """Budget per OCR pass. An individual Tesseract page still has its own limit."""
+    if not 1 <= pages <= MAX_PAGES:
+        raise ValueError("Ungültige Seitenzahl.")
+    return 240 + 20 * (pages - 1)
+
+
+def run_ocr(command, pages):
+    seconds = ocr_timeout(pages)
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=seconds, check=False)
+    except subprocess.TimeoutExpired:
+        raise ValueError(
+            f"Zeitlimit der Texterkennung erreicht ({seconds} Sekunden für "
+            f"{pages} {'Seite' if pages == 1 else 'Seiten'}). Das Original ist gespeichert."
+        ) from None
+    # OCRmyPDF may return success after skipping a timed-out page.
+    if b"[tesseract] took too long to OCR" in result.stderr:
+        raise ValueError(
+            "Zeitlimit der Texterkennung für eine einzelne Seite erreicht (60 Sekunden). "
+            "Das Original ist gespeichert."
+        )
+    return result
+
+
+def without_edge_shadows(image):
+    """Mask only long, smooth grey bands that reach a scanner edge."""
+
+    def mask(view, band):
+        if (
+            sum(b - a >= 6 for a, b, _ in band) >= view.height * 0.4
+            and min(x for x, _, _ in band) <= 2
+        ):
+            for start, end, row in band:
+                view.paste(255, (start, row, end, row + 1))
+
+    view = image
+    depth = min(image.size) // 16
+    for _ in range(4):
+        view = view.transpose(Image.Transpose.ROTATE_90)
+        h = view.height
+        strip = view.crop((0, 0, depth, h)).tobytes()
+        band = []
+        for y in range(h):
+            line = strip[y * depth : (y + 1) * depth]
+            match = re.search(rb"^[\x96-\xef]+|[\x96-\xef]{6,}", line)
+            if match:
+                a, b = match.span()
+                # Leave protruding marks visible when they touch the shadow.
+                if band and abs(a - band[-1][0]) <= 1:
+                    b = min(b, band[-1][1] + 1)
+            if (
+                not match
+                or b == depth
+                or b - a > 40
+                or (band and (abs(a - band[-1][0]) > 2 or abs(b - band[-1][1]) > 2))
+            ):
+                mask(view, band)
+                band.clear()
+            if match and b < depth and b - a <= 40:
+                band.append((a, b, y))
+        mask(view, band)
+    return view
+
+
+def looks_empty(image):
+    """Reject even sparse dark marks. Allow only pale edge shadows and isolated specks."""
+    if min(image.size) < 500:
+        return False
+    if image.getextrema()[0] < 150:
+        return False
+    core = without_edge_shadows(image)
+    area = core.width * core.height
+    hist = core.histogram()
+    if sum(hist[:200]) > area * 0.00009 or sum(hist[:240]) > area * 0.00065:
+        return False
+    for step, threshold in [(4, 204), (8, 226)]:
+        reduced = core.resize((core.width // step, core.height // step), Image.Resampling.BOX)
+        if reduced.getextrema()[0] < threshold:
+            return False
+    return True
+
+
+def blank_scan(page):
+    if (
+        page.get_text().strip()
+        or page.first_annot
+        or page.first_widget
+        or page.get_links()
+        or page.get_drawings()
+    ):
+        return False
+    scale = min(3, 1600 / max(page.rect.width, page.rect.height))
+    pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csGRAY, alpha=False)
+    return looks_empty(Image.frombytes("L", (pix.width, pix.height), pix.samples))
+
+
+def orientation(page):
+    """Tesseract reports the clockwise correction for the displayed page."""
+    scale = min(2.5, 2200 / max(page.rect.width, page.rect.height))
+    pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csGRAY, alpha=False)
+    try:
+        result = subprocess.run(
+            [
+                "tesseract",
+                "stdin",
+                "stdout",
+                "-l",
+                "osd",
+                "--psm",
+                "0",
+                "--dpi",
+                str(round(72 * scale)),
+            ],
+            input=pix.tobytes("png"),
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return 0
+    if result.returncode:
+        return 0
+    angle = re.search(rb"Rotate: (90|180|270)\b", result.stdout)
+    score = re.search(rb"Orientation confidence: ([0-9.]+)", result.stdout)
+    if angle and score and float(score[1]) >= 8:
+        return int(angle[1])
+    return 0
+
+
+def candidate(page, number):
+    """Generate an uncropped image inside the network-isolated OCR process."""
+    if (
+        page.get_text().strip()
+        or page.first_annot
+        or page.first_widget
+        or page.get_links()
+        or page.get_drawings()
+    ):
+        return False
+    scale = min(3, 1600 / max(page.rect.width, page.rect.height))
+    pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csGRAY, alpha=False)
+    image = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    w, h = image.size
+    if min(w, h) < 500:
+        return False
+    inner = image.crop((int(w * 0.06), int(h * 0.06), int(w * 0.94), int(h * 0.94)))
+    hist = inner.histogram()
+    if sum(hist[:150]) > 10 or sum(hist[:200]) > 100 or sum(hist[:240]) > 1000:
+        return False
+    # Guard against marginal signatures and stamps as well as tiny pencil notes.
+    if not looks_empty(image):
+        clean = without_edge_shadows(image)
+        # Allow isolated scanner specks, but no dense patches in the writing area.
+        if sum(clean.histogram()[:150]) > 10 or not looks_empty(inner):
+            return False
+        for step, limit in [(4, 204), (8, 226)]:
+            if clean.resize((w // step, h // step), Image.Resampling.BOX).getextrema()[0] < limit:
+                return False
+    image.thumbnail((1200, 1200))
+    image.save(f"candidate-{number}.jpg", quality=93)
+    return True
+
+
+def apply_decisions(original):
+    """Filter a separate copy. Refuse any discrepancy in retained pages."""
+    removed = json.loads(sys.argv[3])
+    rows = json.loads(Path("pages.json").read_text())
+    with pdf.open("ocr.pdf") as old, pdf.open("ocr.pdf") as copy:
+        if (
+            len(rows) != len(old)
+            or len(old) != len(original)
+            or not removed
+            or len(removed) >= len(rows)
+            or original.is_repaired
+            or old.is_repaired
+        ):
+            raise ValueError("Keine sichere Seitenauswahl.")
+        for n in sorted(removed, reverse=True):
+            if (
+                not 1 <= n <= len(rows)
+                or rows[n - 1]["text"]
+                or old[n - 1].get_text().strip()
+                or not candidate(original[n - 1], n)
+            ):
+                raise ValueError("Leerseite nicht bestätigt.")
+            copy.delete_page(n - 1)
+        copy.save("filtered.pdf", garbage=3)
+        result = []
+        with pdf.open("filtered.pdf") as new:
+            if len(new) != len(rows) - len(removed) or new.is_repaired:
+                raise ValueError("Seitenzahl abweichend.")
+            for n, row in enumerate(rows, 1):
+                if n in removed:
+                    continue
+                k = len(result) + 1
+                a, b = old[n - 1], new[k - 1]
+                if (
+                    a.rect != b.rect
+                    or a.rotation != b.rotation
+                    or a.get_text() != b.get_text()
+                    or a.get_pixmap().digest != b.get_pixmap().digest
+                    or len(a.get_links()) != len(b.get_links())
+                ):
+                    raise ValueError("Seitenprüfung fehlgeschlagen.")
+                row["number"] = k
+                row["source"] += f" · Originalseite {n} von {len(rows)}"
+                result.append(row)
+    os.replace("filtered.pdf", "ocr.pdf")
+    Path("pages.json").write_text(json.dumps(result))
+    Path("removed.json").write_text(json.dumps(removed))
+
+
+def mail_parts(src, unpack=False):
+    from email import policy
+    from email.parser import BytesParser
+    from email.utils import parseaddr, parsedate_to_datetime
+    from html.parser import HTMLParser
+
+    class Plain(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.skip = 0
+            self.out = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("script", "style", "head"):
+                self.skip += 1
+            if tag in ("br", "p", "div", "tr", "li"):
+                self.out.append("\n")
+
+        def handle_endtag(self, tag):
+            if tag in ("script", "style", "head") and self.skip:
+                self.skip -= 1
+
+        def handle_data(self, data):
+            if not self.skip:
+                self.out.append(data)
+
+    if src.stat().st_size > 40 * 1024**2:
+        raise ValueError("E-Mail über 40 MiB.")
+    msg = BytesParser(policy=policy.default).parsebytes(src.read_bytes())
+    if not any(msg.get(k) for k in ("Subject", "From", "Date", "Message-ID")):
+        raise ValueError("Kein gültiger Nachrichtenkopf.")
+    if msg.defects:
+        raise ValueError("Unvollständige E-Mail.")
+    sender = str(msg.get("From", ""))
+    subject = str(msg.get("Subject", ""))
+    stamp = str(msg.get("Date", ""))
+    name, address = parseaddr(sender)
+    try:
+        day = parsedate_to_datetime(stamp).date().isoformat()
+    except (ValueError, TypeError, OverflowError):
+        day = ""
+    meta = {
+        "title": subject[:240] or "E-Mail",
+        "party": (name or address)[:240],
+        "day": day,
+        "kind": "E-Mail",
+    }
+    lines = [
+        "Von: " + sender,
+        "An: " + str(msg.get("To", "")),
+        "Datum: " + stamp,
+        "Betreff: " + subject,
+        "",
+    ]
+    body = msg.get_body(preferencelist=("plain", "html"))
+    if body:
+        try:
+            content = body.get_content()
+        except LookupError:
+            content = body.get_payload(decode=True).decode("utf-8", "replace")
+        if body.get_content_type() == "text/html":
+            parser = Plain()
+            parser.feed(content)
+            content = "".join(parser.out)
+        lines.append(content)
+    files = []
+
+    def visit(part):
+        if part is body:
+            return
+        if part.get_content_maintype() == "multipart":
+            for child in part.iter_parts():
+                visit(child)
+            return
+        filename = part.get_filename()
+        if not filename and not part.is_attachment():
+            return
+        if len(files) >= 100:
+            raise ValueError("Zu viele Anhänge.")
+        filename = Path((filename or "Anhang.bin").replace(chr(92), "/")).name
+        lines.append("Anhang: " + filename)
+        files.append(filename)
+        if unpack:
+            data = part.get_payload(decode=True)
+            if data is None or part.defects:
+                raise ValueError("Anhang nicht eindeutig lesbar.")
+            Path(f"part-{len(files)}").write_bytes(data)
+
+    visit(msg)
+    Path("mail.json").write_text(json.dumps({"meta": meta, "files": files}))
+    return "\n".join(lines)
+
+
+def render_text(text):
+    import textwrap
+    from html import escape
+
+    if len(text) > 1_000_000:
+        raise ValueError("Text zu lang für die Vorschau.")
+    lines = []
+    for line in text.splitlines():
+        lines.extend(textwrap.wrap(line, width=78, replace_whitespace=True) or [""])
+        if len(lines) > 12000:
+            raise ValueError("Zu viele Textzeilen.")
+    safe = "<br>".join(escape(line) for line in lines)
+    story = pdf.Story(
+        html="<div>" + safe + "</div>", user_css="div {font-family: sans-serif; font-size: 11pt;}"
+    )
+    writer = pdf.DocumentWriter("scan.pdf")
+    for _ in range(MAX_PAGES):
+        device = writer.begin_page(pdf.Rect(0, 0, 595, 842))
+        more, _ = story.place(pdf.Rect(32, 32, 563, 810))
+        story.draw(device)
+        writer.end_page()
+        if not more:
+            writer.close()
+            return Path("scan.pdf")
+    raise ValueError("Text überschreitet 200 Seiten.")
+
+
+def need(program, name):
+    if not shutil.which(program):
+        raise ValueError(f"Zusatzprogramm fehlt auf dem Server: {name}. Original bleibt erhalten.")
+
+
+def run():
+    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024**2,) * 2)
+    resource.setrlimit(resource.RLIMIT_CPU, (240, ocr_timeout(MAX_PAGES)))
+    if sys.platform == "linux":
+        resource.setrlimit(resource.RLIMIT_AS, (2500 * 1024**2,) * 2)
+    src = Path(sys.argv[1])
+    if src.suffix == ".eml":
+        unpack = sys.argv[2:3] == ["unpack"]
+        text = mail_parts(src, unpack)
+        if unpack:
+            return
+        src = render_text(text)
+    if src.suffix == ".txt":
+        if src.stat().st_size > 4_000_000:
+            raise ValueError("Textdatei zu groß.")
+        raw = src.read_bytes()
+        try:
+            text = raw.decode(
+                "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+            )
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252")
+        if chr(0) in text or not text.strip():
+            raise ValueError("Keine lesbare Textdatei.")
+        src = render_text(text)
+    if src.suffix in (".heic", ".heif"):
+        need("heif-convert", "heif-convert für HEIC-Fotos")
+        subprocess.run(["heif-convert", src.name, "photo.png"], check=True, timeout=60)
+        if not Path("photo.png").is_file() or len(list(Path(".").glob("photo*.png"))) != 1:
+            raise ValueError("Mehrere Bilder im HEIF-Container. Bitte einzeln prüfen.")
+        src = Path("photo.png")
+    if src.suffix in (".docx", ".doc", ".xls", ".xlsx", ".odt", ".ods"):
+        if sys.platform != "linux":
+            raise ValueError("Office-Vorschau nur im isolierten Linux-Archiv verfügbar.")
+        need("/usr/bin/libreoffice", "LibreOffice für Office-Dateien")
+        profile = (Path.cwd() / "office").as_uri()
+        subprocess.run(
+            [
+                "/usr/bin/libreoffice",
+                "-env:UserInstallation=" + profile,
+                "--headless",
+                "--nologo",
+                "--norestore",
+                "--nodefault",
+                "--nofirststartwizard",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                ".",
+                src.name,
+            ],
+            check=True,
+            timeout=100,
+        )
+        converted = src.with_suffix(".pdf")
+        if converted.is_symlink() or not converted.is_file():
+            raise ValueError("Office-Dokument nicht konvertierbar.")
+        converted.rename("scan.pdf")
+        src = Path("scan.pdf")
+    if src.suffix in (".jpeg", ".jpg", ".png", ".tif", ".tiff"):
+        with Image.open(src) as img:
+            if img.width * img.height > Image.MAX_IMAGE_PIXELS or getattr(img, "n_frames", 1) > 1:
+                raise ValueError("Zu großes oder mehrteiliges Bild.")
+            im = ImageOps.exif_transpose(img).convert("RGB")
+            im.save("scan.pdf", "PDF", resolution=300, quality=95)
+        src = Path("scan.pdf")
+    if src.suffix != ".pdf":
+        raise ValueError("Vorschau für dieses Format nicht verfügbar. Original bleibt erhalten.")
+    original = pdf.open(src)
+    if original.needs_pass:
+        raise ValueError("Passwortgeschütztes PDF. Entsperrte Kopie erforderlich.")
+    if not original.is_pdf or not 1 <= len(original) <= MAX_PAGES:
+        raise ValueError("Kein gültiges PDF mit 1 bis 200 Seiten.")
+    for page in original:
+        if max(page.rect.width, page.rect.height) > 3000 or page.rect.is_empty:
+            raise ValueError("Ungültige Seitengröße.")
+    if len(sys.argv) > 2 and sys.argv[2] == "check":
+        if original.is_repaired:
+            raise ValueError("PDF ist unvollständig oder reparaturbedürftig.")
+        return
+    if sys.argv[2:3] == ["filter"]:
+        apply_decisions(original)
+        return
+    # Only the sandbox opens the PDF. The supervisor needs just the validated count.
+    Path("page-count").write_text(str(len(original)), encoding="ascii")
+    resource.setrlimit(resource.RLIMIT_CPU, (ocr_timeout(len(original)),) * 2)
+    scans = []
+    mixed = []
+    for page in original:
+        text = page.get_text().strip()
+        if not text or text.count("�") > max(1, len(text) * 0.02):
+            scans.append(page.number + 1)
+        elif any(
+            pdf.Rect(info["bbox"]).get_area() > page.rect.get_area() * 0.04
+            for info in page.get_image_info()
+        ):
+            mixed.append(page.number + 1)
+    current = src
+    rotations = {}
+    if scans or mixed:
+        # Normalize /Rotate before OCR so the rasterizer and text layer agree.
+        with pdf.open(src) as aligned:
+            changed = False
+            for number in scans + mixed:
+                page = aligned[number - 1]
+                turn = orientation(page)
+                if turn:
+                    rotations[number] = turn
+                    page.set_rotation((page.rotation + turn) % 360)
+                    changed = True
+                if page.rotation:
+                    page.remove_rotation()
+                    changed = True
+            if changed:
+                current = Path("aligned.pdf")
+                aligned.save(current)
+    for pages, mode in [(scans, "force"), (mixed, "redo")]:
+        if not pages:
+            continue
+        target = Path(mode + ".pdf")
+        args = [
+            sys.executable,
+            "-I",
+            "-m",
+            "ocrmypdf",
+            "-l",
+            "deu+eng",
+            "--mode",
+            mode,
+            "--pages",
+            ",".join(map(str, pages)),
+            "-j",
+            "1",
+            "--rasterizer",
+            "pypdfium",
+            "--output-type",
+            "pdf",
+            "--optimize",
+            "0",
+            "--tesseract-timeout",
+            "60",
+            "--no-progress-bar",
+            "--max-image-mpixels",
+            "48",
+        ]
+        if mode == "force":
+            args.append("--deskew")
+        result = run_ocr([*args, str(current), str(target)], len(pages))
+        if result.returncode:
+            if os.environ.get("ARCHIV_DEBUG") == "1":
+                sys.stderr.buffer.write(result.stderr[-1800:])
+            raise ValueError("OCR fehlgeschlagen. Tesseract, Sprachdateien und PDF prüfen.")
+        current = target
+    if current != src or src.name == "scan.pdf":
+        current.rename("ocr.pdf")
+        current = Path("ocr.pdf")
+    doc = pdf.open(current)
+    if len(doc) != len(original):
+        raise ValueError("Abweichende Seitenzahl nach OCR.")
+    keep = list(range(len(doc)))
+    if len(doc) > 1 and sys.argv[2:] == ["scanner"] and not original.is_repaired:
+        # Check the original raster too: OCR deskew may have clipped marginal notes.
+        selected = [n for n in keep if doc[n].get_text().strip() or not blank_scan(original[n])]
+        if selected and len(selected) < len(keep):
+            keep = selected
+    if len(doc) > 1 and sys.argv[2:] == ["review"] and not original.is_repaired:
+        for idx in keep:
+            if not doc[idx].get_text().strip():
+                candidate(original[idx], idx + 1)
+    result = []
+    for new_number, idx in enumerate(keep, 1):
+        page = doc[idx]
+        number = page.number + 1
+        # Sorting positioned OCR words can drop entire lines in some PDF renderers.
+        text = "\n".join(line.rstrip() for line in page.get_text().splitlines()).strip()
+        if number in mixed and len(text) < len(original[number - 1].get_text().strip()) * 0.75:
+            raise ValueError("Digitaler Text auf Mischseite unvollständig.")
+        warning = ""
+        if not text:
+            warning = "Kein lesbarer Text"
+        elif text.count("�") > max(1, len(text) * 0.02):
+            warning = "Auffällige Zeichen"
+        if len(text) > 300000:
+            raise ValueError("Zu viel Text auf einer Seite.")
+        source = "OCR" if number in scans else ("Digital + OCR" if number in mixed else "Digital")
+        if number in rotations:
+            source += f" · automatisch um {rotations[number]}° gedreht"
+        if len(keep) != len(doc):
+            source += f" · Originalseite {number} von {len(doc)}"
+        result.append({"number": new_number, "text": text, "warning": warning, "source": source})
+        scale = min(2.5, 1600 / max(page.rect.width, page.rect.height))
+        pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False)
+        pix.save(f"{new_number}.jpg", jpg_quality=84)
+    if len(keep) != len(doc):
+        doc.select(keep)
+        doc.save("filtered.pdf", garbage=3)
+        doc.close()
+        with pdf.open("filtered.pdf") as check:
+            if len(check) != len(result) or any(
+                "\n".join(line.rstrip() for line in page.get_text().splitlines()).strip()
+                != row["text"]
+                for page, row in zip(check, result)
+            ):
+                raise ValueError("Seitenprüfung nach Leerseitenfilter fehlgeschlagen.")
+        os.replace("filtered.pdf", "ocr.pdf")
+        Path("removed.json").write_text(
+            json.dumps([i + 1 for i in range(len(original)) if i not in keep])
+        )
+    Path("pages.json").write_text(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception as exc:  # noqa: BLE001 - sandbox boundary
+        if os.environ.get("ARCHIV_DEBUG") == "1":
+            import traceback
+
+            traceback.print_exc()
+        if isinstance(exc, subprocess.TimeoutExpired):
+            msg = "Zeitlimit bei der Dateiumwandlung erreicht. Das Original ist gespeichert."
+        else:
+            msg = str(exc) if type(exc) is ValueError else "Datei beschädigt oder nicht lesbar."
+        Path("error.txt").write_text(msg[:250])
+        sys.exit(1)

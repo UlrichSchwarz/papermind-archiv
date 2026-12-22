@@ -1,0 +1,699 @@
+"use strict";
+const byId=id=>document.getElementById(id);
+const csrf=document.querySelector('meta[name="csrf"]').content;
+let offset=0, serial=0;
+function failure(message,technical=""){return Object.assign(Error(message),{technical})}
+function describe(target,message,technical){
+  target.textContent=message;
+  if(!technical)return;
+  const box=node(target,"details");
+  node(box,"summary","Technische Details");
+  box.append(technical);
+}
+async function api(url,method="GET",body,signal) {
+  const r=await fetch(url,{method,headers:{"X-CSRF":csrf,"Content-Type":"application/json"},body:JSON.stringify(body),signal}).catch(e=>{
+    throw failure("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.",e.message);
+  });
+  if(r.status===401){location.replace("/login");throw Error("Bitte erneut anmelden.")}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw failure(typeof data.detail==="string"?data.detail:
+    r.status>=500?"In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal.":
+    "Eine Eingabe passt nicht oder dir fehlt das nötige Recht.",
+    data.technical||(typeof data.detail==="string"?"":"HTTP "+r.status+" · "+method+" "+url.split("?")[0]));
+  return data;
+}
+function handle(element,event,fn){
+  element.addEventListener(event,async e=>{
+    e.preventDefault();
+    byId("notice").textContent="";
+    try{await fn(e)}catch(err){describe(byId("notice"),err.message,err.technical); if(event==="change") await load();}
+  });
+}
+function node(parent,tag,text=""){
+  const n=document.createElement(tag); n.textContent=text;parent.append(n);return n;
+}
+handle(byId("leave"),"click",async()=>{await api("/logout","POST");location.replace("/login")});
+handle(byId("password"),"submit",async e=>{
+  await api("/portal/password","PUT",Object.fromEntries(new FormData(e.target)));location.replace("/login")
+});
+function render(d){
+  const box=node(byId("items"),"section");box.className="box";
+  node(box,"h3",d.title);
+  node(box,"p",[d.day,d.kind,d.party,...d.tags].filter(Boolean).join(" · "));
+  const link=node(box,"a","Original herunterladen");
+  link.href="/api/documents/"+d.id+"/file/original";
+  if(byId("rights")){
+    const restore=byId("mode").value==="trash";
+    const action=node(box,"button",restore?"Wiederherstellen":"In den Papierkorb");
+    handle(action,"click",async()=>{
+      if(!restore && !confirm("In den Papierkorb verschieben? Alle Freigaben werden entzogen. Das Original bleibt erhalten."))return;
+      await api("/portal/trash/"+d.id+"?"+new URLSearchParams({restore,revision:d.revision}),"PUT");
+      offset=0;await load();
+    });
+    if(restore)return;
+    const row=node(box,"div");row.className="row";
+    row.append(byId("rights").content.cloneNode(true));
+    for(const select of row.querySelectorAll("select")){
+      const {user,client}=select.dataset;
+      const levels=client?d.mcp:d.rights;
+      select.value=Object.hasOwn(levels,client||user)?levels[client||user]:"none";
+      if(client&&d.managed_agents.includes(client)){
+        select.disabled=true;
+        node(select.parentElement,"small","In den Agenteneinstellungen geregelt");
+        continue;
+      }
+      handle(select,"change",async()=>{
+        if(client) await api("/api/documents/"+d.id+"/grant?"+new URLSearchParams({client,level:select.value}),"PUT");
+        else await api("/portal/grant/"+d.id,"PUT",{login:user,access:select.value});
+        byId("notice").textContent="Freigabe gespeichert.";
+      });
+    }
+  }
+  if(d.editable){
+    const form=node(box,"form");
+    const title=node(node(form,"label","Titel"),"input");title.value=d.title;title.required=true;
+    const tags=node(node(form,"label","Tags (eine Zeile pro Tag)"),"textarea");tags.value=d.tags.join("\n");
+    node(form,"button","Speichern");
+    handle(form,"submit",async()=>{
+      await api("/portal/edit/"+d.id,"PATCH",{revision:d.revision,title:title.value,tags:tags.value.split("\n").map(t=>t.trim()).filter(Boolean)});
+      await load();
+    });
+  }
+}
+async function load(){
+  const stamp=++serial;
+  const r=await api("/portal/search?"+new URLSearchParams({mode:byId("mode")?.value||"all",q:byId("find").elements.q.value,offset}));
+  if(stamp!==serial)return;
+  byId("items").replaceChildren();
+  r.items.forEach(render);
+  byId("count").textContent=r.total? (offset+1)+"–"+(offset+r.items.length)+" von "+r.total:"Keine Dokumente";
+  byId("prev").disabled=!offset;byId("next").disabled=offset+r.items.length>=r.total;
+}
+if(byId("mode"))handle(byId("mode"),"change",()=>{offset=0;return load()});
+handle(byId("find"),"submit",()=>{offset=0;return load()});
+handle(byId("prev"),"click",()=>{offset=Math.max(0,offset-20);return load()});
+handle(byId("next"),"click",()=>{offset+=20;return load()});
+const userForm=byId("userForm"), mailForm=byId("mailForm");
+function edit(form,title,values) {
+  form.reset();
+  for(const [name,value] of Object.entries(values)){
+    const field=form.elements.namedItem(name);
+    if(!field) continue;
+    if(field.type==="checkbox")field.checked=value;
+    else field.value=value;
+  }
+  form.querySelector("h2").textContent=title;
+  form.hidden=false;
+  form.scrollIntoView({block:"nearest"});
+}
+function editUser(button){
+  const u=button?.dataset;
+  edit(userForm,u?"Benutzer bearbeiten":"Benutzer anlegen",u?{...u,active:u.active==="1"}:{});
+  const fields=userForm.elements;
+  fields.login.readOnly=!!u;
+  fields.password.required=!u;
+  fields.password.placeholder=u?"Leer lassen zum Beibehalten":"Mindestens 12 Zeichen";
+  (u?fields.role:fields.login).focus();
+}
+let currentBox;
+function editMail(box){
+  ruleEditor.reset();
+  currentBox=box;
+  edit(mailForm,box?"Postfach bearbeiten":"Postfach hinzufügen",box||{});
+  byId("mailNote").textContent="";
+  byId("mailRule").hidden=!!box;
+  byId("removeMail").hidden=!box||box.active;
+  mailForm.elements.password.required=!box;
+  mailForm.elements.password.placeholder=box?"Leer lassen bei unverändertem Zugang":"";
+  mailForm.elements.host.focus();
+}
+const ruleEditor=byId("ruleEditor");
+let ruleBox, ruleOrder;
+function describeRule(r){
+  const selection=r.action===3?"Ungelesene Nachrichten":"Auch gelesene Nachrichten ohne Kennzeichen „"+r.keyword+"“";
+  const match=r.subject?" mit „"+r.subject+"“ im Betreff":" mit beliebigem Betreff";
+  const scope=["","Anhänge","Nachricht (EML)","Nachricht und Anhänge"][r.scope];
+  const mark=r.action===3?"als gelesen markieren":"Kennzeichen „"+r.keyword+"“ setzen";
+  return selection+match+" · "+r.days+(r.days===1?" Tag":" Tage")+" · "+scope+
+    (r.scope===2?"":" ("+r.include+")")+". Danach "+mark+"."+
+    (r.kind?" Typ „"+r.kind+"“.":"")+(r.tags.length?" Tags „"+r.tags.join("“, „")+"“.":"");
+}
+function ruleValues(){
+  const f=ruleEditor.elements;
+  return {order:ruleOrder,active:f.active.checked,scope:Number(f.scope.value),days:Number(f.days.value),
+    subject:f.subject.value,include:f.include.value,action:Number(f.action.value),keyword:f.keyword.value.trim(),
+    kind:f.kind.value.trim(),tags:f.tags.value.split("\n").map(v=>v.trim()).filter(Boolean)};
+}
+function previewRule(){
+  const r=ruleValues(), fields=ruleEditor.elements;
+  fields.include.disabled=r.scope===2;
+  fields.keyword.disabled=r.action!==5;
+  fields.keyword.required=r.action===5;
+  const state=!r.active?"Regel pausiert. ":!ruleBox.active?"Postfach pausiert. ":"";
+  byId("ruleSummary").textContent=state+describeRule(r);
+}
+function editRule(box,rule,index){
+  mailForm.reset();
+  ruleBox=box;
+  ruleOrder=rule?.order??null;
+  edit(ruleEditor,(rule?"Regel "+(index+1)+" bearbeiten":"Neue Importregel")+" · "+box.user,
+    rule?{...rule,tags:rule.tags.join("\n")}:{});
+  byId("ruleNote").textContent="";
+  previewRule();
+  ruleEditor.elements.subject.focus();
+}
+function renderRules(list,box,opened){
+  const panel=node(list,"details");
+  panel.className="mailRules";
+  panel.open=opened;
+  node(panel,"summary","Importregeln · "+box.rules.filter(r=>r.active).length+" von "+box.rules.length+" aktiv");
+  node(panel,"small","Papermind prüft die Regeln nacheinander. Eine frühere Markierung kann beeinflussen, welche Nachrichten spätere Regeln finden.");
+  box.rules.forEach((rule,index)=>{
+    const line=node(panel,"div");line.className="ruleLine";
+    const text=node(line,"div");
+    node(text,"strong","Regel "+(index+1));
+    node(text,"span",rule.active?"Aktiv":"Pausiert").className="badge"+(rule.active?" on":"");
+    node(text,"p",describeRule(rule));
+    node(line,"button","Bearbeiten").onclick=()=>editRule(box,rule,index);
+  });
+  node(panel,"button","＋ Regel hinzufügen").onclick=()=>editRule(box);
+}
+async function listMail(openId){
+
+  const list=byId("boxes");
+  const boxes=await api("/portal/mail");
+  list.replaceChildren();
+  byId("newMail").disabled=false;
+  if(!boxes.length)node(list,"div","Noch kein Postfach eingerichtet.").className="account";
+  for(const box of boxes){
+    const row=node(list,"div");row.className="account";
+    const text=node(row,"div");
+    node(text,"strong",box.user);
+    node(text,"small",box.host);
+    const [plain,technical]=box.status.split(" · Technisch: ");
+    describe(node(text,"small"),plain,technical);
+    node(row,"span",box.active?"Aktiv":"Pausiert").className="badge"+(box.active?" on":"");
+    node(row,"button","Konto bearbeiten").onclick=()=>editMail(box);
+    renderRules(list,box,openId===box.id || boxes.length===1);
+  }
+}
+if(userForm){
+  for(const form of [userForm,mailForm,ruleEditor]) form.onreset=()=>{form.hidden=true};
+  byId("newUser").onclick=()=>editUser();
+  for(const button of document.querySelectorAll("[data-login]"))button.onclick=()=>editUser(button);
+  handle(userForm,"submit",async()=>{
+    const fields=Object.fromEntries(new FormData(userForm));
+    await api("/portal/account","PUT",{...fields,active:!!fields.active,create:!userForm.elements.login.readOnly});
+    location.reload();
+  });
+  ruleEditor.oninput=previewRule;
+  handle(ruleEditor,"submit",async()=>{
+    const buttons=document.querySelectorAll("#mail button");
+    buttons.forEach(b=>b.disabled=true);
+    const note=byId("ruleNote");
+    note.textContent="Speichere …";
+    try{
+      const rule=ruleValues();
+      await api("/portal/mail/rules","PUT",{id:ruleBox.id,revision:ruleBox.revision,rule});
+      ruleEditor.reset();
+      await listMail(ruleBox.id);
+      byId("notice").textContent=!rule.active?"Regel gespeichert und pausiert.":ruleBox.active?
+        "Regel gespeichert. Sie gilt ab dem nächsten Abruf.":"Regel gespeichert. Das Postfach ist pausiert.";
+    }catch(error){describe(byId(ruleEditor.hidden?"notice":"ruleNote"),error.message,error.technical)}
+    finally{buttons.forEach(b=>b.disabled=false)}
+  });
+  byId("newMail").onclick=()=>editMail();
+  handle(mailForm,"submit",async e=>{
+    const action=e.submitter?.value||"save";
+    const fields=Object.fromEntries(new FormData(mailForm));
+    const note=byId("mailNote");
+    const buttons=document.querySelectorAll("#mail button");
+    buttons.forEach(b=>b.disabled=true);
+    note.textContent=action==="test"||fields.active?"Verbindung wird geprüft …":"Speichere …";
+    try{
+      await api("/portal/mail/"+action,"POST",{...fields,id:currentBox?.id||"",revision:currentBox?.revision||"",
+        active:!!fields.active,days:Number(fields.days),scope:Number(fields.scope)});
+      if(action==="test") note.textContent="Verbindung erfolgreich. Kein Import gestartet. Zum Übernehmen bitte speichern.";
+      else {
+        mailForm.reset();
+        await listMail();
+        byId("notice").textContent=fields.active?"Gespeichert. Abruf aktiv.":"Gespeichert. Abruf pausiert.";
+      }
+    }catch(error){describe(byId(mailForm.hidden?"notice":"mailNote"),error.message,error.technical)}
+    finally{buttons.forEach(b=>b.disabled=false)}
+  });
+  handle(byId("removeMail"),"click",async()=>{
+    if(!confirm("Postfach entfernen? Importierte Dokumente bleiben im Archiv."))return;
+    await api("/portal/mail/delete","POST",{id:currentBox.id,revision:currentBox.revision});
+    mailForm.reset();
+    await listMail();
+  });
+}
+const scannerForm=byId("scannerForm");
+let scannerTimer,scanRevision,scanCheck,scanSerial=0;
+function selectFolder(){
+  const {root,folder}=scannerForm.elements;
+  byId("scannerTarget").textContent=root.value+"/"+folder.value;
+  byId("scannerNote").textContent="";
+  scanCheck="";
+  scannerForm.querySelector(".primary").disabled=true;
+}
+async function loadScanner(initial=false){
+  clearTimeout(scannerTimer);
+  const serial=++scanSerial;
+  const {status:s,pending}=await api("/portal/scanner");
+  if(serial!==scanSerial || byId("scanner").hidden)return;
+  const now=Date.now()/1000;
+  const online=s && now-s.at<180;
+  const waiting=pending && pending.expires>=now;
+  byId("scannerCurrent").textContent=s?s.active.join("/"):"Kein Scannerverteiler verbunden";
+  byId("scannerHealth").textContent=!s?"Für die automatische Abholung wird ein separater Scannerverteiler benötigt.":
+    !online?"Der Scannereingang meldet sich gerade nicht. Prüfe, ob der Server läuft.":
+    s.available?"Verteiler verbunden · Eingang erreichbar":"Der Scannerordner ist nicht erreichbar. Prüfe, ob TrueNAS läuft und es den Ordner noch gibt.";
+  scannerForm.hidden=!online;
+  if(online){
+    const {root,folder}=scannerForm.elements;
+    if(initial || scanRevision!==s.revision || !root.options.length){
+      root.replaceChildren(...s.roots.map(r=>new Option(r,r)));
+      [root.value,folder.value]=s.active;
+      selectFolder();
+      scanRevision=s.revision;
+    }
+    const match=s.target?.[0]===root.value && s.target?.[1]===folder.value;
+    const valid=match && s.result==="checked" && s.until>=now;
+    scanCheck=valid?s.receipt:"";
+    for(const input of scannerForm.elements)input.disabled=!!waiting;
+    scannerForm.querySelector(".primary").disabled=!!waiting || !valid || s.active.every((v,i)=>v===s.target[i]);
+    const messages={
+      checked:valid?"Ordner erreichbar · "+s.count+" PDF-Dateien. "+(s.active.every((v,i)=>v===s.target[i])?"Dieser Eingang ist bereits aktiv.":"Du kannst den Pfad jetzt übernehmen."):"Prüfung abgelaufen. Bitte erneut prüfen.",
+      applied:"Der neue Eingang ist aktiv.", busy:"Im bisherigen Eingang warten noch PDFs oder Bestätigungen. Bitte später erneut prüfen.",
+      invalid:"Ordner nicht erreichbar oder unzulässig. Pfad und Zugriffsrechte prüfen.",
+      stale:"Einstellung oder Prüfstand geändert. Bitte erneut prüfen."
+    };
+    byId("scannerNote").textContent=waiting?"Warte auf den nächsten Verteilerlauf …":match?messages[s.result]||"":"";
+  }
+  scannerTimer=setTimeout(()=>loadScanner().catch(()=>{scannerForm.hidden=true;byId("scannerHealth").textContent="Verbindung unterbrochen. Bitte neu laden."}),waiting?2500:15000);
+}
+if(scannerForm){
+  scannerForm.oninput=selectFolder;
+  handle(scannerForm,"submit",async e=>{
+    const apply=e.submitter?.value==="apply";
+    const {root,folder}=scannerForm.elements;
+    if(apply && !confirm("Eingang auf „"+root.value+"/"+folder.value+"“ umstellen? Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht."))return;
+    await api("/portal/scanner","PUT",{root:root.value,folder:folder.value,revision:scanRevision,apply,check:scanCheck});
+    await loadScanner();
+  });
+}
+const agentEditor=byId("agentEditor"), agentCreate=byId("agentCreate");
+const scopeLabels={individual:"Einzelfreigaben",filter:"Nach Kriterien",all:"Alle abgelegten Dokumente"};
+let selectedAgent, agentTypes=[], selectedKinds, previewStamp="", keyUrl, agentSerial=0, previewSerial=0;
+let setupName, availableDocs, keySaved=false;
+function clearKey(){
+  if(!setupName)return;
+  if(keyUrl)URL.revokeObjectURL(keyUrl);
+  keyUrl=null;
+  setupName=null;
+  keySaved=false;
+  byId("downloadKey").removeAttribute("href");
+  byId("agentPrompt").value="";
+  byId("agentKey").hidden=true;
+}
+function showKey(name,token=null){
+  clearKey();
+  const panel=byId("agentKey");
+  const download=byId("downloadKey");
+  setupName=name;
+  let keyHint="Verwende den bereits eingerichteten Papermind-Schlüssel aus dem lokalen Geheimnisspeicher oder der zugehörigen Schlüsseldatei.";
+  if(token){
+    const id=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,"0");
+    download.download="papermind-"+id+".key";
+    keyUrl=URL.createObjectURL(new Blob([token+"\n"],{type:"application/octet-stream"}));
+    download.href=keyUrl;
+    keyHint="Verwende die Schlüsseldatei "+download.download+" aus meinem lokalen Downloadordner. Falls sie fehlt, frage mich nur nach dem lokalen Dateipfad.";
+  }
+  byId("saveAgentKey").hidden=!token;
+  byId("existingKey").hidden=!!token;
+  panel.querySelector("h2").textContent=(token?"2 · ":"")+name+" verbinden";
+  byId("agentPrompt").value=[
+    "Richte für dich den lokalen MCP-Server Papermind ein. Übernimm die Einrichtung selbst, wenn du deine lokalen Einstellungen bearbeiten kannst.",
+    "Verwende Streamable HTTP unter "+byId("agentAddress").value+" und die Anmeldung per Bearer-Token.",
+    keyHint,
+    "Binde den Schlüssel über einen geschützten lokalen Speicher ein. Gib ihn niemals im Chat, in Protokollen oder in der URL aus. Erhalte bestehende Verbindungen und ändere keine Freigaben.",
+    "Arbeite ausschließlich im lokalen Netz. Gib keine Archivdaten an externe Dienste weiter. Prüfe das Serverzertifikat. Bei einem Fehler halte an und nenne mir den nötigen Schritt.",
+    "Rufe zum Abschluss nur check_connection auf. Suche und öffne keine Dokumente. Melde Erfolg erst nach der Bestätigung connected=true. Falls du die Verbindung nicht selbst einrichten kannst, nenne mir den nächsten Klick in deiner Oberfläche."
+  ].join("\n\n");
+  byId("promptStatus").textContent=byId("addressStatus").textContent="";
+  byId("showPrompt").open=byId("agentSetup").open=false;
+  byId("setupCheck").classList.remove("checked");
+  byId("setupCheck").textContent="Warte auf den Verbindungstest des Agenten …";
+  agentEditor.hidden=agentCreate.hidden=true;
+  panel.hidden=false;
+  (token?download:byId("copyAgentPrompt")).focus({preventScroll:true});
+  panel.scrollIntoView({block:"start"});
+}
+async function copySetup(field,status){
+  const source=byId(field);
+  try{
+    await navigator.clipboard.writeText(source.value);
+    byId(status).textContent=field==="agentPrompt"?"Kopiert. Jetzt im lokalen Agenten einfügen.":"Adresse kopiert.";
+  }catch{
+    source.closest("details").open=true;
+    source.select();
+    byId(status).textContent="Text markiert. Drücke ⌘C oder Strg+C.";
+  }
+}
+function setupScope(){
+  const access=agentCreate.elements.access.value;
+  byId("setupScope").textContent=access==="individual"?
+    "Noch kein Dokumentzugriff. Wähle später unter „Verwalten“ einzelne Dokumente oder Kriterien wie Typ und Datum.":
+    "Der Agent kann "+availableDocs.total+" abgelegte Dokumente "+(access==="text"?"einschließlich der Texte lesen.":"anhand ihrer Metadaten durchsuchen.")+" Das gilt auch für künftige Ablagen.";
+}
+function agentCounts(data){
+  return data.total+" Dokument"+(data.total===1?"":"e")+" · "+data.text+" mit Volltext";
+}
+function agentIdentity(){
+  return {name:selectedAgent.name,revision:selectedAgent.revision};
+}
+function drawKinds(){
+  const select=byId("agentKind");
+  select.replaceChildren(new Option(selectedKinds.size?"Weiteren Typ hinzufügen …":"Alle Typen",""));
+  for(const kind of agentTypes)if(!selectedKinds.has(kind))select.add(new Option(kind,kind));
+  const box=byId("agentKinds");
+  box.replaceChildren();
+  for(const kind of selectedKinds){
+    const remove=node(box,"button",kind+" ×");
+    remove.type="button";
+    remove.setAttribute("aria-label",kind+" entfernen");
+    remove.onclick=()=>{selectedKinds.delete(kind);drawKinds();resetAgentPreview()};
+  }
+}
+function resetAgentPreview(){
+  previewSerial++;
+  previewStamp="";
+  const f=agentEditor.elements;
+  const individual=f.scope.value==="individual", filter=f.scope.value==="filter";
+  byId("agentLevel").hidden=individual;
+  byId("agentFilters").hidden=!filter;
+  for(const input of byId("agentFilters").querySelectorAll("input"))input.disabled=!filter;
+  byId("agentScopeHint").textContent=individual?
+    "Einzelne Dokumente unter „Freigaben“ oder „Details und Freigaben“ auswählen. Gespeichert sind "+selectedAgent.individual+" Einzelfreigaben.":
+    "Die Auswahl gilt auch für künftig abgelegte und wiederhergestellte Dokumente. Einzelfreigaben bleiben gespeichert und sind in diesem Modus inaktiv.";
+  byId("agentLevelHint").textContent=f.paused.checked?"Während der Pause sind alle Zugriffe gesperrt.":
+    individual?"Das Leserecht wird pro Dokument festgelegt.":
+    f.level.value==="metadata"?"Der Agent kann z. B. Titel, Datum und Tags lesen. Seitentexte bleiben gesperrt.":
+    "Der Agent darf auch den vollständigen erkannten Text durchsuchen und lesen.";
+  byId("agentPreview").textContent="Prüfe vor dem Speichern die neue Auswahl.";
+  agentEditor.querySelector('[value="save"]').disabled=true;
+}
+function editAgent(item){
+  if(keyUrl&&!keySaved){byId("downloadKey").focus();return}
+  clearKey();
+  agentCreate.hidden=true;
+  selectedAgent=item;
+  const p=item.policy, f=agentEditor.elements;
+  agentEditor.reset();
+  for(const field of ["scope","level","start","end","party","tag"])f[field].value=p[field]??"";
+  f.paused.checked=p.paused;
+  selectedKinds=new Set(p.kinds);
+  drawKinds();
+  agentEditor.querySelector("h2").textContent="Zugriff für "+item.name;
+  agentEditor.querySelector("details").open=false;
+  resetAgentPreview();
+  agentEditor.hidden=false;
+  f.scope.focus({preventScroll:true});
+  agentEditor.scrollIntoView({block:"start"});
+}
+const agentRows=new Map();
+const mcpActions={search_documents:"Suche",get_document:"Dokumentangaben",read_pages:"Seitentext",check_connection:"Verbindungstest"};
+let networkTimer,networkSerial=0;
+function stopNetwork(){
+  clearTimeout(networkTimer);
+  networkSerial++;
+}
+function connectionState(item,now,latest){
+  if(!item)return ["unknown","Status unbekannt"];
+  if(item.paused)return ["paused","Pausiert"];
+  if(item.running)return ["running","Anfrage läuft"];
+  if(!item.last)return ["unused","Noch kein Kontakt"];
+  if(now-item.last<=300)return ["recent","Kürzlich aktiv"];
+  if(item.last===latest)return ["latest","Zuletzt aktiv"];
+  return ["idle","Keine aktuelle Anfrage"];
+}
+function renderNetwork(data){
+  const byName=new Map(data?.items.map(item=>[item.name,item]));
+  if(setupName){
+    const agent=byName.get(setupName);
+    const checked=agent?.checked&&!agent.paused;
+    byId("setupCheck").classList.toggle("checked",!!checked);
+    byId("setupCheck").textContent=!agent?"Status derzeit nicht verfügbar.":agent.paused?
+      "Der Zugang ist pausiert. Aktiviere ihn unter „Verwalten“.":checked?
+      "Letzter erfolgreicher Verbindungstest · "+new Date(agent.checked*1000).toLocaleString("de-DE"):
+      "Warte auf den Verbindungstest des Agenten …";
+  }
+  const latest=data?.items.reduce((last,item)=>item.paused?last:Math.max(last,item.last||0),0);
+  let running=0, calls=0;
+  for(const [name,view] of agentRows){
+    const item=byName.get(name);
+    const [state,label]=connectionState(item,data?.now,latest);
+    view.row.dataset.state=state;
+    view.status.textContent=label;
+    const last=item?.last?new Date(item.last*1000):null;
+    const stamp=last?.toLocaleString("de-DE",{dateStyle:"short",timeStyle:"medium"});
+    view.contact.textContent=last?"Letzter Kontakt "+stamp+" · "+mcpActions[item.action]:"";
+    view.contact.hidden=!last;
+    view.activity.textContent=item?item.calls+(item.calls===1?" Anfrage":" Anfragen")+" in 24 h":"";
+    running+=item?.running||0;
+    calls+=item?.calls||0;
+  }
+  const changed=data&&(byName.size!==agentRows.size||[...agentRows.keys()].some(n=>!byName.has(n)));
+  byId("networkSummary").textContent=!data?"Status unbekannt":running?
+    running+(running===1?" Anfrage läuft":" Anfragen laufen"):
+    calls+(calls===1?" Anfrage in 24 h":" Anfragen in 24 h");
+  byId("networkTime").textContent=!data?"Status nicht erreichbar":changed?"Zugänge geändert · Seite neu laden":
+    "Stand "+new Date(data.now*1000).toLocaleTimeString("de-DE");
+}
+async function updateNetwork(){
+  stopNetwork();
+  if(!agentEditor||byId("agents").hidden||document.hidden)return;
+  const serial=networkSerial;
+  let data;
+  try{
+    data=await api("/portal/agents/activity","GET",undefined,AbortSignal.timeout(8000));
+  }catch{
+    data=null;
+  }
+  if(serial!==networkSerial)return;
+  renderNetwork(data);
+  networkTimer=setTimeout(updateNetwork,data?4000:10000);
+}
+async function loadAgents(){
+  stopNetwork();
+  const stamp=++agentSerial;
+  const data=await api("/portal/agents");
+  if(stamp!==agentSerial)return;
+  agentTypes=data.kinds;
+  availableDocs=data.available;
+  byId("newAgent").disabled=false;
+  agentEditor.hidden=agentCreate.hidden=true;
+  const list=byId("agentList");
+  list.replaceChildren();
+  agentRows.clear();
+  byId("networkHub").hidden=byId("networkHint").hidden=!data.items.length;
+  byId("agentGraph").classList.toggle("hasAgents",!!data.items.length);
+  const rights=byId("rights").content;
+  for(const element of rights.querySelectorAll("select[data-client]"))element.closest("label").remove();
+  if(!data.items.length)node(list,"p","Noch kein Agent angebunden.");
+  for(const item of data.items){
+    const row=node(list,"div");
+    row.className="agentBranch";
+    row.dataset.state="unknown";
+    const wire=node(row,"div");
+    wire.className="agentWire";
+    wire.setAttribute("aria-hidden","true");
+    const card=node(row,"div");
+    card.className="agentCard";
+    const title=node(card,"div");
+    title.className="agentTitle";
+    node(title,"strong",item.name);
+    const status=node(title,"span","Status wird geladen …");
+    status.className="connectionBadge";
+    const contact=node(card,"small");
+    const activity=node(card,"small");
+    node(card,"small",scopeLabels[item.policy.scope]+" · "+agentCounts(item));
+    agentRows.set(item.name,{row,status,contact,activity});
+    const manage=node(card,"button","Verwalten");
+    manage.type="button";
+    manage.setAttribute("aria-label","Verwalten · "+item.name);
+    manage.onclick=()=>editAgent(item);
+    const select=node(node(rights,"label","Agent · "+item.name),"select");
+    select.dataset.client=item.name;
+    for(const [key,value] of [["none","Kein Zugriff"],["metadata","Metadaten"],["text","Mit Volltext"]])
+      select.add(new Option(value,key));
+  }
+  await updateNetwork();
+}
+if(agentEditor){
+  byId("refreshNetwork").onclick=updateNetwork;
+  document.addEventListener("visibilitychange",updateNetwork);
+  byId("agentAddress").value=location.origin+"/mcp/agent";
+  byId("downloadKey").onclick=()=>{keySaved=true};
+  byId("copyAgentPrompt").onclick=()=>copySetup("agentPrompt","promptStatus");
+  byId("copyAgentAddress").onclick=()=>copySetup("agentAddress","addressStatus");
+  byId("repeatSetup").onclick=()=>{
+    if(keyUrl){byId("downloadKey").focus();return}
+    showKey(selectedAgent.name);
+    updateNetwork();
+  };
+  agentCreate.elements.access.onchange=setupScope;
+  byId("newAgent").onclick=()=>{
+    if(keyUrl){byId("downloadKey").focus();return}
+    if(!availableDocs)return;
+    clearKey();
+    agentEditor.hidden=true;
+    agentCreate.reset();setupScope();agentCreate.hidden=false;agentCreate.elements.agentName.focus();
+  };
+  byId("cancelAgent").onclick=()=>agentCreate.hidden=true;
+  byId("cancelRights").onclick=()=>agentEditor.hidden=true;
+  byId("closeKey").onclick=()=>{
+    if(keyUrl&&!keySaved&&!confirm("Ohne gespeicherte Datei musst du den Schlüssel später erneuern. Trotzdem schließen?"))return;
+    clearKey();
+  };
+  window.addEventListener("pagehide",clearKey);
+  handle(agentCreate,"submit",async()=>{
+    const name=agentCreate.elements.agentName.value.trim();
+    if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(name))
+      throw Error("Beginne mit einem Buchstaben oder einer Zahl. Leerzeichen, Punkt, Bindestrich und Unterstrich sind erlaubt.");
+    const access=agentCreate.elements.access.value;
+    if(access!=="individual"&&!confirm("„"+name+"“ Zugriff auf alle jetzigen und künftigen Ablagen "+(access==="text"?"mit Volltext":"nur mit Metadaten")+" gewähren?"))return;
+    const button=agentCreate.querySelector(".primary");
+    button.disabled=true;
+    try{
+      const data=await api("/portal/agents","POST",{name,access,preview:availableDocs[access]||""});
+      agentCreate.hidden=true;
+      showKey(name,data.token);
+      await loadAgents();
+    }finally{button.disabled=false}
+  });
+  byId("agentKind").onchange=e=>{
+    if(e.target.value)selectedKinds.add(e.target.value);
+    drawKinds();resetAgentPreview();
+  };
+  agentEditor.oninput=resetAgentPreview;
+  handle(agentEditor,"submit",async e=>{
+    const f=agentEditor.elements;
+    const policy={scope:f.scope.value,paused:f.paused.checked};
+    if(policy.scope!=="individual")policy.level=f.level.value;
+    if(policy.scope==="filter"){
+      Object.assign(policy,{kinds:[...selectedKinds],start:f.start.value||null,end:f.end.value||null,
+        party:f.party.value.trim(),tag:f.tag.value.trim()});
+      if(!policy.kinds.length&&!policy.start&&!policy.end&&!policy.party&&!policy.tag)
+        throw Error("Wähle mindestens ein Kriterium oder ausdrücklich alle abgelegten Dokumente.");
+      if(policy.end&&policy.start&&policy.end<policy.start)throw Error("Das Enddatum liegt vor dem Startdatum.");
+    }
+    const save=e.submitter?.value==="save";
+    if(save&&!previewStamp)return;
+    const identity=agentIdentity(),item=selectedAgent,serial=++previewSerial;
+    const data={...identity,policy,preview:previewStamp};
+    const saveButton=agentEditor.querySelector('[value="save"]');
+    saveButton.disabled=true;
+    const result=await api(save?"/portal/agents/access":"/portal/agents/preview",save?"PUT":"POST",data);
+    if(save){
+      byId("notice").textContent="Zugriff für "+identity.name+" gespeichert.";
+      await loadAgents();
+    }else if(serial===previewSerial && item===selectedAgent && !agentEditor.hidden){
+      previewStamp=result.preview;
+      byId("agentPreview").textContent="Bisher "+agentCounts(item)+" · Neu "+agentCounts(result)+
+        (policy.paused?" · Zugang pausiert":"");
+      saveButton.disabled=false;
+    }
+  });
+  for(const [id,action] of [["rotateAgent","rotate"],["removeAgent","revoke"]]){
+    handle(byId(id),"click",async()=>{
+      if(keyUrl){byId("downloadKey").focus();return}
+      const item=agentIdentity();
+      if(!confirm(action==="rotate"?"Schlüssel für „"+item.name+"“ erneuern? Der bisherige Schlüssel wird sofort ungültig.":
+        "„"+item.name+"“ entfernen? Schlüssel und alle Freigaben dieses Agenten werden gelöscht."))return;
+      const button=byId(id);
+      button.disabled=true;
+      let data;
+      try{data=await api("/portal/agents/key/"+action,"POST",item)}
+      finally{button.disabled=false}
+      if(data.token)showKey(item.name,data.token);
+      else byId("notice").textContent="Zugang entfernt.";
+      await loadAgents();
+    });
+  }
+}
+
+const aiForm=byId("aiForm");
+let aiPresets;
+function showAI(){
+  const {profile,size,minutes,automatic}=aiForm.elements;
+  const estimate=aiPresets[profile.value][size.value];
+  const auto=automatic.checked;
+  minutes.disabled=byId("aiApply").disabled=auto;
+  const value=auto?estimate:Number(minutes.value);
+  if(auto)minutes.value=estimate;
+  const label=value===1?"1 Minute":value+" Minuten";
+  minutes.setAttribute("aria-valuetext",label);
+  byId("aiValue").textContent=auto?"Automatisch · Beispiel "+label:label;
+  byId("aiEstimate").textContent="Etwa "+estimate+" Minuten";
+  byId("aiMode").textContent=auto?
+    "Die Beispielgröße dient zur Vorschau. Entscheidend ist die tatsächliche Seitenzahl der erkannten Fassung.":
+    "Für alle Dokumente gilt die eingestellte Wartezeit.";
+  byId("aiStatus").textContent="";
+}
+function setAI(settings){
+  for(const name of ["profile","size","minutes"])aiForm.elements[name].value=settings[name];
+  aiForm.elements.automatic.checked=settings.automatic;
+  showAI();
+}
+async function loadAI(){
+  aiForm.hidden=true;
+  const {settings,presets,pages}=await api("/portal/local-ai");
+  aiPresets=presets;
+  aiForm.elements.size.replaceChildren(...pages.map((end,i)=>
+    new Option((i?pages[i-1]+1:1)+"–"+end+" Seiten",i)));
+  setAI(settings);
+  aiForm.hidden=false;
+}
+if(aiForm){
+  aiForm.oninput=showAI;
+  byId("aiApply").onclick=()=>{
+    const {profile,size,minutes}=aiForm.elements;
+    minutes.value=aiPresets[profile.value][size.value];
+    showAI();
+  };
+  byId("aiDefault").onclick=()=>setAI({profile:0,size:1,minutes:8,automatic:false});
+  handle(aiForm,"submit",async()=>{
+    const {profile,size,minutes,automatic}=aiForm.elements;
+    const button=aiForm.querySelector(".primary");
+    button.disabled=true;
+    try{
+      await api("/portal/local-ai","PUT",{profile:Number(profile.value),size:Number(size.value),
+        minutes:Number(minutes.value),automatic:automatic.checked});
+      byId("aiStatus").textContent="Gespeichert. Das Zeitlimit gilt ab der nächsten KI-Anfrage.";
+    }finally{button.disabled=false}
+  });
+}
+async function navigate(){
+  clearTimeout(scannerTimer);
+  stopNetwork();
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents","passwordView","rightsView"].filter(Boolean);
+  const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
+  for(const id of panels)byId(id).hidden=id!==target;
+  byId("notice").textContent="";
+  for(const link of document.querySelectorAll("aside nav a")){
+    if(link.hash==="#"+target)link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  userForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  if(target==="scanner")await loadScanner(true);
+  if(target==="agents")await loadAgents();
+  else clearKey();
+  if(target==="localAI")await loadAI();
+  if(target==="mail")await listMail();
+  if(target==="rightsView")await load();
+}
+window.onhashchange=()=>navigate().catch(e=>describe(byId("notice"),e.message,e.technical));
+window.onhashchange();

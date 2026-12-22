@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papermind · Einrichtung</title><link rel="stylesheet" href="/setup.css">
+<script type="importmap">{"imports":{"@noble/":"/vendor/@noble/","@scure/base":"/vendor/@scure/base/index.js"}}</script>
+<script type="module" src="/setup.js"></script></head>
+<body><main>
+<header><div class="brand"><b>Paper</b>mind</div><small>● &nbsp; Lokale Einrichtung</small></header>
+<h1>Dein Dokumentenarchiv</h1>
+<p>Richte Papermind auf diesem Server ein. Dieser Assistent ist nur beim ersten Start verfügbar.</p>
+<section id="login"><h2>Einrichtung entsperren</h2>
+<form id="unlock"><label>Benutzername<input autocomplete="username" value="archiv" readonly></label>
+<label>Passwort aus der Installation<input type="password" id="phrase" autocomplete="current-password" required></label>
+<button class="primary">Weiter</button></form></section>
+<section id="choose" hidden><h2>Wie möchtest du starten?</h2>
+<button class="primary" id="import">Sicherung wiederherstellen</button>
+<button id="empty">Leeres Archiv anlegen</button>
+<p>Bei einem leeren Archiv gilt dein Einrichtungspasswort. Nach einer Wiederherstellung gilt die bisherige Anmeldung.</p></section>
+<section id="restore" hidden>
+<h2>Verschlüsselte Sicherung importieren</h2>
+<p>Die Entschlüsselung läuft in diesem Browser. Nur die entschlüsselten Archivdaten gehen über den lokalen Tunnel an den neuen Server.</p>
+<form id="upload">
+<label>Datensicherung (.age)<input type="file" id="backup" required></label>
+<label>Prüfdatei (.sha256) · optional<input type="file" id="proof"></label>
+<label>Entsperren mit<select id="method"><option value="kit">Notfallpaket und Passwort</option><option value="file">Privater age-Schlüssel als Datei</option><option value="text">Privaten age-Schlüssel einfügen</option></select></label>
+<label id="kitRow">Notfallpaket (.age)<input type="file" id="kit"></label>
+<label id="passRow">Paketpasswort<input id="pass" type="password" autocomplete="off"></label>
+<label id="keyRow" hidden>Schlüsseldatei (.agekey)<input type="file" id="identity"></label>
+<label id="textRow" hidden>Privater Schlüssel<input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+<div class="buttons"><button class="primary" id="start">Prüfen und wiederherstellen</button><button type="button" id="back">Zurück</button></div>
+</form></section>
+<section id="progress" hidden><h2>Wiederherstellung</h2><progress id="bar"></progress><p>Browser und SSH-Verbindung geöffnet lassen.</p><button id="stop">Abbrechen</button></section>
+<p role="status" id="status">Einrichtung wird geladen …</p>
+<button id="open" class="primary" hidden>Zum Archiv</button>
+</main></body></html>

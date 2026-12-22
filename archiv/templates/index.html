@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de"><head>
+<meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{csrf}}"><title>Papermind</title>
+<link rel="stylesheet" href="/static/style.css"><script defer src="/static/archive.js"></script>
+<script defer src="/static/gallery.js"></script>
+</head>
+<body>
+<div class="shell">
+<aside>
+{% include 'brand.html' %}
+<h3>Übersicht</h3>
+<nav>
+<button id="dashboard" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z"/></svg>Dashboard</button>
+<button id="search" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Suche</button>
+<button id="gallery"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12H21M12 4V20"/></svg>Galerie</button>
+<button id="inbox"><svg viewBox="0 0 24 24"><path d="M3 13 6 5H18L21 13V20H3ZM3 13H9L10 15H14L15 13H21"/></svg>Eingang<span id="count" hidden></span></button>
+<button id="summaries" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4H19V20H5Z M9 9H15 M9 13H15 M9 17H12"/></svg>Kurzfassungen</button>
+<button id="photos" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M4 18l5-4 3 2 4-5 5 6"/></svg>Fotos</button>
+</nav>
+<div id="savedFilters" hidden></div>
+<h3>Favoriten</h3>
+<div id="favorites"></div>
+<div class="push"></div>
+<nav>
+<button id="settings" aria-controls="settingsMenu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 6H21M3 12H21M3 18H21"/><path d="M8 3V9M16 9V15M10 15V21" stroke-width="3"/></svg>Einstellungen</button>
+<div class="subnav" id="settingsMenu" hidden>
+<a href="/portal#users">Benutzer</a>
+<a href="/portal#scanner">Scannereingang</a>
+<a href="/portal#localAI">Lokale KI</a>
+<a href="/portal#agents">Agenten</a>
+<a href="/portal#mail">E-Mail-Konten</a>
+<a href="/portal#rightsView">Freigaben</a>
+<a href="/portal#passwordView">Mein Passwort</a>
+{% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
+<a href="/#{{key}}" data-config="{{key}}">{{label}}</a>
+{% endfor %}
+</div>
+<a class="portalLink" href="/portal"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21V19A8 6 0 0 1 20 19V21"/></svg>Dokumentrechte</a>
+<button id="logout"><svg viewBox="0 0 24 24"><path d="M10 4H4V20H10M9 12H21M16 7L21 12L16 17"/></svg>Abmelden</button>
+</nav>
+<div class="status"><i class="dot"></i><div><strong id="status">Papermind</strong><small id="statusInfo">Lokal</small></div></div>
+</aside>
+<main>
+<header class="row">
+<div><h1 id="heading">Papermind</h1><div id="summary" class="muted"></div></div>
+<div class="actions">
+<button id="review" hidden>Eingang prüfen</button>
+<button id="add" class="primary"><span aria-hidden="true">＋</span> Importieren</button>
+</div>
+</header>
+<div id="integrityAlert" class="warning" role="alert" hidden></div>
+<section id="metrics" hidden>
+<div id="operations">
+<button id="integrityBox" class="box monitor" type="button" aria-controls="securityPanel" aria-expanded="false">
+<span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/><path d="m8 12 3 3 5-6"/></svg>Sicherheit</span>
+<strong id="integrityTitle">Prüfung läuft</strong><small id="dualStatus">Signaturen werden geprüft</small>
+</button>
+<section class="box monitorPanel" id="securityPanel" aria-label="Sicherheitsbericht" hidden>
+<h2>Sicherheit &amp; Integrität</h2>
+<div id="integrityHelp" hidden></div>
+<div id="integrityTotals"></div>
+<small id="integrityTime"></small>
+<div class="pdfStatus"><h3>Notfallpaket</h3><div id="kitStatus">Noch kein Prüfnachweis</div></div>
+<div class="pdfStatus"><h3>PDF/A-Archivierung</h3><div id="pdfStatus"></div></div>
+<details><summary>Technische Details</summary><p id="integrityDetail"></p><h3>Prüfberichte</h3><div id="integrityReports"></div>
+<small>Die Kurzprüfung vergleicht den Bestand und die Ereigniskette alle fünf Minuten. Die Vollprüfung liest zusätzlich alle Archivdateien und die Originale auf TrueNAS.</small></details>
+</section>
+<button id="backupBox" class="box monitor" type="button" aria-controls="backupPanel" aria-expanded="false">
+<span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14 6 4h12l3 10"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h1m3 0h1"/></svg>Sicherungen</span>
+<strong id="backupTitle">Prüfung läuft</strong><small id="backupNote">Letzte Sicherung wird ermittelt</small>
+</button>
+<section class="box monitorPanel" id="backupPanel" aria-label="Sicherungsbericht" hidden>
+<h2>Datensicherung auf TrueNAS</h2><div id="backupDetails"></div>
+</section>
+<button id="updateBox" class="box monitor" type="button" aria-controls="updatePanel" aria-expanded="false">
+<span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6m-10 8v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg>Updates</span>
+<strong id="updateTitle">v{% include "version.html" %}</strong><small id="updateNote">Installierte Version</small>
+</button>
+<section class="box monitorPanel" id="updatePanel" aria-label="Updateverlauf" hidden>
+<h2>Versionen &amp; Updates</h2><div id="updateDetails"></div>
+</section>
+</div>
+<div class="dashTools row">
+  <span id="dashTime">Daten werden geladen …</span>
+  <div class="inline"><button type="button" id="dashPause" aria-pressed="false">Pause</button>
+  <button type="button" id="dashReload">Aktualisieren</button></div>
+</div>
+<div class="loadCards">
+  <section class="box workBox"><h2><span class="diamond">◇</span> Arbeitslisten</h2>
+  <div id="workList">
+  <button data-work="errors">Verarbeitungsfehler <strong>–</strong></button>
+  <button data-work="held">Zurückgestellt <strong>–</strong></button>
+  <button data-work="untagged">Ohne Tags <strong>–</strong></button>
+  <button data-work="untyped">Ohne Dokumenttyp <strong>–</strong></button>
+  </div></section>
+  <section class="box trendBox"><div class="row"><h2><span class="diamond">◇</span> Eingänge</h2>
+  <select id="trendPeriod" aria-label="Zeitraum der Eingänge"><option value="7">7 Tage</option><option value="30">30 Tage</option></select></div>
+  <div class="trendSummary"><button id="trendTotal" type="button" disabled>–</button><small id="trendCompare"></small></div>
+  <div id="trendBars" role="group" aria-label="Dokumente nach Eingangsdatum"></div>
+  <div class="row"><small id="trendFrom"></small><small id="trendHint" aria-live="polite"></small><small>Heute</small></div>
+  <select id="trendDay" aria-label="Eingänge eines Tages anzeigen" hidden></select>
+  </section>
+</div>
+<div id="numbers"></div>
+<div class="box logBox">
+<div class="row"><h2><span class="diamond">◇</span> Ereignisprotokoll</h2>
+<select id="logFilter" aria-label="Protokoll filtern"><option value="">Alle Ereignisse</option><option value="ai">KI-Analyse</option><option value="user">Bearbeitungen</option><option value="mcp">MCP</option><option value="error">Fehler</option></select></div>
+<div id="events"></div>
+<div class="row"><button id="newer">Neuere</button><button id="older">Ältere</button></div>
+</div></section>
+<form id="filters">
+<div class="row searchbar">
+<label class="query"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input name="q" type="search" aria-label="Dokumente durchsuchen" placeholder="Dokumente durchsuchen" maxlength="250"></label>
+<button id="filterButton" type="button" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 5H21M6 12H18M9 19H15"/></svg>Filter</button>
+<select name="sort" id="resultSort" aria-label="Treffer sortieren">
+<option value="">Sortierung · Standard</option>
+<option value="day_desc">Dokumentdatum · Neueste zuerst</option>
+<option value="day_asc">Dokumentdatum · Älteste zuerst</option>
+<option value="imported_desc">Eingang · Neueste zuerst</option>
+<option value="imported_asc">Eingang · Älteste zuerst</option>
+</select>
+</div>
+<div id="activeFilter" class="row" hidden><strong id="filterDescription"></strong><button type="button" id="clearFilter">Filter aufheben</button></div>
+<div class="filterrow" hidden id="filterRow">
+<label>Datum ab<input type="date" name="after"></label>
+<label>Datum bis<input type="date" name="before"></label>
+<label>Dateiformat<input name="extension" placeholder="z. B. PDF"></label>
+<label>Jahr<select name="year"></select></label>
+<label>Absender<input list="parties" name="party" placeholder="Alle"></label>
+<label>Typ<input list="kinds" name="kind" placeholder="Alle"></label>
+<label>Tag<input list="tags" name="tag" placeholder="Alle"></label><button type="reset">Zurücksetzen</button>
+</div>
+</form>
+<div id="problems" class="warning" hidden></div><section id="galleryPanel" hidden>
+<div class="row"><strong id="galleryCount" aria-live="polite"></strong><div class="inline"><button id="galleryPrev">Zurück</button><button id="galleryNext">Weiter</button></div></div>
+<div id="markBar" class="row">
+<label class="check"><input type="checkbox" id="markPage">Diese Seite markieren</label>
+<strong id="markedCount" aria-live="polite">0 markiert</strong>
+<button id="clearMarked" hidden>Auswahl aufheben</button>
+<button id="groupTags" class="primary" disabled>Tags bearbeiten</button>
+</div>
+<div id="cards"></div>
+</section>
+<div class="stage">
+<section class="box results"><div class="row pad"><h2><span class="diamond">◇</span> <span id="listTitle">Zuletzt abgelegt</span></h2><span class="muted" id="total"></span></div>
+<div id="list" aria-live="polite"></div><div class="row" id="paging" hidden><button id="prev">Zurück</button><button id="next">Weiter</button></div></section>
+<section class="box detail" id="detail" aria-label="Dokumentansicht"></section>
+</div>
+</main></div>
+<datalist id="parties"></datalist><datalist id="kinds"></datalist><datalist id="tags"></datalist>
+<dialog id="modal"><div class="row"><h2 id="modalTitle"></h2><button class="close" aria-label="Schließen" id="close">×</button></div><div id="modalBody"></div></dialog>
+{% include 'gallery.html' %}
+<div id="toast" role="status" hidden></div>
+</body></html>

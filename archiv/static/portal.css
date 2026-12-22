@@ -1,0 +1,136 @@
+body.portal{overflow:auto;height:auto}
+.portal .wrap{width:min(980px,94%);margin:2rem auto}
+.portal :is(header,form,footer,.row){display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:15px 0}
+.portal header,.portal footer{justify-content:space-between}
+.portal .box{display:block;padding:18px;margin:12px 0;background:var(--panel);border:1px solid var(--stroke);border-radius:16px}
+.portal label,.portal #find input{flex:1 1 150px}
+.portal :is(summary,a){cursor:pointer;color:var(--violet)}
+.portal #notice:not(:empty){position:sticky;top:0;padding:12px;background:var(--rail);color:var(--amber);z-index:2}
+.portal h3{overflow-wrap:anywhere}
+.portal .wrap{width:min(920px,100%);margin:0 auto}
+.portal .subnav{margin:0;border:none;padding:0}
+.portal aside nav a {font-size:15px;padding:10px 12px}
+.portal aside .portalLink{margin-top:15px}
+.portal .box.list{padding:0 20px;margin-top:24px}
+.account{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr 145px;gap:12px;align-items:center;padding:16px 0}
+.account+.account{border-top:1px solid var(--stroke)}
+.account>:last-child{justify-self:end}
+.account span,.portal p{color:var(--muted)}
+.account .badge{background:#292c35;font-size:13px;border-radius:20px;padding:4px 11px;justify-self:start}
+.account .on{background:#13332b;color:#69e5b7}
+.portal .editor{display:grid;gap:16px;margin-top:24px;scroll-margin:50px}
+.portal .editor footer{justify-content:flex-start;margin:0}
+.portal .editor .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 10px}
+.portal .editor label:not(.check){display:grid;gap:6px}
+.portal .editor .check{display:flex;align-items:center}
+.portal .editor input[type=checkbox]{width:18px;height:18px;min-height:0}
+.portal #boxes .account{grid-template-columns:1fr auto auto}
+.portal #boxes small{display:block}
+.portal #mailNote:not(:empty){color:var(--cyan)}
+.portal #removeMail{color:#ffa8ab}
+.portal #notice:empty,.portal #mailNote:empty{display:none}
+@media(max-width:740px){
+.account,.portal #boxes .account{grid-template-columns:1fr auto}
+.portal #boxes .account div{grid-column:1/-1}
+.portal .editor .fields{grid-template-columns:1fr}
+.portal .box.list{padding:0 12px}
+.portal aside .portalLink{margin:0}
+}
+.mailRules{padding:0 0 18px}
+.mailRules+.account,.ruleLine{border-top:1px solid var(--stroke)}
+.mailRules summary{font-weight:600}
+.mailRules small{display:block;margin:10px 0}
+.ruleLine{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 0}
+.ruleLine p,.rulePreview p{font-size:14px;margin-top:6px;white-space:pre-wrap}
+.ruleLine button{flex:none}
+.ruleLine .badge{margin-left:10px;padding:3px 9px;border-radius:20px;font-size:12px;background:#282935;color:var(--muted)}
+.ruleLine .on{color:var(--green);background:#13332b}
+.rulePreview{padding:14px;border:1px solid var(--stroke);border-radius:12px;background:var(--rail)}
+#ruleNote{color:var(--amber)}
+#ruleNote:empty{display:none}
+#ruleEditor :disabled{opacity:.5}
+#ruleEditor textarea{width:100%;resize:vertical}
+@media(max-width:620px){.ruleLine{align-items:flex-start;flex-direction:column}}
+#aiForm label[for="aiMinutes"],.aiScale{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#aiMinutes{width:100%;margin:0;padding:0;accent-color:var(--violet);cursor:pointer}
+#aiMinutes:disabled{cursor:default}
+#aiValue,#aiEstimate{font-variant-numeric:tabular-nums;color:var(--violet)}
+.aiScale{margin-top:-12px;font-size:13px;color:var(--muted)}
+#aiForm .fields{margin-top:16px}
+#aiForm .fields>*{min-width:0}
+#aiForm select{width:100%}
+#aiMode{display:block;margin-top:8px}
+#aiStatus{color:var(--green)}
+#aiStatus:empty{display:none}
+#agentList small{display:block;color:var(--muted);margin-top:3px}
+#agentList>p{padding:18px 0}
+#agentList strong,#agentEditor h2,#agentKey h2{overflow-wrap:anywhere}
+#agentCreate,#agentKey{grid-template-columns:minmax(0,1fr)}
+#agentCreate select,#agentPrompt,#agentAddress{width:100%;min-width:0}
+#agentKey p{margin:0 0 10px}
+#agentKey details{margin-top:10px}
+#agentKey summary{margin-bottom:8px}
+#agentKey small:not(:empty){display:block;color:var(--cyan);margin-top:8px}
+#agentPrompt{resize:vertical;line-height:1.5}
+#agentSetup button,#agentSetup p:last-child{margin-top:10px}
+#setupCheck.checked{color:var(--green);border-color:currentColor}
+#agentFilters .fields{margin-top:12px}
+#agentKinds{margin-top:6px;gap:6px}
+#agentKinds button{min-height:32px;padding:4px 10px;color:var(--cyan);overflow-wrap:anywhere}
+#agentPreview{font-variant-numeric:tabular-nums}
+#removeAgent{color:#ffa8ab}
+#agentKey{border-color:var(--violet)}
+#agentEditor details .inline{margin-top:12px}
+@media(max-width:740px){#agentEditor select{max-width:100%}}
+/* Each branch joins the shared vertical line at its own midpoint. */
+.networkHeader,.agentTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.networkHeader h2{font-size:18px}
+.networkHeader small,.networkHint{color:var(--muted)}
+#refreshNetwork{padding:7px;min-height:34px}
+#refreshNetwork svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.agentGraph{--wire:#50536b;--branch:36px;margin:12px 0}
+.agentGraph.hasAgents{display:grid;grid-template-columns:144px minmax(0,1fr);align-items:center}
+.networkHub{position:relative;display:grid;justify-items:center;gap:6px;padding:17px 8px;border:1px solid #554e85;border-radius:16px;background:linear-gradient(145deg,#2c2844,#1c1c2a);text-align:center}
+.networkHub strong{font-size:18px;letter-spacing:-.4px}
+.networkHub b{color:#c3baff;font-weight:450}
+.networkHub small{font-size:12px;color:#c5c2da}
+.networkHub::after{content:"";position:absolute;left:100%;top:50%;width:var(--branch);height:2px;background:var(--wire)}
+.hasAgents #agentList{margin-left:var(--branch)}
+.agentBranch{--signal:#a4a9b9;position:relative;padding:6px 0 6px var(--branch)}
+.agentBranch::before{content:"";position:absolute;background:var(--wire);left:0;top:0;bottom:0;width:2px}
+.agentBranch:first-child::before{top:50%}
+.agentBranch:last-child::before{bottom:50%}
+.agentWire{position:absolute;left:0;top:50%;width:var(--branch);border-top:2px dashed var(--wire);color:var(--signal)}
+.agentWire::after,.connectionBadge::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.agentWire::after{position:absolute;right:-4px;top:-5px;box-shadow:0 0 0 3px var(--panel)}
+.agentCard{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;border:1px solid var(--stroke);border-radius:13px;background:var(--rail);padding:13px 15px}
+.agentCard>*{grid-column:1}
+.agentCard button{grid-column:2;grid-row:1/5;font-size:14px}
+.agentTitle{justify-content:flex-start;gap:5px 12px}
+.connectionBadge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--signal)}
+.agentBranch[data-state="recent"]{--signal:var(--cyan)}
+.agentBranch[data-state="latest"]{--signal:#b8aeff}
+.agentBranch[data-state="latest"] .agentWire{border-color:currentColor}
+.agentBranch[data-state="latest"] .agentCard{border-color:#51497b}
+.agentBranch[data-state="running"]{--signal:var(--green)}
+.agentBranch[data-state="paused"]{--signal:var(--amber)}
+.agentBranch:is([data-state="running"],[data-state="recent"]) .agentWire{border-top:2px solid currentColor}
+.agentBranch[data-state="running"] .agentCard{border-color:var(--green)}
+.agentBranch[data-state="recent"] .agentCard{border-color:#355469}
+.agentBranch[data-state="paused"] .connectionBadge::before{border-radius:0;background:linear-gradient(90deg,currentColor 35%,transparent 35% 65%,currentColor 65%)}
+@media(prefers-reduced-motion:no-preference){
+.agentBranch[data-state="running"] .agentWire::before{content:"";position:absolute;top:-4px;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor;animation:agentFlow 1s linear infinite alternate}
+@keyframes agentFlow{from{left:0}to{left:calc(100% - 6px)}}
+}
+@container agentPanel (max-width:640px){
+.agentGraph.hasAgents{display:block;--branch:20px}
+.networkHub{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;padding:10px 12px}
+.networkHub img{width:26px;height:26px}
+.networkHub::after{top:100%;left:var(--branch);width:2px;height:8px}
+.agentBranch:first-child::before{top:0}
+}
+@container agentPanel (max-width:440px){
+.agentCard{grid-template-columns:minmax(0,1fr);padding:12px}
+.agentCard button{grid-column:1;grid-row:auto;margin-top:10px}
+}
+#agentNetwork{container:agentPanel / inline-size}

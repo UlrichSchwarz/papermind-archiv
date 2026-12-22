@@ -1,0 +1,9 @@
+*{box-sizing:border-box}body{margin:0;background:#0e0f13;color:#edeef5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(670px,92vw);margin:5vh auto}header,.buttons{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-size:27px;font-weight:300;letter-spacing:-1px}.brand b{font-weight:850}small{color:#52dba5}
+h1{font-size:clamp(26px,5vw,36px);letter-spacing:-.04em;margin:28px 0 0}h2{font-size:20px;margin:0 0 14px}
+p{color:#b4b6c7;margin:8px 0 18px}section{border:1px solid #30313d;border-radius:18px;background:#191a20;padding:clamp(16px,4vw,30px)}
+label{display:block;color:#cccedd;font-size:14px;margin:14px 0}input,select,button,progress{display:block;width:100%;font:inherit;color:inherit;padding:12px;background:#21222b;border:1px solid #3b3d4c;border-radius:10px;margin-top:5px}
+input:focus,select:focus,button:focus-visible{outline:2px solid #a798ff}button{cursor:pointer;font-weight:600;margin-top:12px}.buttons button{flex:1 0 auto;width:auto}
+.primary{background:linear-gradient(115deg,#927efc,#715ce0);border-color:#a490ff;color:white}button:hover{filter:brightness(1.13)}
+progress{padding:0;accent-color:#9984ff}#status{color:#84d5f6;overflow-wrap:anywhere}#status.error{color:#ffc266}[hidden]{display:none!important}

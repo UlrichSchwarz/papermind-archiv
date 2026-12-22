@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anmelden · Papermind</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="entrance">
+<form class="login box" method="post" autocomplete="on">
+{% include 'brand.html' %}
+<h1>Anmelden</h1>
+<label for="username">Benutzername
+<input id="username" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" value="{{ username|default('') }}" required autofocus></label>
+<label for="password">Passwort
+<input id="password" type="password" name="password" autocomplete="current-password" required></label>
+{% if error %}<p role="alert" class="warning">{{error}}</p>{% endif %}
+<button class="primary" type="submit">Anmelden</button>
+</form></body></html>

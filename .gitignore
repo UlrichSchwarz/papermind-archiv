@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.runtime/
+.env
+.DS_Store
+*.sqlite*
+
+output/
+*.pem
+*.key
+.env.*
+*.pdf
+*.eml
+*.age

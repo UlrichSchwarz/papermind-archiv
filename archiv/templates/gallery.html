@@ -1,0 +1,40 @@
+<dialog id="viewer" aria-label="Dokumentvorschau">
+  <header class="row">
+    <div class="inline">
+      <button id="backDoc" aria-label="Vorheriges Dokument">←</button>
+      <strong id="position"></strong>
+      <button id="forwardDoc" aria-label="Nächstes Dokument">→</button>
+    </div>
+    <div class="inline">
+      <button id="toggleMeta" aria-expanded="true">Angaben</button>
+      <button id="fullScreen" aria-pressed="false" title="Dokument im Fenster auf Seitenbreite anzeigen">Dokument-Vollbild</button>
+      <button id="exitViewer" autofocus>Schließen ×</button>
+    </div>
+  </header>
+  <div id="viewerBody">
+    <div id="canvas"><img id="largePreview" alt="Dokumentseite"><p id="noImage" hidden>Keine Vorschau verfügbar</p></div>
+    <form id="galleryEdit">
+      <strong id="galleryInfo"></strong>
+      <label>Titel<textarea id="galleryTitle" maxlength="400" rows="3" required></textarea></label>
+      <label>Tags hinzufügen<input id="galleryTag" list="tags" placeholder="Tag wählen oder eingeben"></label>
+      <button id="addTag" type="button">+ Tag hinzufügen</button>
+      <div id="galleryTags" class="tags"></div>
+      <button class="primary" id="saveGallery">Speichern</button>
+      <small role="status" id="galleryMessage"></small>
+      <a id="galleryOriginal" download>Original herunterladen</a>
+    </form>
+  </div>
+  <footer class="row">
+    <div class="inline">
+      <button id="galleryBackPage" aria-label="Vorherige Seite">‹</button>
+      <span id="pageNumber"></span>
+      <button id="forwardPage" aria-label="Nächste Seite">›</button>
+    </div>
+    <div id="galleryTurns"></div>
+    <div class="inline">
+      <button id="less" aria-label="Verkleinern">−</button>
+      <button id="fit">Einpassen</button>
+      <button id="more" aria-label="Vergrößern">+</button>
+    </div>
+  </footer>
+</dialog>

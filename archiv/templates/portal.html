@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{csrf}}"><title>Einstellungen · Papermind</title>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><script defer src="/static/portal.js"></script></head>
+<body class="portal"><div class="shell">
+<aside>{% include 'brand.html' %}
+{% if admin %}<a class="portalLink" href="/">← Zum Archiv</a>{% endif %}
+<h3>Einstellungen</h3>
+<nav aria-label="Einstellungen">
+{% if admin %}
+<div class="subnav" id="settingsMenu">
+<a href="/portal#users">Benutzer</a>
+<a href="/portal#scanner">Scannereingang</a>
+<a href="/portal#localAI">Lokale KI</a>
+<a href="/portal#agents">Agenten</a>
+<a href="/portal#mail">E-Mail-Konten</a>
+<a href="/portal#rightsView">Freigaben</a>
+<a href="/portal#passwordView">Mein Passwort</a>
+{% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
+<a href="/#{{key}}" data-config="{{key}}">{{label}}</a>
+{% endfor %}
+</div>
+
+{% else %}<a href="#rightsView">Meine Dokumente</a><a href="#passwordView">Mein Passwort</a>{% endif %}
+</nav>
+<div class="push"></div><button id="leave">Abmelden</button>
+</aside>
+<main><div class="wrap">
+<p role="status" id="notice"></p>
+<section id="passwordView" hidden>
+<h1>Mein Passwort</h1><p>Angemeldet als {{login}}</p>
+<form method="post" class="box editor" id="password"><input hidden autocomplete="username" value="{{login}}">
+<label>Aktuelles Passwort<input type="password" name="current" autocomplete="current-password" required></label>
+<label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+<button>Speichern und abmelden</button></form></section>
+{% if admin %}
+<section id="users" hidden>
+<header><h1>Benutzer</h1><button class="primary" id="newUser">＋ Benutzer anlegen</button></header>
+<p>{{users|length}} zusätzliche Konten · Zugriff nur auf freigegebene Dokumente</p>
+<div class="box list">
+<div class="account"><strong>{{login}}</strong><span>Administrator</span><span class="badge on">Aktiv</span><a href="#passwordView">Passwort ändern</a></div>
+{% for u in users %}
+<div class="account"><strong>{{u.login}}</strong><span>{{"Bearbeiter" if u.role=="editor" else "Leser"}}</span><span class="badge {{'on' if u.active}}">{{"Aktiv" if u.active else "Gesperrt"}}</span>
+<button data-login="{{u.login}}" data-role="{{u.role}}" data-active="{{u.active}}">Bearbeiten</button></div>
+{% endfor %}
+</div>
+<form method="post" class="box editor" id="userForm" hidden>
+<h2></h2>
+<div class="fields"><label>Benutzername<input name="login" required autocomplete="off" pattern="[a-zA-Z0-9._\-]{1,64}"></label>
+<label>Rolle<select name="role"><option value="reader">Leser</option><option value="editor">Bearbeiter</option></select></label></div>
+<small>Bearbeiter können Titel und Tags ändern, wenn du ihnen das am Dokument erlaubst.</small>
+<label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12"></label>
+<label class="check"><input name="active" type="checkbox" checked> Anmeldung erlauben</label>
+<footer><button class="primary">Speichern</button><button type="reset">Abbrechen</button></footer></form>
+</section>
+<section id="scanner" hidden>
+<h1>Scannereingang</h1>
+<p>Hier legst du fest, wo Papermind neue PDF-Dateien abholt. Der Scanner muss in denselben Ordner schreiben.</p>
+<div class="box"><h2>Aktiver Eingang</h2><strong id="scannerCurrent">Wird abgerufen …</strong><small id="scannerHealth"></small></div>
+<form id="scannerForm" class="box editor" hidden method="post">
+<label>Freigabe<select name="root"></select></label>
+<label>Unterordner<input name="folder" maxlength="400" placeholder="Leer lassen für den Hauptordner" autocomplete="off" spellcheck="false"></label>
+<small>Beispiel „Büro/Eingang“. Der Ordner muss bereits existieren. Papermind liest nur PDFs direkt in diesem Ordner. Weitere Freigaben werden am Verteiler eingerichtet.</small>
+<div class="rulePreview"><strong>Gewünschter Eingang</strong><p id="scannerTarget"></p></div>
+<p role="status" id="scannerNote"></p>
+<footer><button value="check">Pfad prüfen</button><button class="primary" value="apply" disabled>Übernehmen</button></footer>
+<small>Die Prüfung importiert und löscht keine Dateien. Nach dem Wechsel werden auch vorhandene PDFs abgeholt. Erst nach Bestätigung durch Archiv und Originalablage wird die Quelldatei entfernt.</small>
+</form>
+</section>
+<section id="agents" hidden>
+<header><h1>Agenten</h1><button type="button" class="primary" id="newAgent" disabled>＋ Agent anbinden</button></header>
+<p>Wähle die Leserechte. Dein lokaler Agent kann die Einrichtung mit einem kopierten Prompt übernehmen.</p>
+<form class="box editor" id="agentCreate" hidden method="post">
+<h2>1 · Zugang vorbereiten</h2>
+<label>Name des Agenten<input name="agentName" required maxlength="64" autocomplete="off" placeholder="z. B. Büroassistent"></label>
+<label>Was darf der Agent lesen?<select name="access">
+<option value="individual">Nur verbinden · Freigaben später auswählen</option>
+<option value="metadata">Alle abgelegten Dokumente · nur Metadaten</option>
+<option value="text">Voller Lesezugriff · alle abgelegten Dokumente mit Volltext</option>
+</select></label>
+<div class="rulePreview" id="setupScope" role="status"></div>
+<small>Der Agent darf nichts ändern oder löschen. Eingang und Papierkorb bleiben gesperrt.</small>
+<footer><button class="primary">Zugang erstellen</button><button type="button" id="cancelAgent">Abbrechen</button></footer>
+</form>
+<section class="box editor" id="agentKey" hidden>
+<h2></h2>
+<div id="saveAgentKey">
+<p>Speichere die Schlüsseldatei auf dem Gerät des Agenten. Sie ist nur jetzt verfügbar. Lade sie in keinen Chat hoch.</p>
+<a class="button primary" id="downloadKey" download="papermind.key">Schlüsseldatei speichern</a>
+</div>
+<p id="existingKey" hidden>Verwende die vorhandene Schlüsseldatei. Falls sie fehlt, kannst du unter „Verwalten“ den Schlüssel erneuern.</p>
+<div>
+<p>Kopiere den Prompt in deinen lokalen Agenten. Er braucht Zugriff auf die Datei und muss MCP unterstützen.</p>
+<button id="copyAgentPrompt" class="primary" type="button">Prompt kopieren</button>
+<small id="promptStatus" role="status"></small>
+<details id="showPrompt"><summary>Prompt anzeigen</summary>
+<textarea id="agentPrompt" rows="9" readonly aria-label="Einrichtungs-Prompt"></textarea></details>
+</div>
+<div class="rulePreview" id="setupCheck" role="status"></div>
+<details id="agentSetup"><summary>Alternativ von Hand verbinden</summary>
+<p>Wähle in deinem Agenten „MCP-Server hinzufügen“ und als Verbindung „Streamable HTTP“. Verwende den Schlüssel aus der Datei als Bearer-Token.</p>
+<label>Serveradresse<input id="agentAddress" readonly></label>
+<button id="copyAgentAddress" type="button">Adresse kopieren</button>
+<small id="addressStatus" role="status"></small>
+<p>Rufe zum Testen <code>check_connection</code> auf. Der Test liest keine Dokumente.</p>
+</details>
+<footer><button type="button" id="closeKey">Schließen</button></footer>
+</section>
+<section class="box" id="agentNetwork" aria-labelledby="networkTitle">
+<div class="networkHeader">
+<h2 id="networkTitle">MCP-Verbindungen</h2>
+<div class="inline"><small id="networkTime"></small>
+<button id="refreshNetwork" type="button" aria-label="Verbindungsstatus aktualisieren" title="Status aktualisieren"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 9a7.5 7.5 0 0 1 14-1l1 3M4 13l1 3a7.5 7.5 0 0 0 14-1"/></svg></button></div>
+</div>
+<div id="agentGraph" class="agentGraph">
+<div class="networkHub" id="networkHub" hidden>
+<img src="/static/archiv.svg" width="38" height="38" alt="">
+<strong>Paper<b>mind</b></strong>
+<small id="networkSummary"></small>
+</div>
+<div id="agentList" aria-label="Angebundene Agenten"></div>
+</div>
+<small class="networkHint" id="networkHint" hidden>Die Linien zeigen MCP-Anfragen. „Kürzlich aktiv“ bedeutet, dass es in den letzten fünf Minuten eine erfolgreiche Anfrage gab.</small>
+</section>
+<form class="box editor" id="agentEditor" hidden method="post">
+<h2></h2>
+<div><button id="repeatSetup" type="button">Verbindung einrichten · Prompt anzeigen</button></div>
+<div class="fields">
+<label>Dokumente<select name="scope"><option value="individual">Einzelfreigaben</option><option value="filter">Nach Kriterien</option><option value="all">Alle abgelegten Dokumente</option></select></label>
+<label id="agentLevel">Leserecht<select name="level"><option value="metadata">Nur Metadaten</option><option value="text">Metadaten und Volltext</option></select></label>
+</div>
+<small id="agentScopeHint"></small>
+<div id="agentFilters" hidden>
+<label>Dokumenttypen<select id="agentKind"><option value="">Alle Typen</option></select></label>
+<div id="agentKinds" class="inline"></div>
+<div class="fields">
+<label>Dokumentdatum ab<input type="date" name="start"></label>
+<label>Bis einschließlich<input type="date" name="end"></label>
+<label>Absender<input name="party" maxlength="250" placeholder="Alle Absender" autocomplete="off"></label>
+<label>Tag<input name="tag" maxlength="250" placeholder="Alle Tags" autocomplete="off"></label>
+</div>
+<small>Wähle mindestens ein Kriterium. Einer der gewählten Typen und alle weiteren Angaben müssen passen. Absender und Tag müssen genau übereinstimmen. Bei einem Datumsfilter bleiben undatierte Dokumente gesperrt.</small>
+</div>
+<small id="agentLevelHint"></small>
+<label class="check"><input name="paused" type="checkbox"> Zugang pausieren</label>
+<div class="rulePreview" id="agentPreview" role="status">Prüfe vor dem Speichern, wie viele Dokumente der Agent lesen darf.</div>
+<footer><button type="submit" value="preview">Vorschau prüfen</button><button type="submit" class="primary" value="save" disabled>Zugriff speichern</button><button type="button" id="cancelRights">Abbrechen</button></footer>
+<details><summary>Schlüssel und Zugang</summary>
+<div class="inline"><button id="rotateAgent" type="button">Schlüssel erneuern</button><button id="removeAgent" type="button">Agent entfernen</button></div>
+</details>
+</form>
+</section>
+<section id="localAI" hidden>
+<h1>Lokale KI</h1>
+<p>Dein lokaler Assistent soll im Archiv suchen? <a href="/portal#agents">Agent anbinden</a></p>
+<p>Hier legst du fest, wie lange Papermind auf die Einordnung eines Dokuments durch deine lokal angebundene KI wartet. Die Verbindung und das Modell bleiben unverändert.</p>
+<form id="aiForm" class="box editor" hidden method="post">
+<h2>Zeitlimit pro Dokument</h2>
+<label for="aiMinutes">Wartezeit <output id="aiValue" for="aiMinutes"></output></label>
+<input type="range" id="aiMinutes" name="minutes" min="1" max="18" step="1" value="8" aria-describedby="aiHint">
+<div class="aiScale"><span>1 Min.</span><span>18 Min.</span></div>
+<small id="aiHint">Erhöhe das Zeitlimit bei langsamer KI oder großen Dokumenten. Es umfasst den Modellstart und weitere Versuche innerhalb einer Anfrage.</small>
+<div class="rulePreview">
+<h3>Richtwerte</h3>
+<p>Die Schätzung hängt von der Modellgröße und der Seitenzahl ab. Je nach Hardware und Textmenge kann die tatsächliche Dauer abweichen.</p>
+<div class="fields">
+<label>Modellgröße<select name="profile">
+<option value="0">Bis 4B · z. B. Qwen3-VL 4B</option>
+<option value="1">Über 4B bis 8B</option>
+<option value="2">Über 8B bis 14B</option>
+<option value="3">Über 14B · z. B. 32B</option>
+</select></label>
+<label>Beispielgröße<select name="size"></select></label>
+</div>
+<small>„B“ steht für Milliarden Modellparameter.</small>
+<div class="row"><strong id="aiEstimate" aria-live="polite"></strong><button type="button" id="aiApply">Richtwert übernehmen</button></div>
+<label class="check"><input type="checkbox" name="automatic"> Für jedes Dokument automatisch nach Seitenzahl wählen</label>
+<small id="aiMode"></small>
+</div>
+<footer><button class="primary">Speichern</button><button type="button" id="aiDefault">Standard wiederherstellen</button></footer>
+<p id="aiStatus" role="status"></p>
+</form>
+<div class="box"><h2>Texterkennung (OCR)</h2>
+<p>Die OCR läuft vor der KI. Pro Durchgang stehen ihr vier Minuten für die erste Seite und je 20 Sekunden für jede weitere zu erkennende Seite zur Verfügung. Der Regler oben gilt nur für die KI-Einordnung.</p></div>
+</section>
+<section id="mail" hidden>
+<header><h1>E-Mail-Konten</h1><button class="primary" id="newMail" disabled>＋ Konto hinzufügen</button></header>
+<p>Papermind prüft aktive Posteingänge alle fünf Minuten über IMAP mit TLS auf Port 993.</p>
+<div class="box list" id="boxes"></div>
+<form method="post" class="box editor" id="ruleEditor" hidden autocomplete="off">
+<h2></h2>
+<div class="fields">
+<label>Betreff enthält<input name="subject" maxlength="500" placeholder="Alle Betreffzeilen"></label>
+<label>Letzte Tage (1–365)<input name="days" type="number" min="1" max="365" required value="7"></label>
+<label>Übernehmen<select name="scope"><option value="1">Nur Anhänge</option><option value="2">Nur Nachricht (EML)</option><option value="3">Nachricht und Anhänge</option></select></label>
+<label>Dateimuster für Anhänge<input name="include" maxlength="500" required value="*.pdf"></label>
+</div>
+<small>Mehrere Muster mit Komma trennen, z. B. *.pdf, *.jpg. Ein Stern erlaubt alle Anhänge.</small>
+<div class="fields">
+<label>Dokumenttyp<input name="kind" maxlength="250" placeholder="Keine Vorgabe"></label>
+<label>Tags (ein Tag pro Zeile)<textarea name="tags" rows="2"></textarea></label>
+<label>Nach erfolgreichem Import<select name="action"><option value="3">Als gelesen markieren</option><option value="5">IMAP-Kennzeichen setzen</option></select></label>
+<label>Kennzeichen<input name="keyword" maxlength="128" pattern="[A-Za-z0-9_\-]+" placeholder="z. B. Archiviert"></label>
+</div>
+<label class="check"><input name="active" type="checkbox"> Regel aktivieren</label>
+<div class="rulePreview"><strong>Vorschau</strong><p id="ruleSummary" aria-live="polite"></p></div>
+<small>Änderungen gelten ab dem nächsten Abruf und können auch ältere Nachrichten im Zeitraum erfassen. Bereits archivierte Dokumente bleiben unverändert.</small>
+<p role="status" id="ruleNote"></p>
+<footer><button class="primary">Regel speichern</button><button type="reset">Abbrechen</button></footer>
+</form>
+<form method="post" class="box editor" id="mailForm" hidden autocomplete="off">
+<h2></h2>
+<div class="fields"><label>IMAP-Server<input name="host" required placeholder="imap.example.org" autocapitalize="none"></label>
+<label>Benutzername oder E-Mail-Adresse<input name="user" required autocapitalize="none"></label></div>
+<label>Passwort oder App-Passwort<input type="password" name="password" autocomplete="new-password"></label>
+<div id="mailRule">
+<div class="fields"><label>Übernehmen<select name="scope"><option value="1">Nur Anhänge</option><option value="2">Nur Nachricht (EML)</option><option value="3">Nachricht und Anhänge</option></select></label>
+<label>Letzte Tage (1–365)<input type="number" min="1" max="365" name="days" required value="7"></label></div>
+<div class="fields"><label>Betreff enthält<input name="subject" placeholder="Optional"></label>
+<label>Dateimuster für Anhänge<input name="include" value="*.pdf"></label></div>
+<small>Nur ungelesene Nachrichten. Mehrere Muster mit Komma trennen, z. B. *.pdf, *.jpg. Nach erfolgreicher Verarbeitung wird die gesamte Nachricht als gelesen markiert.</small>
+</div>
+<label class="check"><input name="active" type="checkbox"> Automatischen Abruf aktivieren</label>
+<small>Aktive Archivregeln und Lesefreigaben für neue Dokumente gelten auch für E-Mail-Importe. Laufende Abrufe können nach dem Pausieren noch abschließen.</small>
+<p role="status" id="mailNote"></p>
+<footer><button class="primary" value="save">Speichern</button><button value="test">Verbindung testen</button><button type="reset">Abbrechen</button><button type="button" id="removeMail">Konto entfernen</button></footer>
+</form>
+</section>
+<template id="rights">{% for u in users %}<label>{{u.login}}<select data-user="{{u.login}}"><option value="none">Kein Zugriff</option><option value="read">Lesen</option>{% if u.role=="editor" %}<option value="edit">Bearbeiten</option>{% endif %}</select></label>{% endfor %}
+{% for c in clients %}<label>MCP · {{c}}<select data-client="{{c}}"><option value="none">Kein Zugriff</option><option value="metadata">Metadaten</option><option value="text">Mit Volltext</option></select></label>{% endfor %}</template>
+{% endif %}
+<section id="rightsView" hidden><h1>{{"Freigaben und Papierkorb" if admin else "Meine Dokumente"}}</h1><form id="find">{% if admin %}<select id="mode" aria-label="Ansicht"><option value="all">Alle Dokumente</option><option value="shared">Benutzerfreigaben</option><option value="mcp">MCP-Freigaben</option><option value="trash">Papierkorb</option></select>{% endif %}<input name="q" type="search" placeholder="Dokumente suchen" aria-label="Dokumente suchen"><button class="primary">Suchen</button></form>
+<div id="items"></div><small>Papermind v{% include "version.html" %}</small><footer><button id="prev">Zurück</button><span id="count"></span><button id="next">Weiter</button></footer></section>
+</div></main></div></body></html>
