@@ -1264,6 +1264,7 @@ const updateLabels={
   rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.16.3":"Hinweis bei Seiten, die vermutlich gedreht liegen. Der Installer erklärt, warum er ein Passwort ablehnt.",
   "0.16.2":"Korrektur aus Issue #2.",
   "0.16.1":"Mehr Schutz vor Überlastung und beim Anmelden. Tags, die den Zugriff eines Agenten regeln, vergibt nur noch der Administrator.",
   "0.16.0":"Der Eingang zeigt Scans, die nicht übernommen werden konnten, mit Grund und nächstem Schritt.",

@@ -51,3 +51,28 @@ def test_rotated_scans(store):
             for p in copy:
                 assert p.rect.width < p.rect.height
                 assert "Rechnung" in p.get_text()
+
+
+def test_uncertain_rotation(store):
+    # Too little text for a safe automatic turn. The page keeps its position and gets a hint.
+    with pdf.open() as source, pdf.open() as scan:
+        page = source.new_page()
+        for n, line in enumerate(["Rechnung Lieferung", "Vertrag Betrag Konto", "Zahlung Termin"]):
+            page.insert_text((50, 80 + n * 60), line, fontsize=26)
+        raster = page.get_pixmap(dpi=150).tobytes()
+        for angle in [0, 180]:
+            p = scan.new_page()
+            p.insert_image(p.rect, stream=raster)
+            p.set_rotation(angle)
+        data = scan.tobytes()
+    doc, _ = store.ingest(BytesIO(data), "kurz.pdf", trusted=True)
+    process_one(store)
+    detail = store.detail(doc)
+    assert detail["job"] == "done", detail["error"]
+    assert [p["warning"] for p in detail["pages"]] == ["", "Seite vermutlich gedreht"]
+    # Reading it again still produces a new version instead of an error.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='queued' WHERE doc=?", (doc,))
+    process_one(store)
+    detail = store.detail(doc)
+    assert detail["job"] == "done" and detail["version"] == 2, detail["error"]

@@ -1,6 +1,6 @@
 [project]
 name = "dokumentenarchiv"
-version = "0.16.2"
+version = "0.16.3"
 requires-python = ">=3.12,<3.14"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]

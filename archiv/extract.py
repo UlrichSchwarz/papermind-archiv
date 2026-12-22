@@ -114,7 +114,7 @@ def blank_scan(page):
 
 
 def orientation(page):
-    """Tesseract reports the clockwise correction for the displayed page."""
+    """Return the clockwise correction for the displayed page and whether to apply it."""
     scale = min(2.5, 2200 / max(page.rect.width, page.rect.height))
     pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csGRAY, alpha=False)
     try:
@@ -136,14 +136,15 @@ def orientation(page):
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return 0
+        return 0, False
     if result.returncode:
-        return 0
+        return 0, False
     angle = re.search(rb"Rotate: (90|180|270)\b", result.stdout)
     score = re.search(rb"Orientation confidence: ([0-9.]+)", result.stdout)
-    if angle and score and float(score[1]) >= 8:
-        return int(angle[1])
-    return 0
+    # Below 8 the page stays as it is. From 2 on the user gets a hint instead.
+    if angle and score and float(score[1]) >= 2:
+        return int(angle[1]), float(score[1]) >= 8
+    return 0, False
 
 
 def candidate(page, number):
@@ -453,14 +454,17 @@ def run():
             mixed.append(page.number + 1)
     current = src
     rotations = {}
+    turned = set()
     if scans or mixed:
         # Normalize /Rotate before OCR so the rasterizer and text layer agree.
         with pdf.open(src) as aligned:
             changed = False
             for number in scans + mixed:
                 page = aligned[number - 1]
-                turn = orientation(page)
-                if turn:
+                turn, sure = orientation(page)
+                if turn and not sure:
+                    turned.add(number)
+                elif turn:
                     rotations[number] = turn
                     page.set_rotation((page.rotation + turn) % 360)
                     changed = True
@@ -536,6 +540,8 @@ def run():
             warning = "Kein lesbarer Text"
         elif text.count("�") > max(1, len(text) * 0.02):
             warning = "Auffällige Zeichen"
+        elif number in turned:
+            warning = "Seite vermutlich gedreht"
         if len(text) > 300000:
             raise ValueError("Zu viel Text auf einer Seite.")
         source = "OCR" if number in scans else ("Digital + OCR" if number in mixed else "Digital")

@@ -256,6 +256,13 @@ def review_info(d, ai=False, decision=""):
                 "Prüfe die markierten Seiten. Fehlt Text, starte die Erkennung erneut. Sonst bestätige die Ablage.",
                 "page",
             )
+        if "vermutlich gedreht" in text:
+            add(
+                "Seite liegt vermutlich gedreht",
+                "Mindestens eine Seite liegt seitlich oder auf dem Kopf. Der erkannte Text kann deshalb unbrauchbar sein.",
+                "Importiere eine aufrecht gedrehte Kopie. „Drehen“ ändert hier nur die Vorschau.",
+                "page",
+            )
         if job == "error" and not any(r["target"] in ("original", "page") for r in reasons):
             if "zusatzprogramm" in text:
                 add(

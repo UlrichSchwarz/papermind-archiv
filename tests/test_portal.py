@@ -363,6 +363,7 @@ def test_review_reasons(store):
         ("queued", "", ""),
         ("done", "Passwortgeschütztes PDF", "original"),
         ("done", "S. 1 Kein lesbarer Text", "page"),
+        ("done", "S. 1 Seite vermutlich gedreht", "page"),
         ("done", "Mögliche Dublette", "similar"),
         ("done", "Widersprüchliche Angaben", "proof"),
     ]:

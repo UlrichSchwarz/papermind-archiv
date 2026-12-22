@@ -257,7 +257,10 @@ def process_one(archive):
             ):
                 raise ValueError("Unvollständige Seitenfolge.")
             warning = ", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])
-            if row["version"] and warning:
+            # A page that probably lies sideways is a hint and no reason to refuse a new version.
+            if row["version"] and any(
+                p["warning"] not in ("", "Seite vermutlich gedreht") for p in pages
+            ):
                 raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
             folder = archive.home / "ableitungen" / str(doc) / str(version)
             folder.mkdir(parents=True, exist_ok=True)

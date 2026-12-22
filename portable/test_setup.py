@@ -3,6 +3,7 @@ import secrets
 import pytest
 from fastapi.testclient import TestClient
 
+import papermind as pm
 from archiv.web import ph
 from portable.setup import setup
 
@@ -39,3 +40,14 @@ def test_upload(client, tmp_path):
     assert not (tmp_path / "data").exists()
     assert client.post("/setup/cancel").is_success
     assert not any((tmp_path / "incoming").iterdir())
+
+
+def test_password_prompt(monkeypatch, capsys):
+    good = secrets.token_urlsafe(18)
+    answers = iter(["kurz", good, good + "x", good, good])
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(pm.getpass, "getpass", lambda _: next(answers))
+    assert pm.ask(True) == good
+    text = capsys.readouterr().out
+    assert "12 bis 256 Zeichen" in text and "stimmen nicht überein" in text
+    assert good not in text

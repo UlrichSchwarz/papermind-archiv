@@ -224,12 +224,18 @@ def create(target, phrase):
     set_password(Archive(target), phrase)
 
 
-def ask(confirm=False):
+def ask(confirm=False, minimum=12):
     require(sys.stdin.isatty())
-    first = getpass.getpass("Passwort: ")
-    if confirm:
-        require(first == getpass.getpass("Wiederholen: "))
-    return first
+    while True:
+        first = getpass.getpass("Passwort: ")
+        if not confirm:
+            return first
+        if not minimum <= len(first) <= 256:
+            print(f"Das Passwort muss {minimum} bis 256 Zeichen lang sein. Bitte erneut eingeben.")
+        elif first != getpass.getpass("Wiederholen: "):
+            print("Die Passwörter stimmen nicht überein. Bitte erneut eingeben.")
+        else:
+            return first
 
 
 def main():
@@ -251,7 +257,7 @@ def main():
     elif a.action == "new":
         create(args[0], ask(True))
     elif a.action == "export":
-        export_keys(args[0], args[1], ask(True))
+        export_keys(args[0], args[1], ask(True, 20))
     elif a.action == "receive":
         require(not sys.stdin.isatty())
         print(receive(sys.stdin.buffer, args[0]))

@@ -29,7 +29,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Bereich | Was du tun kannst |
 | --- | --- |
 | Eingang | Dateien hochladen, Bearbeitungsstand verfolgen und Fehler erneut prüfen lassen. Bei offenen Fällen zeigt Papermind Ursache und nächsten Schritt. |
-| OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. |
+| OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. Liegt eine Seite vermutlich gedreht, ohne dass Papermind sie sicher ausrichten kann, erscheint ein Hinweis. |
 | Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
 | Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
 | Galerie | Vorschaubilder filtern, durch Dokumente und Seiten blättern, im Fenster vergrößern, einpassen und drehen. Titel bearbeiten oder mehreren Dokumenten gemeinsam Tags hinzufügen und entfernen. |
@@ -157,6 +157,8 @@ cd Papermind
 bash install.sh MEIN-LXC
 ```
 
+**Unprivilegierter LXC:** Nesting muss eingeschaltet sein, unter Proxmox in den Optionen des Containers bei den Features. Sonst startet der Dienst nicht und die Installation endet mit „Dienststart prüfen“.
+
 Der Befehl überträgt den versionierten Code per SSH. Ein GitHub-Konto ist nicht nötig. Am Ende zweimal ein Einrichtungspasswort mit mindestens zwölf Zeichen eingeben. Im Anschluss den angezeigten SSH-Tunnel öffnen und offen lassen.
 
 ```sh
@@ -171,9 +173,15 @@ Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeb
 - **Sicherung wiederherstellen** lädt eine vollständige Papermind-Datensicherung im age-Format. Die zugehörige .sha256-Datei möglichst mit auswählen. Dazu entweder das Notfallpaket mit Passwort, eine private age-Schlüsseldatei oder den privaten age-Schlüssel als Text verwenden. Neue hybride und ältere X25519-Sicherungen sind unterstützt.
 - Nur einen vertrauenswürdigen Server und Browser verwenden. Entschlüsselung und optionale äußere Prüfsumme laufen im Browser. Die Anwendung sendet keine privaten Schlüssel an den Server. Die entschlüsselten Daten werden in Abschnitten über den SSH-Tunnel übertragen. Für die temporäre Kopie und das Archiv auf dem LXC mindestens die doppelte Sicherungsgröße plus 1 GiB auf einem geschützten Datenträger bereitstellen.
 - Während der Übertragung kann abgebrochen werden. Nach einem Verbindungsabbruch erneut anmelden und den Import neu starten. Datenbank, Fremdschlüssel, Originale und Dateiprüfsummen werden vor Aktivierung geprüft. Nur vertrauenswürdige eigene Sicherungen importieren. Nach dem Import gelten die bisherigen Zugangsdaten, Rechte und Freigaben aus der Sicherung.
+- **Eigene Dateien importieren.** Mit dem Haken bei **Quelle ist bekannt. Jetzt verarbeiten.** beginnt die Texterkennung sofort. Ohne Haken wartet die Datei im Eingang, bis du sie öffnest und **Vertrauen und erkennen** wählst. Bis dahin findet die Suche ihren Text nicht.
 - Die Einrichtung schließt nach Erfolg dauerhaft. Der Dienst startet automatisch neu. Mit dem bisherigen Archivpasswort anmelden. Die Übernahme umfasst den vollständigen Bestand und führt keine Archive zusammen.
 
 Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerabholung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
+
+### Aktualisieren und Entfernen
+
+- **Aktualisieren:** Der Installer aktualisiert keine vorhandene Installation. Der separate Update-Dienst gehört nicht zu diesem Repository. Zum Testen einer neuen Version einen neuen LXC anlegen. Den bisherigen LXC erst löschen, wenn die Daten im neuen vollständig vorhanden sind.
+- **Entfernen:** Den LXC löschen. Damit verschwinden auch das Archiv und alle Originale darin. Vorher benötigte Dokumente exportieren und den Export prüfen.
 
 ## Dashboard
 
@@ -213,7 +221,7 @@ Für Schlüsselprüfung und hybride Entschlüsselung werden age und age-keygen m
 .venv/bin/python papermind.py
 ```
 
-Der Einrichtungsassistent öffnet ein neues oder vorhandenes Archiv, verbindet mit einem vorhandenen HTTPS-Server oder prüft und verwendet ein Notfallpaket. Ein lokaler Server lauscht auf dem Loopback-Interface an Port 8741. Der Assistent startet ihn separat. Zum kontrollierten Beenden im Terminal den Befehl serve nutzen und mit Strg+C beenden.
+Der Einrichtungsassistent öffnet ein neues oder vorhandenes Archiv, verbindet mit einem vorhandenen HTTPS-Server oder prüft und verwendet ein Notfallpaket. Ein lokaler Server lauscht auf dem Loopback-Interface an Port 8741. Der Assistent startet ihn separat. Der Benutzername für die Anmeldung ist `archiv`. Zum kontrollierten Beenden im Terminal den Befehl serve nutzen und mit Strg+C beenden.
 
 ## Wiederherstellung ohne grafische Oberfläche
 
