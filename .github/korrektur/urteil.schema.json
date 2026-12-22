@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "properties": {
+    "urteil": { "type": "string", "enum": ["freigeben", "zweifel"] },
+    "aenderung": { "type": "string", "description": "Was sich für die Nutzung ändert" },
+    "begruendung": { "type": "string", "description": "Warum dieses Urteil" },
+    "risiken": { "type": "string", "description": "Was schiefgehen könnte" }
+  },
+  "required": ["urteil", "aenderung", "begruendung", "risiken"],
+  "additionalProperties": false
+}
