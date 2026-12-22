@@ -48,7 +48,7 @@ jobs:
       - name: Werkzeuge installieren
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy tesseract-ocr tesseract-ocr-deu ghostscript qpdf bubblewrap age
+          sudo apt-get install -qy tesseract-ocr tesseract-ocr-deu ghostscript qpdf bubblewrap
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           uv sync --frozen --quiet
       - name: Auftrag ablegen
@@ -108,7 +108,7 @@ jobs:
       - name: Werkzeuge installieren
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy tesseract-ocr tesseract-ocr-deu ghostscript qpdf bubblewrap age
+          sudo apt-get install -qy tesseract-ocr tesseract-ocr-deu ghostscript qpdf bubblewrap
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           uv sync --frozen --quiet
       - name: Neuer Test schlägt ohne die Korrektur fehl
