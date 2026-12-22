@@ -66,7 +66,7 @@ jobs:
         if: inputs.probe == ''
         uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
         with:
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          openai-api-key: ${{ secrets.CODEX_AGENT }}
           prompt-file: ${{ runner.temp }}/auftrag.md
           output-file: ${{ runner.temp }}/ergebnis/antwort.md
           model: gpt-6.3-astra
@@ -156,7 +156,7 @@ jobs:
         id: codex
         uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
         with:
-          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          openai-api-key: ${{ secrets.CODEX_AGENT }}
           prompt-file: ${{ runner.temp }}/pruefung.md
           model: gpt-6.2-sol
           effort: high
