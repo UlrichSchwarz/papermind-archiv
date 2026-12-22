@@ -49,6 +49,8 @@ def periods(today=None):
 
 
 def bounds(period, basis, today=None):
+    if isinstance(period, str):
+        period = period.strip()
     options = periods(today)
     if period not in options or basis not in ("day", "imported"):
         raise ValueError("Ungültiger Datumsfilter.")

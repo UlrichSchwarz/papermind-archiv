@@ -28,6 +28,13 @@ def test_dates(store):
             assert search(db, **bounds("lastweek", "day", date(2026, 3, 30)))["total"] == 1
 
 
+def test_bounds_ignores_surrounding_spaces():
+    today = date(2027, 1, 4)
+    assert bounds(" lastweek ", "day", today) == bounds("lastweek", "day", today)
+    with pytest.raises(ValueError, match="Ungültiger Datumsfilter"):
+        bounds(" last week ", "day", today)
+
+
 def test_presets(store):
     with store.connect(True) as db:
         with pytest.raises(ValueError):
