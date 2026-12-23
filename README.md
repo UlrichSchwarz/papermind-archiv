@@ -8,7 +8,11 @@ Lokales Dokumentenarchiv mit Volltextsuche, OCR, Galerie, E-Mail-Import, Zugriff
 
 ## Einblicke
 
-Alle Bilder zeigen ein Beispielarchiv mit erfundenen Belegen.
+[![Erklärvideo zu Papermind öffnen](bilder/erklaervideo.jpg)](bilder/erklaervideo.mp4)
+
+**[Erklärvideo ansehen](bilder/erklaervideo.mp4)** (108 Sekunden, mit Ton). Es zeigt Suche, eigene Ablageorte, E-Mail-Anhänge, lokale Agenten und die Post-Quanten-Verschlüsselung der Sicherungen. Die Stimme ist computererzeugt.
+
+Video und Bilder zeigen ein Beispielarchiv mit erfundenen Belegen.
 
 ![Dashboard mit Arbeitslisten und Eingängen der letzten sieben Tage](bilder/uebersicht.png)
 
