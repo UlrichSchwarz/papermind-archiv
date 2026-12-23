@@ -2,9 +2,18 @@ services:
   papermind:
     build: .
     network_mode: host
+    restart: unless-stopped
     volumes:
       - archive:/data
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    security_opt:
+      - no-new-privileges:true
+      # Bubblewrap isolates every document. It needs its own namespaces and mounts,
+      # which the Docker defaults block. The seccomp profile is Docker's default plus
+      # clone, unshare, mount, umount2 and pivot_root.
+      - seccomp=./portable/seccomp.json
+      # Ubuntu needs its own profile, see README.
+      - apparmor=${PAPERMIND_APPARMOR:-unconfined}
+      - systempaths=unconfined
 volumes:
   archive:

@@ -1,0 +1,5 @@
+# Only for hosts that restrict unprivileged user namespaces, such as Ubuntu 24.04.
+abi <abi/4.0>,
+profile papermind flags=(unconfined) {
+  userns,
+}

@@ -1,13 +1,18 @@
 FROM ghcr.io/astral-sh/uv:0.9.26 AS uv
+FROM golang:1-trixie AS age
+# Debian 13 ships an age without post-quantum recipients, which backups require.
+RUN CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.4.0 filippo.io/age/cmd/age-keygen@v1.4.0
 FROM python:3.13-slim-trixie
 COPY --from=uv /uv /usr/local/bin/uv
-RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr bubblewrap ghostscript poppler-utils && rm -rf /var/lib/apt/lists/* && useradd --create-home app
+COPY --from=age /go/bin/ /usr/local/bin/
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr bubblewrap ghostscript poppler-utils libheif-examples libreoffice-calc-nogui libreoffice-writer-nogui fonts-liberation && rm -rf /var/lib/apt/lists/* && useradd --create-home app
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --no-dev --frozen --python /usr/local/bin/python
 COPY archiv archiv
 COPY papermind.py .
 ENV ARCHIV_HOME=/data PYTHONDONTWRITEBYTECODE=1
-RUN install -d -o app -g app /data
+RUN install -d -m 700 -o app -g app /data
 USER app
+HEALTHCHECK --start-period=30s CMD [".venv/bin/python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8741/login', timeout=5)"]
 CMD [".venv/bin/python","-m","archiv","serve"]
