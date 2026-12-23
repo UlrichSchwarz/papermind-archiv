@@ -36,7 +36,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
 | Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. |
 
-**Dateiformate.** PDF, JPEG, PNG, TIFF, TXT und EML werden direkt verarbeitet. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
+**Dateiformate.** PDF, JPEG, PNG, TIFF (auch mehrseitig), TXT und EML werden direkt verarbeitet. Sehr große Fotos werden nur für die Arbeitskopie verkleinert. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
 
 ### E-Mail und Scanner
 

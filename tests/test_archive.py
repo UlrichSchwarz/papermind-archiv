@@ -8,6 +8,7 @@ import pymupdf as pdf
 import pyrage
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from archiv.core import Archive, checksum
 from archiv.processing import process_one
@@ -283,3 +284,54 @@ def test_access_and_web(store):
     assert ask("get_document", document_id=2).status_code == 404
     allow("none")
     assert ask("get_document", document_id=1).status_code == 404
+
+
+def picture(kind, frames=1, size=(800, 1000)):
+    first, *rest = [Image.new("RGB", size, "white") for _ in range(frames)]
+    out = BytesIO()
+    first.save(out, kind, **({"save_all": True, "append_images": rest} if rest else {}))
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "frames", "size", "pages"),
+    [
+        ("Scan.tif", "TIFF", 3, (800, 1000), 3),
+        ("Handy.jpg", "MPO", 2, (800, 1000), 1),
+        ("Foto.jpg", "JPEG", 1, (8064, 6048), 1),
+    ],
+)
+def test_images(store, name, kind, frames, size, pages):
+    doc = add(store, picture(kind, frames, size), name)
+    assert doc["job"] == "done", doc["error"]
+    assert len(doc["pages"]) == pages
+
+
+def test_animated_image_is_refused(store):
+    doc = add(store, picture("PNG", 2), "Animation.png")
+    assert doc["job"] == "error" and "Mehrteiliges Bild" in doc["error"]
+
+
+@pytest.mark.parametrize(
+    ("created", "day"),
+    [
+        ("2022-12-31T23:00:00Z", "2023-01-01"),
+        ("2023-06-30T22:00:00+00:00", "2023-07-01"),
+        ("2023-01-01T00:00:00+01:00", "2023-01-01"),
+        ("2023-01-01", "2023-01-01"),
+        (None, ""),
+    ],
+)
+def test_paperless_day_in_local_time(store, tmp_path, created, day):
+    source = tmp_path / "paperless"
+    source.mkdir()
+    (source / "beleg.txt").write_text("Beleg")
+    record = {
+        "model": "documents.document",
+        "pk": 1,
+        "__exported_file_name__": "beleg.txt",
+        "fields": {"title": "Beleg", "created": created, "content": "Beleg"},
+    }
+    (source / "manifest.json").write_text(json.dumps([record]))
+    paperless(store, source, True)
+    assert store.detail(1)["day"] == day

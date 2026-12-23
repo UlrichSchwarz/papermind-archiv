@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 
 import pymupdf as pdf
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageSequence
 
-Image.MAX_IMAGE_PIXELS = 40_000_000
+# Phone cameras deliver up to 200 megapixels. Pillow refuses twice this value.
+Image.MAX_IMAGE_PIXELS = 110_000_000
+OCR_PIXELS = 40_000_000
 MAX_PAGES = 200
 
 
@@ -284,41 +286,71 @@ def mail_parts(src, unpack=False):
         "Betreff: " + subject,
         "",
     ]
-    body = msg.get_body(preferencelist=("plain", "html"))
-    if body:
-        try:
-            content = body.get_content()
-        except LookupError:
-            content = body.get_payload(decode=True).decode("utf-8", "replace")
-        if body.get_content_type() == "text/html":
-            parser = Plain()
-            parser.feed(content)
-            content = "".join(parser.out)
-        lines.append(content)
     files = []
+    forwarded = []
 
-    def visit(part):
+    def read_body(message):
+        body = message.get_body(preferencelist=("plain", "html"))
+        if body:
+            try:
+                content = body.get_content()
+            except LookupError:
+                content = body.get_payload(decode=True).decode("utf-8", "replace")
+            if body.get_content_type() == "text/html":
+                parser = Plain()
+                parser.feed(content)
+                content = "".join(parser.out)
+            lines.append(content)
+        return body
+
+    def store(filename, data):
+        if len(files) >= 100:
+            raise ValueError("Zu viele Anhänge.")
+        lines.append("Anhang: " + filename)
+        files.append(filename)
+        if unpack:
+            Path(f"part-{len(files)}").write_bytes(data)
+
+    def visit(part, body):
         if part is body:
+            return
+        if part.get_content_type() == "message/rfc822" and part.is_multipart():
+            forwarded.append(part)
             return
         if part.get_content_maintype() == "multipart":
             for child in part.iter_parts():
-                visit(child)
+                visit(child, body)
             return
         filename = part.get_filename()
         if not filename and not part.is_attachment():
             return
-        if len(files) >= 100:
-            raise ValueError("Zu viele Anhänge.")
         filename = Path((filename or "Anhang.bin").replace(chr(92), "/")).name
-        lines.append("Anhang: " + filename)
-        files.append(filename)
-        if unpack:
-            data = part.get_payload(decode=True)
-            if data is None or part.defects:
-                raise ValueError("Anhang nicht eindeutig lesbar.")
-            Path(f"part-{len(files)}").write_bytes(data)
+        data = part.get_payload(decode=True)
+        if unpack and (data is None or part.defects):
+            raise ValueError("Anhang nicht eindeutig lesbar.")
+        store(filename, data)
 
-    visit(msg)
+    def forwarded_file(part):
+        inner = part.get_payload(0)
+        title = str(inner.get("Subject", "")).strip()[:200] or "Weitergeleitete Nachricht"
+        filename = Path((part.get_filename() or title.replace("/", "-")).replace(chr(92), "/")).name
+        if not filename.lower().endswith(".eml"):
+            filename += ".eml"
+        # Without refolding the bytes and their checksum stay the same on every retrieval.
+        store(filename, inner.as_bytes(policy=policy.default.clone(refold_source="none")))
+        return inner
+
+    visit(msg, read_body(msg))
+    # Forwarded messages come last, so attachment numbers of known mails stay valid.
+    # shortcut: one level deep, a message nested further is kept as a file only.
+    direct, forwarded = forwarded, []
+    for part in direct:
+        inner = forwarded_file(part)
+        lines += ["", "Weitergeleitete Nachricht", "Von: " + str(inner.get("From", ""))]
+        lines += ["Betreff: " + str(inner.get("Subject", "")), ""]
+        visit(inner, read_body(inner))
+    for part in forwarded:
+        forwarded_file(part)
     Path("mail.json").write_text(json.dumps({"meta": meta, "files": files}))
     return "\n".join(lines)
 
@@ -348,6 +380,32 @@ def render_text(text):
             writer.close()
             return Path("scan.pdf")
     raise ValueError("Text überschreitet 200 Seiten.")
+
+
+def image_pdf(src):
+    """One PDF page per TIFF frame. MPO photos carry extra images after the main one."""
+    target = Path("scan.pdf")
+    with Image.open(src) as img:
+        frames = getattr(img, "n_frames", 1)
+        if frames > 1 and img.format not in ("TIFF", "MPO"):
+            raise ValueError("Mehrteiliges Bild. Bitte einzeln importieren.")
+        if img.format == "TIFF" and frames > MAX_PAGES:
+            raise ValueError("Bild mit mehr als 200 Seiten.")
+        for number, frame in enumerate(ImageSequence.Iterator(img)):
+            if number and img.format == "MPO":
+                break
+            scale = (OCR_PIXELS / (frame.width * frame.height)) ** 0.5
+            size = (int(frame.width * scale), int(frame.height * scale))
+            if scale < 1:
+                # JPEG can be decoded at a reduced size. Other formats ignore this.
+                frame.draft("RGB", size)
+            if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
+                raise ValueError("Zu großes Bild.")
+            page = ImageOps.exif_transpose(frame).convert("RGB")
+            if scale < 1:
+                page.thumbnail(size if page.width >= page.height else size[::-1])
+            page.save(target, "PDF", resolution=300, quality=95, append=number > 0)
+    return target
 
 
 def need(program, name):
@@ -415,12 +473,7 @@ def run():
         converted.rename("scan.pdf")
         src = Path("scan.pdf")
     if src.suffix in (".jpeg", ".jpg", ".png", ".tif", ".tiff"):
-        with Image.open(src) as img:
-            if img.width * img.height > Image.MAX_IMAGE_PIXELS or getattr(img, "n_frames", 1) > 1:
-                raise ValueError("Zu großes oder mehrteiliges Bild.")
-            im = ImageOps.exif_transpose(img).convert("RGB")
-            im.save("scan.pdf", "PDF", resolution=300, quality=95)
-        src = Path("scan.pdf")
+        src = image_pdf(src)
     if src.suffix != ".pdf":
         raise ValueError("Vorschau für dieses Format nicht verfügbar. Original bleibt erhalten.")
     original = pdf.open(src)

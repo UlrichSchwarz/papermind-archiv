@@ -1,3 +1,4 @@
+from email import message_from_bytes, policy
 from email.message import EmailMessage
 from io import BytesIO
 
@@ -34,7 +35,7 @@ def test_mail(store):
         assert "Käseprobe" in text and "hidden" not in text and "test.txt" in text
 
 
-from archiv.mail import poll
+from archiv.mail import ingest_message, poll
 
 
 class Inbox:
@@ -153,3 +154,58 @@ def test_paused_rule(store):
     mailbox = Inbox()
     assert not any(poll(store, mailbox, [{"order": 1, "active": False}], ack=True).values())
     assert mailbox.marks == []
+
+
+def forwarded():
+    inner = EmailMessage()
+    inner["Subject"] = "Ihre Rechnung / Dezember"
+    inner["From"] = "lieferant@example.invalid"
+    inner.set_content("Originaltext der Rechnung")
+    inner.add_attachment(b"Innen", maintype="text", subtype="plain", filename="innen.txt")
+    outer = EmailMessage()
+    outer["Subject"] = "Weiterleitung"
+    outer["From"] = "demo@example.invalid"
+    outer.set_content("Siehe Anhang")
+    outer.add_attachment(inner)
+    outer.add_attachment(b"Aussen", maintype="text", subtype="plain", filename="aussen.txt")
+    return outer.as_bytes()
+
+
+def test_forwarded_message_is_searchable(store):
+    doc, _ = store.ingest(BytesIO(forwarded()), "mail.eml")
+    process_one(store)
+    assert store.detail(doc)["job"] == "done"
+    with store.connect() as db:
+        text = db.execute("select text from pages").fetchone()[0]
+    for part in ("Siehe Anhang", "Originaltext der Rechnung", "aussen.txt", "innen.txt"):
+        assert part in text
+
+
+def test_forwarded_message_does_not_block_attachments(store):
+    rule = {"order": 1, "scope": 1, "include": "*.txt"}
+    assert ingest_message(store, forwarded(), rule) == "pending"
+    with store.connect() as db:
+        names = [r[0] for r in db.execute("select name from documents order by id")]
+    assert names == ["aussen.txt", "innen.txt"]
+
+
+def test_forwarded_message_can_be_imported(store):
+    rule = {"order": 1, "scope": 1, "include": "*.eml"}
+    raw = forwarded()
+    assert ingest_message(store, raw, rule) == "pending"
+    assert process_one(store)
+    doc = store.detail(1)
+    assert doc["job"] == "done" and doc["name"] == "Ihre Rechnung - Dezember.eml"
+    assert ingest_message(store, raw, rule) == "ready"
+
+
+def test_nested_forward_is_kept_as_file(store):
+    outer = EmailMessage()
+    outer["Subject"] = "Zweite Weiterleitung"
+    outer.set_content("Außen")
+    outer.add_attachment(message_from_bytes(forwarded(), policy=policy.default))
+    rule = {"order": 1, "scope": 1, "include": "*"}
+    assert ingest_message(store, outer.as_bytes(), rule) == "pending"
+    with store.connect() as db:
+        names = [r[0] for r in db.execute("select name from documents order by id")]
+    assert names == ["Weiterleitung.eml", "aussen.txt", "Ihre Rechnung - Dezember.eml"]
