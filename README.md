@@ -240,9 +240,41 @@ Mindestens doppelte Sicherungsgröße plus Reserve einplanen. Ziel darf noch nic
 
 Für ein leeres Archiv den Befehl new mit neuem Zielverzeichnis nutzen. Bei Gerätewechsel mit weiterlaufendem Server genügt die Anmeldung im Browser. Für einen kompletten Umzug auch bisheriges Archivpasswort bereithalten und Dienste separat einrichten. Erst nach bestandener Wiederanlaufprobe die bisherige Abholung deaktivieren und die neue starten.
 
-## Optionaler Linux-Container
+## Installation mit Docker Compose
 
-Nur aus einem frischen, geprüften Checkout bauen. Docker Compose mit Linux-Hostnetz verwendet die Loopback-Adresse des Hosts. Für die erste Einrichtung `docker compose run --rm papermind .venv/bin/python -m archiv password` und dann `docker compose up` ausführen. Der benannte Datenträger bleibt lokal. Die Wiederherstellung auf dem vertrauenswürdigen Rechner durchführen. Der Container enthält keine privaten Schlüssel. Je nach Laufzeit kann die OCR-Isolierung eingeschränkt sein. Keine privilegierten Container einsetzen.
+Für Linux-Rechner mit Docker Engine und Docker Compose. Das Image enthält Texterkennung, HEIC-Umwandlung, LibreOffice und age mit PQ-Unterstützung. Nur aus einem frischen, geprüften Checkout bauen.
+
+```sh
+git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git Papermind
+cd Papermind
+docker compose build
+docker compose run --rm papermind .venv/bin/python -m archiv password
+docker compose up -d
+```
+
+Der Befehl `password` fragt zweimal nach dem Archivpasswort. Danach **http://127.0.0.1:8741** öffnen und als `archiv` anmelden. Der Port ist nur auf der Loopback-Adresse des Rechners erreichbar und darf nicht auf andere Adressen gelegt werden, die Verbindung ist unverschlüsselt. Von einem anderen Rechner aus einen SSH-Tunnel wie beim [LXC](#schnellstart-im-lxc) öffnen.
+
+**Isolierung.** Papermind verarbeitet jede Datei in einer eigenen Bubblewrap-Umgebung ohne Netzwerk. Die Standardprofile von Docker verhindern das. `compose.yaml` erlaubt deshalb die nötigen Systemaufrufe über `portable/seccomp.json`, das Standardprofil von Docker mit fünf Ergänzungen, und schaltet die Maskierung von `/proc` ab. Der Dienst läuft in einem eigenen Netz, ohne Root-Rechte, ohne Capabilities, mit schreibgeschütztem Dateisystem und begrenztem Speicher. Beschreibbar sind nur der Datenträger `archive` und `/tmp`. Keine privilegierten Container einsetzen.
+
+**AppArmor-Profil laden.** Auf Rechnern mit AppArmor 4, etwa Debian 13 oder Ubuntu 24.04, ersetzt `portable/apparmor-papermind` das Standardprofil von Docker. Ohne das Profil läuft der Container ohne AppArmor-Schutz. Unter Ubuntu ab 24.04 ist es Pflicht, sonst schlägt die Verarbeitung jedes Dokuments fehl. Vor dem Start einmalig im Checkout ausführen, nach einer Änderung am Profil erneut:
+
+```sh
+sudo cp portable/apparmor-papermind /etc/apparmor.d/papermind
+sudo apparmor_parser -r /etc/apparmor.d/papermind
+echo "PAPERMIND_APPARMOR=papermind" > .env
+```
+
+- **Sichern:** Das Zielverzeichnis muss für die Benutzerkennung 1000 beschreibbar sein. Den Empfänger `age1pq1…` erzeugt `python -m archiv keygen` auf einem vertrauenswürdigen Rechner. Der private Schlüssel gehört nicht auf den Server.
+
+  ```sh
+  docker compose run --rm -v /pfad/sicherung:/sicherung papermind .venv/bin/python -m archiv backup /sicherung/kopie.age age1pq1…
+  ```
+
+- **Aktualisieren:** Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
+- **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
+
+Mailabruf, Scannerverteilung, Signierung, regelmäßige Sicherung und KI laufen wie beim LXC separat und sind nicht enthalten.
 
 ## Umfang
 
@@ -258,4 +290,4 @@ Copyright © 2026 UlrichSchwarz
 
 Papermind steht unter der [GNU Affero General Public License, Version 3](LICENSE) (AGPL-3.0-only). Wer eine veränderte Fassung über ein Netzwerk anbietet, muss deren Nutzern auch den Quellcode anbieten. Das Programm wird ohne jede Gewährleistung bereitgestellt.
 
-Die verwendeten Bibliotheken haben eigene Lizenzen. PyMuPDF steht unter AGPL-3.0 oder einer kommerziellen Lizenz von Artifex.
+`portable/seccomp.json` beruht auf dem Standardprofil des Projekts Moby (Apache-2.0). Die verwendeten Bibliotheken haben eigene Lizenzen. PyMuPDF steht unter AGPL-3.0 oder einer kommerziellen Lizenz von Artifex.

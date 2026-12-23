@@ -35,6 +35,12 @@ def main():
     serve = subs.add_parser("serve")
     serve.add_argument("--port", type=int, default=8741)
     serve.add_argument("--open", action="store_true")
+    serve.add_argument(
+        "--host",
+        default="127.0.0.1",
+        choices=("127.0.0.1", "0.0.0.0"),
+        help="0.0.0.0 nur im Container, der den Port selbst auf Loopback begrenzt.",
+    )
     for command in ("password", "verify", "process", "examples"):
         subs.add_parser(command)
     key = subs.add_parser("keygen")
@@ -97,7 +103,7 @@ def main():
         if args.open:
             threading.Timer(1.3, webbrowser.open, args=[origin]).start()
         uvicorn.run(
-            make_app(), host="127.0.0.1", port=args.port, access_log=False, proxy_headers=False
+            make_app(), host=args.host, port=args.port, access_log=False, proxy_headers=False
         )
     if args.cmd == "client":
         token = secrets.token_urlsafe(36)

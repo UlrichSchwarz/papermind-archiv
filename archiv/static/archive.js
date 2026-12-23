@@ -1264,6 +1264,7 @@ const updateLabels={
   rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.16.5":"Die Installation mit Docker Compose funktioniert, mit HEIC, Office-Dateien und verschlüsselter Sicherung.",
   "0.16.4":"Die Suche findet Wörter mit verbundenen Buchstaben im PDF-Text. Weitergeleitete Mails, mehrseitige TIFFs und sehr große Fotos werden verarbeitet.",
   "0.16.3":"Hinweis bei Seiten, die vermutlich gedreht liegen. Der Installer erklärt, warum er ein Passwort ablehnt.",
   "0.16.2":"Korrektur aus Issue #2.",

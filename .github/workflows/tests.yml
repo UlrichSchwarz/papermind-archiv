@@ -38,3 +38,26 @@ jobs:
         run: .venv/bin/ruff check archiv tests
       - name: Tests
         run: .venv/bin/python -m pytest -q -p no:cacheprovider tests portable
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: AppArmor-Profil wie in der README laden
+        run: |
+          sudo cp portable/apparmor-papermind /etc/apparmor.d/papermind
+          sudo apparmor_parser -r /etc/apparmor.d/papermind
+          echo "PAPERMIND_APPARMOR=papermind" > .env
+      - name: Image bauen
+        run: docker compose build --quiet
+      - name: Dokumente und Sicherung
+        run: docker compose run --rm -T -v ./tests:/tests:ro papermind .venv/bin/python /tests/container.py
+      - name: Dienst starten
+        run: |
+          docker compose run --rm -T papermind .venv/bin/python -c "from archiv.core import Archive; from archiv.web import set_password; set_password(Archive(), 'nur-fuer-diesen-test')"
+          docker compose up --detach --wait --wait-timeout 90
+          curl -fsS -o /dev/null http://127.0.0.1:8741/login
+          docker compose exec -T papermind grep -q '^papermind (enforce)' /proc/1/attr/current
