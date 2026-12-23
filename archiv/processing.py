@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .core import activate, checksum, event, norm, refkey, sync_dir, update_meta
+from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import sandbox
 
 
@@ -28,7 +28,7 @@ def suggestions(db, pages):
     lines = [
         (p["number"], line.strip())
         for p in pages
-        for line in p["text"].splitlines()
+        for line in nfkc(p["text"]).splitlines()
         if line.strip()
     ]
     invoice = False

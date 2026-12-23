@@ -411,8 +411,8 @@ function nav() {
   );
 }
 function evidence(text) {
-  const words = filter.q.value.trim().split(/\s+/).filter(Boolean);
-  const lines = text
+  const words = filter.q.value.normalize("NFKC").trim().split(/\s+/).filter(Boolean);
+  const lines = text.normalize("NFKC")
     .split(/\n+/)
     .map((v) => v.trim())
     .filter(Boolean);

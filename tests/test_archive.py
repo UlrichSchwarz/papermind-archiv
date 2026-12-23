@@ -286,6 +286,43 @@ def test_access_and_web(store):
     assert ask("get_document", document_id=1).status_code == 404
 
 
+LIGATURES = "Haftpﬂichtversicherung Pﬂege"
+
+
+def test_search_finds_ligatures(store):
+    doc = add(store, LIGATURES.encode(), "Police.txt")
+    with store.connect() as db:
+        for word in ("Haftpflicht", "Pflege", "Pﬂege"):
+            assert [d["id"] for d in search(db, word)["items"]] == [doc["id"]], word
+
+
+def test_search_accepts_decomposed_umlauts(store):
+    add(store, "Müller".encode(), "Brief.txt")
+    with store.connect() as db:
+        assert search(db, "Müller")["total"] == 1
+
+
+def test_party_is_stored_without_ligatures(store):
+    doc = add(store, "Pﬂegedienst Muster GmbH\nVertrag".encode(), "Brief.txt")
+    assert doc["party"] == "Pflegedienst Muster GmbH"
+
+
+def test_existing_index_is_updated_once(store):
+    doc = add(store, b"Platzhalter", "Police.txt")
+    with store.connect(True) as db:
+        db.execute("UPDATE pages_fts SET body=?", (LIGATURES,))
+        db.execute("UPDATE meta_fts SET title=?", ("Pﬂegevertrag",))
+        assert search(db, "Haftpflicht")["total"] == search(db, "Pflegevertrag")["total"] == 0
+    store.reconcile()
+    with store.connect(True) as db:
+        assert search(db, "Haftpflicht")["total"] == search(db, "Pflegevertrag")["total"] == 1
+        db.execute("UPDATE pages_fts SET body=?", (LIGATURES,))
+    store.reconcile()
+    with store.connect() as db:
+        assert search(db, "Haftpflicht")["total"] == 0
+    assert store.detail(doc["id"])["revision"] == doc["revision"]
+
+
 def picture(kind, frames=1, size=(800, 1000)):
     first, *rest = [Image.new("RGB", size, "white") for _ in range(frames)]
     out = BytesIO()

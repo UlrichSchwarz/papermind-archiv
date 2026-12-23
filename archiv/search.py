@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .core import norm, refkey, tags
+from .core import nfkc, norm, refkey, tags
 
 # Keep the dashboard badges and their result sets on identical predicates.
 WORK = {
@@ -210,7 +210,7 @@ def search(
         params,
     ).fetchall()
     candidates = {r["id"]: dict(r) for r in rows if management != "mcp" or r["id"] in managed_docs}
-    keys = list(dict.fromkeys(re.findall(r"[^\W_]+", q.lower())))[:18]
+    keys = list(dict.fromkeys(re.findall(r"[^\W_]+", nfkc(q).lower())))[:18]
     scores = {i: 0 for i in candidates}
     full = {}
     hit = {}
