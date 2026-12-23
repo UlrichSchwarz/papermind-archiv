@@ -137,16 +137,13 @@ def change_description(db, doc, body, source):
 
 
 def normalize_index(db):
-    """Update an index written by earlier versions once. Stored pages stay untouched."""
-    if db.execute("SELECT 1 FROM settings WHERE key='search_index_nfkc'").fetchone():
-        return
+    """Update index rows written by earlier versions. Stored pages stay untouched."""
     db.create_function("nfkc", 1, nfkc, deterministic=True)
     db.execute("UPDATE pages_fts SET body=nfkc(body) WHERE body!=nfkc(body)")
     db.execute(
         """UPDATE meta_fts SET title=nfkc(title),party=nfkc(party),other=nfkc(other)
         WHERE title!=nfkc(title) OR party!=nfkc(party) OR other!=nfkc(other)"""
     )
-    db.execute("INSERT INTO settings VALUES ('search_index_nfkc','1')")
 
 
 def activate(db, doc, ver):

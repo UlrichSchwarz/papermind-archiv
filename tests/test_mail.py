@@ -1,6 +1,9 @@
+import base64
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 from io import BytesIO
+
+import pytest
 
 from archiv.processing import process_one
 
@@ -209,3 +212,41 @@ def test_nested_forward_is_kept_as_file(store):
     with store.connect() as db:
         names = [r[0] for r in db.execute("select name from documents order by id")]
     assert names == ["Weiterleitung.eml", "aussen.txt", "Ihre Rechnung - Dezember.eml"]
+
+
+@pytest.mark.parametrize("damage", ["base64", "truncated"])
+def test_damaged_forward_is_reported(store, damage):
+    inner = EmailMessage()
+    inner["Subject"] = "Rechnung"
+    inner.set_content("Text")
+    inner.add_attachment(b"PDF", maintype="application", subtype="pdf", filename="r.pdf")
+    data, encoding = inner.as_bytes(), b""
+    if damage == "base64":
+        data, encoding = base64.encodebytes(data), b"Content-Transfer-Encoding: base64\n"
+    else:
+        data = data[: data.index(b"Content-Type: application/pdf")]
+    raw = (
+        b"Subject: Fwd\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=O\n\n"
+        b"--O\nContent-Type: text/plain\n\nsiehe\n--O\nContent-Type: message/rfc822\n"
+        + encoding
+        + b"\n"
+        + data
+        + b"\n--O--\n"
+    )
+    with pytest.raises(ValueError, match="nicht eindeutig lesbar"):
+        ingest_message(store, raw, {"order": 1, "scope": 1, "include": "*.pdf"})
+
+
+@pytest.mark.parametrize(
+    ("date", "day"),
+    [
+        ("Sat, 31 Dec 2022 23:30:00 +0000", "2023-01-01"),
+        ("Sun, 01 Jan 2023 00:30:00 +0100", "2023-01-01"),
+        ("Sat, 31 Dec 2022 23:30:00 -0000", "2022-12-31"),
+    ],
+)
+def test_mail_day_in_local_time(store, date, day):
+    raw = f"Subject: Rechnung\nFrom: a@example.invalid\nDate: {date}\n\nText\n".encode()
+    doc, _ = store.ingest(BytesIO(raw), "mail.eml")
+    process_one(store)
+    assert store.detail(doc)["day"] == day

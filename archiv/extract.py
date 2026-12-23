@@ -1,5 +1,6 @@
 """Runs only inside the job sandbox. No access to the application database."""
 
+import errno
 import json
 import os
 import re
@@ -237,6 +238,7 @@ def mail_parts(src, unpack=False):
     from email.parser import BytesParser
     from email.utils import parseaddr, parsedate_to_datetime
     from html.parser import HTMLParser
+    from zoneinfo import ZoneInfo
 
     class Plain(HTMLParser):
         def __init__(self):
@@ -270,7 +272,11 @@ def mail_parts(src, unpack=False):
     stamp = str(msg.get("Date", ""))
     name, address = parseaddr(sender)
     try:
-        day = parsedate_to_datetime(stamp).date().isoformat()
+        sent = parsedate_to_datetime(stamp)
+        # Same day as in local_day() of transfer.py. The sandbox cannot import the package.
+        if sent.tzinfo:
+            sent = sent.astimezone(ZoneInfo("Europe/Berlin"))
+        day = sent.date().isoformat()
     except (ValueError, TypeError, OverflowError):
         day = ""
     meta = {
@@ -332,6 +338,8 @@ def mail_parts(src, unpack=False):
 
     def forwarded_file(part):
         inner = part.get_payload(0)
+        if unpack and (part.defects or inner.defects or not inner.keys()):
+            raise ValueError("Weitergeleitete Nachricht nicht eindeutig lesbar.")
         title = str(inner.get("Subject", "")).strip()[:200] or "Weitergeleitete Nachricht"
         filename = Path((part.get_filename() or title.replace("/", "-")).replace(chr(92), "/")).name
         if not filename.lower().endswith(".eml"):
@@ -383,7 +391,7 @@ def render_text(text):
 
 
 def image_pdf(src):
-    """One PDF page per TIFF frame. MPO photos carry extra images after the main one."""
+    """One PDF page per TIFF frame. Of an MPO photo only the main image is used."""
     target = Path("scan.pdf")
     with Image.open(src) as img:
         frames = getattr(img, "n_frames", 1)
@@ -391,9 +399,8 @@ def image_pdf(src):
             raise ValueError("Mehrteiliges Bild. Bitte einzeln importieren.")
         if img.format == "TIFF" and frames > MAX_PAGES:
             raise ValueError("Bild mit mehr als 200 Seiten.")
-        for number, frame in enumerate(ImageSequence.Iterator(img)):
-            if number and img.format == "MPO":
-                break
+        pages = ImageSequence.Iterator(img) if img.format == "TIFF" else [img]
+        for number, frame in enumerate(pages):
             scale = (OCR_PIXELS / (frame.width * frame.height)) ** 0.5
             size = (int(frame.width * scale), int(frame.height * scale))
             if scale < 1:
@@ -401,10 +408,20 @@ def image_pdf(src):
                 frame.draft("RGB", size)
             if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
                 raise ValueError("Zu großes Bild.")
-            page = ImageOps.exif_transpose(frame).convert("RGB")
+            page = ImageOps.exif_transpose(frame)
+            # Bilevel scans stay bilevel. As JPEG a long fax would exceed the file size limit.
+            if page.mode != "1" or scale < 1:
+                page = page.convert("RGB")
             if scale < 1:
-                page.thumbnail(size if page.width >= page.height else size[::-1])
-            page.save(target, "PDF", resolution=300, quality=95, append=number > 0)
+                fit = min(1, (OCR_PIXELS / (page.width * page.height)) ** 0.5)
+                page.thumbnail((int(page.width * fit), int(page.height * fit)))
+            jpeg = {} if page.mode == "1" else {"quality": 95}
+            try:
+                page.save(target, "PDF", resolution=300, append=number > 0, **jpeg)
+            except OSError as exc:
+                if exc.errno != errno.EFBIG:
+                    raise
+                raise ValueError("Bilddatei zu groß für die Vorschau. Bitte aufteilen.") from None
     return target
 
 

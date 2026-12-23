@@ -1,8 +1,10 @@
+import errno
 import hashlib
 import json
 import os
 import time
 from io import BytesIO
+from pathlib import Path
 
 import pymupdf as pdf
 import pyrage
@@ -11,6 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from archiv.core import Archive, checksum
+from archiv.extract import image_pdf
 from archiv.processing import process_one
 from archiv.scanner import scan
 from archiv.search import search
@@ -307,7 +310,7 @@ def test_party_is_stored_without_ligatures(store):
     assert doc["party"] == "Pflegedienst Muster GmbH"
 
 
-def test_existing_index_is_updated_once(store):
+def test_existing_index_is_updated_on_start(store):
     doc = add(store, b"Platzhalter", "Police.txt")
     with store.connect(True) as db:
         db.execute("UPDATE pages_fts SET body=?", (LIGATURES,))
@@ -316,11 +319,37 @@ def test_existing_index_is_updated_once(store):
     store.reconcile()
     with store.connect(True) as db:
         assert search(db, "Haftpflicht")["total"] == search(db, "Pflegevertrag")["total"] == 1
+        # An older version may have added documents in the meantime.
         db.execute("UPDATE pages_fts SET body=?", (LIGATURES,))
     store.reconcile()
     with store.connect() as db:
-        assert search(db, "Haftpflicht")["total"] == 0
+        assert search(db, "Haftpflicht")["total"] == 1
     assert store.detail(doc["id"])["revision"] == doc["revision"]
+
+
+def test_search_finds_superscripts_in_summaries(store):
+    doc = add(store, b"Platzhalter", "Wohnung.txt")
+    with store.connect(True) as db:
+        db.execute(
+            "INSERT INTO summaries_fts(rowid,body) VALUES (?,'Wohnung mit 85 m²')", (doc["id"],)
+        )
+        assert search(db, "85 m²")["total"] == 1
+
+
+def test_rejected_suggestion_with_ligature_stays_rejected(store):
+    doc = add(store, "Pﬂegedienst Muster GmbH\nVertrag".encode(), "Brief.txt")
+    with store.connect(True) as db:
+        db.execute(
+            "UPDATE suggestions SET value='Pﬂegedienst Muster GmbH',decision='rejected' WHERE field='party'"
+        )
+        db.execute("UPDATE jobs SET state='queued'")
+    process_one(store)
+    with store.connect() as db:
+        rows = db.execute(
+            "SELECT decision FROM suggestions WHERE doc=? AND field='party' AND version=2",
+            (doc["id"],),
+        ).fetchall()
+    assert [r[0] for r in rows] == ["rejected"]
 
 
 def picture(kind, frames=1, size=(800, 1000)):
@@ -342,6 +371,44 @@ def test_images(store, name, kind, frames, size, pages):
     doc = add(store, picture(kind, frames, size), name)
     assert doc["job"] == "done", doc["error"]
     assert len(doc["pages"]) == pages
+
+
+@pytest.mark.parametrize("size", [(6000, 8000), (8000, 6000), (4000, 12000)])
+def test_large_image_keeps_ocr_resolution(tmp_path, monkeypatch, size):
+    monkeypatch.chdir(tmp_path)
+    Path("foto.png").write_bytes(picture("PNG", size=size))
+    with pdf.open(image_pdf(Path("foto.png"))) as doc:
+        info = doc[0].get_image_info()[0]
+    assert info["width"] * info["height"] == pytest.approx(40_000_000, rel=0.01)
+    assert info["width"] / info["height"] == pytest.approx(size[0] / size[1], rel=0.01)
+
+
+def test_mpo_without_second_image(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    raw = picture("MPO", 2)
+    Path("handy.jpg").write_bytes(raw[: raw.index(b"\xff\xd9") + 2])
+    with pdf.open(image_pdf(Path("handy.jpg"))) as doc:
+        assert len(doc) == 1
+
+
+def test_bilevel_tiff_stays_bilevel(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    page = Image.new("1", (800, 1000), 1)
+    page.save("fax.tif", save_all=True, append_images=[page])
+    with pdf.open(image_pdf(Path("fax.tif"))) as doc:
+        assert [p.get_image_info()[0]["bpc"] for p in doc] == [1, 1]
+
+
+def test_oversized_image_pdf_is_explained(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("scan.tif").write_bytes(picture("TIFF", 2))
+
+    def full(*args, **kwargs):
+        raise OSError(errno.EFBIG, "File too large")
+
+    monkeypatch.setattr(Image.Image, "save", full)
+    with pytest.raises(ValueError, match="zu groß"):
+        image_pdf(Path("scan.tif"))
 
 
 def test_animated_image_is_refused(store):

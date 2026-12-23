@@ -43,7 +43,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfach mehrere Regeln anlegen, bearbeiten und pausieren. Die Vorschau beschreibt die Wirkung vor dem Speichern. Der Verbindungstest öffnet den Posteingang nur lesend.
 
 - Der eingerichtete IMAP-Dienst prüft aktive Konten alle fünf Minuten über TLS auf Port 993. Betreff, Zeitraum und Dateimuster bestimmen, welche Nachrichten oder Anhänge infrage kommen.
-- Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
+- Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Eine weitergeleitete Nachricht zählt als EML-Anhang. Auch ihre eigenen Anhänge werden berücksichtigt, bei mehrfacher Weiterleitung nur die der ersten Ebene. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
 - „Als gelesen markieren“ berücksichtigt ungelesene Nachrichten. Ein IMAP-Kennzeichen kann auch bereits gelesene Nachrichten erfassen. Regeln laufen der Reihe nach. Eine frühere Markierung kann die Treffer späterer Regeln verändern.
 - **Optionale Scannerverteilung.** Ein separater Dienst kann einen vorhandenen Scanordner abholen. Im Betrieb mit zweiter Originalablage wird die Quelldatei erst entfernt, wenn Archiv und Speicher den Empfang bestätigt haben. Diese doppelte Bestätigung setzt den Verteilerdienst voraus.
 
