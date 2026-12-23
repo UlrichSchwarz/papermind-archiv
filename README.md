@@ -252,11 +252,11 @@ docker compose run --rm papermind .venv/bin/python -m archiv password
 docker compose up -d
 ```
 
-Der Befehl `password` fragt zweimal nach dem Archivpasswort. Danach **http://127.0.0.1:8741** öffnen und als `archiv` anmelden. Der Container nutzt das Hostnetz und lauscht nur auf der Loopback-Adresse. Von einem anderen Rechner aus einen SSH-Tunnel wie beim [LXC](#schnellstart-im-lxc) öffnen. Unter Docker Desktop muss das Hostnetz in den Einstellungen eingeschaltet sein, diese Variante ist nicht getestet.
+Der Befehl `password` fragt zweimal nach dem Archivpasswort. Danach **http://127.0.0.1:8741** öffnen und als `archiv` anmelden. Der Port ist nur auf der Loopback-Adresse des Rechners erreichbar und darf nicht auf andere Adressen gelegt werden, die Verbindung ist unverschlüsselt. Von einem anderen Rechner aus einen SSH-Tunnel wie beim [LXC](#schnellstart-im-lxc) öffnen.
 
-**Isolierung.** Papermind verarbeitet jede Datei in einer eigenen Bubblewrap-Umgebung ohne Netzwerk. Die Standardprofile von Docker verhindern das. `compose.yaml` erlaubt deshalb die nötigen Systemaufrufe über `portable/seccomp.json`, das Standardprofil von Docker mit fünf Ergänzungen, und schaltet das AppArmor-Profil sowie die Maskierung von `/proc` für diesen Container ab. Der Dienst läuft ohne Root-Rechte und ohne Capabilities. Keine privilegierten Container einsetzen.
+**Isolierung.** Papermind verarbeitet jede Datei in einer eigenen Bubblewrap-Umgebung ohne Netzwerk. Die Standardprofile von Docker verhindern das. `compose.yaml` erlaubt deshalb die nötigen Systemaufrufe über `portable/seccomp.json`, das Standardprofil von Docker mit fünf Ergänzungen, und schaltet die Maskierung von `/proc` ab. Der Dienst läuft in einem eigenen Netz, ohne Root-Rechte, ohne Capabilities, mit schreibgeschütztem Dateisystem und begrenztem Speicher. Beschreibbar sind nur der Datenträger `archive` und `/tmp`. Keine privilegierten Container einsetzen.
 
-**Ubuntu ab 24.04** sperrt Benutzer-Namespaces für Programme ohne eigenes AppArmor-Profil. Ohne diesen Schritt startet der Dienst, die Verarbeitung jedes Dokuments schlägt aber fehl. Vor dem Start einmalig im Checkout ausführen:
+**AppArmor-Profil laden.** Auf Rechnern mit AppArmor 4, etwa Debian 13 oder Ubuntu 24.04, ersetzt `portable/apparmor-papermind` das Standardprofil von Docker. Ohne das Profil läuft der Container ohne AppArmor-Schutz. Unter Ubuntu ab 24.04 ist es Pflicht, sonst schlägt die Verarbeitung jedes Dokuments fehl. Vor dem Start einmalig im Checkout ausführen, nach einer Änderung am Profil erneut:
 
 ```sh
 sudo cp portable/apparmor-papermind /etc/apparmor.d/papermind
@@ -270,7 +270,8 @@ echo "PAPERMIND_APPARMOR=papermind" > .env
   docker compose run --rm -v /pfad/sicherung:/sicherung papermind .venv/bin/python -m archiv backup /sicherung/kopie.age age1pq1…
   ```
 
-- **Aktualisieren:** Zuerst sichern, dann `git pull` und `docker compose up -d --build` ausführen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Aktualisieren:** Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
 - **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
 
 Mailabruf, Scannerverteilung, Signierung, regelmäßige Sicherung und KI laufen wie beim LXC separat und sind nicht enthalten.

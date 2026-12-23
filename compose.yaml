@@ -1,10 +1,19 @@
 services:
   papermind:
     build: .
-    network_mode: host
+    init: true
     restart: unless-stopped
+    # Loopback only. Remote access goes through an SSH tunnel.
+    ports: ["127.0.0.1:8741:8741"]
     volumes:
       - archive:/data
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    mem_limit: 4g
+    pids_limit: 512
+    # Error messages can contain file names from the archive.
+    logging:
+      driver: none
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -12,7 +21,7 @@ services:
       # which the Docker defaults block. The seccomp profile is Docker's default plus
       # clone, unshare, mount, umount2 and pivot_root.
       - seccomp=./portable/seccomp.json
-      # Ubuntu needs its own profile, see README.
+      # Load portable/apparmor-papermind where AppArmor is available, see README.
       - apparmor=${PAPERMIND_APPARMOR:-unconfined}
       - systempaths=unconfined
 volumes:

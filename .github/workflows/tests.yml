@@ -60,3 +60,4 @@ jobs:
           docker compose run --rm -T papermind .venv/bin/python -c "from archiv.core import Archive; from archiv.web import set_password; set_password(Archive(), 'nur-fuer-diesen-test')"
           docker compose up --detach --wait --wait-timeout 90
           curl -fsS -o /dev/null http://127.0.0.1:8741/login
+          docker compose exec -T papermind grep -q '^papermind (enforce)' /proc/1/attr/current
