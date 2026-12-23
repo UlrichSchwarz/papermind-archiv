@@ -2,6 +2,7 @@ import errno
 import hashlib
 import json
 import os
+import sys
 import time
 from io import BytesIO
 from pathlib import Path
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from archiv.core import Archive, checksum
-from archiv.extract import image_pdf
+from archiv.extract import heif_photo, image_pdf
 from archiv.processing import process_one
 from archiv.scanner import scan
 from archiv.search import search
@@ -389,6 +390,20 @@ def test_mpo_without_second_image(tmp_path, monkeypatch):
     Path("handy.jpg").write_bytes(raw[: raw.index(b"\xff\xd9") + 2])
     with pdf.open(image_pdf(Path("handy.jpg"))) as doc:
         assert len(doc) == 1
+
+
+def test_large_heic_is_scaled_down(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    tool = tmp_path / "heif-convert"
+    tool.write_text(
+        f"#!{sys.executable}\nimport sys\nfrom PIL import Image\n"
+        "Image.new('L', (12000, 10000), 255).save(sys.argv[-1])\n"
+    )
+    tool.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    with pdf.open(image_pdf(heif_photo(Path("foto.heic")))) as doc:
+        info = doc[0].get_image_info()[0]
+    assert (info["width"], info["height"]) == (6000, 5000)
 
 
 def test_bilevel_tiff_stays_bilevel(tmp_path, monkeypatch):

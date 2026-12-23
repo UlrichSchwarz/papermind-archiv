@@ -402,10 +402,9 @@ def image_pdf(src):
         pages = ImageSequence.Iterator(img) if img.format == "TIFF" else [img]
         for number, frame in enumerate(pages):
             scale = (OCR_PIXELS / (frame.width * frame.height)) ** 0.5
-            size = (int(frame.width * scale), int(frame.height * scale))
-            if scale < 1:
-                # JPEG can be decoded at a reduced size. Other formats ignore this.
-                frame.draft("RGB", size)
+            if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
+                # JPEG can be decoded at half size. Other formats ignore this.
+                frame.draft("RGB", (frame.width // 2, frame.height // 2))
             if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
                 raise ValueError("Zu großes Bild.")
             page = ImageOps.exif_transpose(frame)
@@ -428,6 +427,15 @@ def image_pdf(src):
 def need(program, name):
     if not shutil.which(program):
         raise ValueError(f"Zusatzprogramm fehlt auf dem Server: {name}. Original bleibt erhalten.")
+
+
+def heif_photo(src):
+    need("heif-convert", "heif-convert für HEIC-Fotos")
+    # Unlike PNG, a JPEG can be decoded at a reduced size.
+    subprocess.run(["heif-convert", "-q", "95", src.name, "photo.jpg"], check=True, timeout=60)
+    if not Path("photo.jpg").is_file() or len(list(Path(".").glob("photo*.jpg"))) != 1:
+        raise ValueError("Mehrere Bilder im HEIF-Container. Bitte einzeln prüfen.")
+    return Path("photo.jpg")
 
 
 def run():
@@ -456,11 +464,7 @@ def run():
             raise ValueError("Keine lesbare Textdatei.")
         src = render_text(text)
     if src.suffix in (".heic", ".heif"):
-        need("heif-convert", "heif-convert für HEIC-Fotos")
-        subprocess.run(["heif-convert", src.name, "photo.png"], check=True, timeout=60)
-        if not Path("photo.png").is_file() or len(list(Path(".").glob("photo*.png"))) != 1:
-            raise ValueError("Mehrere Bilder im HEIF-Container. Bitte einzeln prüfen.")
-        src = Path("photo.png")
+        src = heif_photo(src)
     if src.suffix in (".docx", ".doc", ".xls", ".xlsx", ".odt", ".ods"):
         if sys.platform != "linux":
             raise ValueError("Office-Vorschau nur im isolierten Linux-Archiv verfügbar.")
