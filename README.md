@@ -176,7 +176,7 @@ Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeb
 - **Eigene Dateien importieren.** Mit dem Haken bei **Quelle ist bekannt. Jetzt verarbeiten.** beginnt die Texterkennung sofort. Ohne Haken wartet die Datei im Eingang, bis du sie öffnest und **Vertrauen und erkennen** wählst. Bis dahin findet die Suche ihren Text nicht.
 - Die Einrichtung schließt nach Erfolg dauerhaft. Der Dienst startet automatisch neu. Mit dem bisherigen Archivpasswort anmelden. Die Übernahme umfasst den vollständigen Bestand und führt keine Archive zusammen.
 
-Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerabholung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
+Dienst mit `systemctl status papermind.service` prüfen. Fehlermeldungen zeigt `journalctl -u papermind.service`. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerabholung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
 
 ### Aktualisieren und Entfernen
 

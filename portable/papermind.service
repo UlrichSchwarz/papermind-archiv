@@ -23,8 +23,6 @@ ProtectSystem=strict
 ProtectHome=yes
 ReadWritePaths=/var/lib/papermind-lxc
 PrivateTmp=yes
-StandardOutput=null
-StandardError=null
 
 [Install]
 WantedBy=multi-user.target
