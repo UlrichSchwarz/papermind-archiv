@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .core import norm, refkey, tags
+from .core import nfkc, norm, refkey, tags
 
 # Keep the dashboard badges and their result sets on identical predicates.
 WORK = {
@@ -210,7 +210,9 @@ def search(
         params,
     ).fetchall()
     candidates = {r["id"]: dict(r) for r in rows if management != "mcp" or r["id"] in managed_docs}
-    keys = list(dict.fromkeys(re.findall(r"[^\W_]+", q.lower())))[:18]
+    keys = list(dict.fromkeys(re.findall(r"[^\W_]+", nfkc(q).lower())))[:18]
+    # Summaries and photo descriptions are indexed as written, for example with m².
+    written = {nfkc(word).lower(): word for word in re.findall(r"[^\W_]+", q.lower())}
     scores = {i: 0 for i in candidates}
     full = {}
     hit = {}
@@ -218,12 +220,13 @@ def search(
     exact = {i for i, r in candidates.items() if key and key == r["refkey"]}
     for word in keys:
         match = '"' + word + '"*'
+        plain = match + ' OR "' + written.get(word, word) + '"*'
         seen = set()
         if client is None:
             for i, excerpt in db.execute(
                 """SELECT rowid,snippet(summaries_fts,0,'','',' … ',16)
                    FROM summaries_fts WHERE summaries_fts MATCH ?""",
-                (match,),
+                (plain,),
             ):
                 if i in candidates:
                     seen.add(i)
@@ -232,7 +235,7 @@ def search(
             for i, excerpt in db.execute(
                 """SELECT rowid,snippet(photos_fts,0,'','',' … ',16)
                    FROM photos_fts WHERE photos_fts MATCH ?""",
-                (match,),
+                (plain,),
             ):
                 if i in candidates:
                     seen.add(i)

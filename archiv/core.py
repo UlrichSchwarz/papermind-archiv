@@ -18,7 +18,12 @@ BASIC = ("title", "party", "kind", "day", "reference", "amount", "currency", "du
 
 
 def norm(text):
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+    return " ".join(nfkc(text).casefold().split())
+
+
+def nfkc(text):
+    """PDF text can contain ligatures such as U+FB02. The index needs plain letters."""
+    return unicodedata.normalize("NFKC", text)
 
 
 def refkey(text):
@@ -109,7 +114,8 @@ def index_metadata(db, doc, vals):
         db, doc
     )
     db.execute(
-        "INSERT INTO meta_fts VALUES (?,?,?,?)", (doc, vals["title"], vals["party"], " ".join(more))
+        "INSERT INTO meta_fts VALUES (?,?,?,?)",
+        (doc, nfkc(vals["title"]), nfkc(vals["party"]), nfkc(" ".join(more))),
     )
 
 
@@ -130,13 +136,26 @@ def change_description(db, doc, body, source):
         )
 
 
+def normalize_index(db):
+    """Update index rows written by earlier versions. Stored pages stay untouched."""
+    db.create_function("nfkc", 1, nfkc, deterministic=True)
+    db.execute("UPDATE pages_fts SET body=nfkc(body) WHERE body!=nfkc(body)")
+    db.execute(
+        """UPDATE meta_fts SET title=nfkc(title),party=nfkc(party),other=nfkc(other)
+        WHERE title!=nfkc(title) OR party!=nfkc(party) OR other!=nfkc(other)"""
+    )
+
+
 def activate(db, doc, ver):
+    db.create_function("nfkc", 1, nfkc, deterministic=True)
     db.execute("DELETE FROM pages_fts WHERE doc=?", (doc,))
     db.execute(
-        "INSERT INTO pages_fts SELECT doc,number,text FROM pages WHERE doc=? AND version=?",
+        "INSERT INTO pages_fts SELECT doc,number,nfkc(text) FROM pages WHERE doc=? AND version=?",
         (doc, ver),
     )
-    db.execute("INSERT INTO pages_fts SELECT doc,NULL,body FROM legacy_text WHERE doc=?", (doc,))
+    db.execute(
+        "INSERT INTO pages_fts SELECT doc,NULL,nfkc(body) FROM legacy_text WHERE doc=?", (doc,)
+    )
     db.execute("UPDATE documents SET version=?,revision=revision+1 WHERE id=?", (ver, doc))
 
 
@@ -292,6 +311,7 @@ class Archive:
 
     def reconcile(self):
         with self.connect(True) as db:
+            normalize_index(db)
             known = {r[0] for r in db.execute("SELECT path FROM files WHERE role='original'")}
             for path in (self.home / "originale").iterdir():
                 if (

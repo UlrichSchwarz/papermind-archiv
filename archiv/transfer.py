@@ -8,11 +8,13 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import pyrage
 
 from .core import activate, checksum, event, label, sync_dir, tags, update_meta
+from .filters import ZONE
 
 
 def file_inside(root, raw):
@@ -236,6 +238,14 @@ def validate_export(p, expected):
                 raise ValueError("Prüfsumme im Export stimmt nicht.")
 
 
+def local_day(created):
+    """Older Paperless versions export a UTC timestamp, newer ones a plain date."""
+    if not created:
+        return ""
+    stamp = datetime.fromisoformat(created)
+    return (stamp.astimezone(ZONE) if stamp.tzinfo else stamp).date().isoformat()
+
+
 def paperless(store, directory, apply=False):
     base = Path(directory).resolve()
     records = json.loads(file_inside(base, "manifest.json").read_text())
@@ -274,7 +284,7 @@ def paperless(store, directory, apply=False):
             result["archives"] += 1
         meta = {
             "title": f.get("title") or orig.stem,
-            "day": (f.get("created") or "")[:10],
+            "day": local_day(f.get("created")),
             "kind": labels["kind", f["document_type"]] if f.get("document_type") else "",
             "party": labels["party", f["correspondent"]] if f.get("correspondent") else "",
             "tags": [labels["tag", t] for t in f.get("tags", [])],

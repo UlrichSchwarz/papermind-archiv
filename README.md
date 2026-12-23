@@ -36,14 +36,14 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
 | Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. |
 
-**Dateiformate.** PDF, JPEG, PNG, TIFF, TXT und EML werden direkt verarbeitet. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
+**Dateiformate.** PDF, JPEG, PNG, TIFF (auch mehrseitig), TXT und EML werden direkt verarbeitet. Sehr große Fotos werden nur für die Arbeitskopie verkleinert. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
 
 ### E-Mail und Scanner
 
 Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfach mehrere Regeln anlegen, bearbeiten und pausieren. Die Vorschau beschreibt die Wirkung vor dem Speichern. Der Verbindungstest öffnet den Posteingang nur lesend.
 
 - Der eingerichtete IMAP-Dienst prüft aktive Konten alle fünf Minuten über TLS auf Port 993. Betreff, Zeitraum und Dateimuster bestimmen, welche Nachrichten oder Anhänge infrage kommen.
-- Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
+- Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Eine weitergeleitete Nachricht zählt als EML-Anhang. Auch ihre eigenen Anhänge werden berücksichtigt, bei mehrfacher Weiterleitung nur die der ersten Ebene. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
 - „Als gelesen markieren“ berücksichtigt ungelesene Nachrichten. Ein IMAP-Kennzeichen kann auch bereits gelesene Nachrichten erfassen. Regeln laufen der Reihe nach. Eine frühere Markierung kann die Treffer späterer Regeln verändern.
 - **Optionale Scannerverteilung.** Ein separater Dienst kann einen vorhandenen Scanordner abholen. Im Betrieb mit zweiter Originalablage wird die Quelldatei erst entfernt, wenn Archiv und Speicher den Empfang bestätigt haben. Diese doppelte Bestätigung setzt den Verteilerdienst voraus.
 

@@ -411,8 +411,8 @@ function nav() {
   );
 }
 function evidence(text) {
-  const words = filter.q.value.trim().split(/\s+/).filter(Boolean);
-  const lines = text
+  const words = filter.q.value.normalize("NFKC").trim().split(/\s+/).filter(Boolean);
+  const lines = text.normalize("NFKC")
     .split(/\n+/)
     .map((v) => v.trim())
     .filter(Boolean);
@@ -1264,6 +1264,7 @@ const updateLabels={
   rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.16.4":"Die Suche findet Wörter mit verbundenen Buchstaben im PDF-Text. Weitergeleitete Mails, mehrseitige TIFFs und sehr große Fotos werden verarbeitet.",
   "0.16.3":"Hinweis bei Seiten, die vermutlich gedreht liegen. Der Installer erklärt, warum er ein Passwort ablehnt.",
   "0.16.2":"Korrektur aus Issue #2.",
   "0.16.1":"Mehr Schutz vor Überlastung und beim Anmelden. Tags, die den Zugriff eines Agenten regeln, vergibt nur noch der Administrator.",

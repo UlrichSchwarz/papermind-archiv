@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .core import activate, checksum, event, norm, refkey, sync_dir, update_meta
+from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import sandbox
 
 
@@ -28,7 +28,7 @@ def suggestions(db, pages):
     lines = [
         (p["number"], line.strip())
         for p in pages
-        for line in p["text"].splitlines()
+        for line in nfkc(p["text"]).splitlines()
         if line.strip()
     ]
     invoice = False
@@ -114,11 +114,12 @@ def finish(db, doc, version, pages, warning):
     auto = False
     for key, value, page, line, rule in changes:
         previous = db.execute(
-            """SELECT decision FROM suggestions WHERE doc=? AND field=? AND value=?
-            AND decision!='open' ORDER BY version DESC LIMIT 1""",
-            (doc, key, value),
-        ).fetchone()
-        decision = previous[0] if previous else "open"
+            """SELECT decision,value FROM suggestions WHERE doc=? AND field=?
+            AND decision!='open' ORDER BY version DESC""",
+            (doc, key),
+        )
+        # Older entries can still contain ligatures.
+        decision = next((r[0] for r in previous if norm(r[1]) == norm(value)), "open")
         db.execute(
             "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,?)",
             (doc, version, key, value, page, line, rule, decision),
