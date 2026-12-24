@@ -250,3 +250,205 @@ def test_mail_day_in_local_time(store, date, day):
     doc, _ = store.ingest(BytesIO(raw), "mail.eml")
     process_one(store)
     assert store.detail(doc)["day"] == day
+
+
+def part(content, *headers):
+    return "\n".join((*headers, "", content))
+
+
+def multipart(*parts, kind="mixed", head="Subject: Rechnung\nFrom: demo@example.invalid"):
+    lines = [head, "MIME-Version: 1.0", f"Content-Type: multipart/{kind}; boundary={kind}", ""]
+    for p in parts:
+        lines += ["--" + kind, p]
+    return "\n".join([*lines, f"--{kind}--", ""])
+
+
+def text_of(store, raw):
+    doc, _ = store.ingest(BytesIO(raw if isinstance(raw, bytes) else raw.encode()), "mail.eml")
+    process_one(store)
+    detail = store.detail(doc)
+    assert detail["job"] == "done", detail["error"]
+    with store.connect() as db:
+        rows = db.execute("select text from pages where doc=? order by number", (doc,)).fetchall()
+    return " ".join(r[0] for r in rows), detail
+
+
+def names(store):
+    with store.connect() as db:
+        return [r[0] for r in db.execute("select name from documents order by id")]
+
+
+def test_unnamed_pdf_is_imported_last(store):
+    raw = multipart(
+        part("Hallo", "Content-Type: text/plain"),
+        part("Ohne Namen", "Content-Type: application/pdf"),
+        part(
+            "Mit Namen", "Content-Type: text/plain; name=a.txt", "Content-Disposition: attachment"
+        ),
+        part("Marke", "Content-Type: application/pdf", "Content-Disposition: attachment"),
+        part("Logo", "Content-Type: image/png"),
+    ).encode()
+    assert ingest_message(store, raw, {"order": 1, "scope": 1, "include": "*"}) == "pending"
+    with store.connect() as db:
+        rows = db.execute("select d.name,i.source from imports i join documents d on d.id=i.doc")
+        found = {(name, source.rsplit("/", 1)[1]) for name, source in rows}
+    # Numbers of mails imported before must not move.
+    assert found == {("a.txt", "1"), ("Anhang.pdf", "2"), ("Anhang.pdf", "3")}
+
+
+def test_damaged_attachment_does_not_hide_the_others(store):
+    def message(name):
+        return multipart(
+            part("Hallo", "Content-Type: text/plain"),
+            part(
+                "A",
+                f"Content-Type: application/pdf; name={name}",
+                "Content-Disposition: attachment",
+                "Content-Transfer-Encoding: base64",
+            ),
+            part("Gut", "Content-Type: text/plain; name=b.txt", "Content-Disposition: attachment"),
+        ).encode()
+
+    rule = {"order": 1, "scope": 1, "include": "*.pdf,*.txt"}
+    for _ in range(2):
+        with pytest.raises(ValueError, match=r"nicht eindeutig lesbar: a\.pdf"):
+            ingest_message(store, message("a.pdf"), rule)
+        assert names(store) == ["b.txt"]
+    # A damaged file the rule does not ask for is no reason to stop.
+    assert ingest_message(store, message("logo.png"), rule) == "pending"
+
+
+def test_unreadable_section_is_reported(store):
+    raw = multipart(
+        part("Hallo", "Content-Type: text/plain"),
+        part("Verloren", "Content-Type: multipart/mixed"),
+        part("Gut", "Content-Type: text/plain; name=b.txt", "Content-Disposition: attachment"),
+    ).encode()
+    with pytest.raises(ValueError, match="nicht eindeutig lesbar"):
+        ingest_message(store, raw, {"order": 1, "scope": 1, "include": "*.txt"})
+    assert names(store) == ["b.txt"]
+
+
+@pytest.mark.parametrize("line", ["Subject:   ", "Subject: Test\nFrom: =?utf-8?q?=C3?= <@", "X: 1"])
+def test_unusual_headers(store, line):
+    raw = f"{line}\nMessage-ID: <a@example.invalid>\nTo: a@\n\nInhalt\n"
+    text, detail = text_of(store, raw)
+    assert "Inhalt" in text and detail["title"].strip()
+
+
+def test_header_the_parser_cannot_read():
+    from archiv import extract
+
+    class Broken(dict):
+        def get(self, *args):
+            raise IndexError
+
+        def raw_items(self):
+            return [("SUBJECT", "Rechnung\n \udce4")]
+
+    assert extract.header(Broken(), "Subject") == "Rechnung ?"
+    assert extract.header(Broken(), "From") == ""
+
+
+def test_html_without_closed_head_and_with_cells(store):
+    raw = (
+        "Subject: Test\nContent-Type: text/html; charset=utf-8\n\n"
+        "<html><head><title>Fenstertitel</title><style>x{}</style>"
+        "<body><table><tr><td>Betrag</td><td>84,20</td></tr></table>Ende\0gut"
+    )
+    text, _ = text_of(store, raw)
+    assert "Betrag 84,20" in text and "Endegut" in text and "Fenstertitel" not in text
+
+
+def test_all_text_sections_are_searchable(store):
+    plain, html = "Content-Type: text/plain", "Content-Type: text/html"
+    inner = multipart(
+        part("Kurz", plain), part("<p>Kurzfassung</p>", html), kind="alternative", head="X: 1"
+    )
+    second = inner.replace("alternative", "anders").replace(
+        "multipart/anders", "multipart/alternative"
+    )
+    raw = multipart(
+        inner,
+        part("Mittelteil", plain),
+        second.replace("Kurz\n", "Nachtrag\n"),
+        part("<b>Fußzeile</b>", html),
+    )
+    text, _ = text_of(store, raw)
+    for word in ("Kurz", "Mittelteil", "Nachtrag", "Fußzeile"):
+        assert text.count(word) == 1, word
+    assert "Kurzfassung" not in text
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "cp1252"])
+@pytest.mark.parametrize("header", ["", "Content-Type: text/plain; charset=us-ascii\n"])
+def test_text_without_declared_charset(store, encoding, header):
+    text, _ = text_of(store, f"Subject: Test\n{header}\nKäse für 5 €\n".encode(encoding))
+    assert "Käse für 5 €" in text
+
+
+class Server(Inbox):
+    def response(self, name):
+        return name, [b"7"]
+
+
+RULE = {"order": 1, "scope": 1, "action": 3, "days": 7, "include": "*.txt"}
+
+
+def test_wrong_size_from_the_server(store):
+    class Rounded(Server):
+        def uid(self, cmd, *args):
+            if cmd == "FETCH" and args[-1] == "(RFC822.SIZE)":
+                return "OK", [b"RFC822.SIZE 1"]
+            return super().uid(cmd, *args)
+
+    assert poll(store, Rounded(), [RULE])["pending"] == 1
+
+
+def test_message_that_drops_the_connection_is_passed_over(store):
+    import imaplib
+
+    class Dropping(Server):
+        lost = False
+
+        def uid(self, cmd, *args):
+            if cmd == "SEARCH":
+                return "OK", [b"1 2"]
+            self.lost |= args[0] == b"1"
+            if self.lost:
+                raise imaplib.IMAP4.abort("weg")
+            return super().uid(cmd, *args)
+
+    counts = poll(store, Dropping(), [RULE])
+    assert counts["errors"] == 1 and not names(store)
+    counts = poll(store, Dropping(), [RULE])
+    assert counts["errors"] == 1 and counts["pending"] == 1
+    assert names(store) == ["test.txt"]
+
+
+def test_changed_account_forgets_ignored_messages(store, monkeypatch):
+    from archiv import mail
+
+    cfg = {"mode": "active", "host": "a.invalid", "user": "x", "password": "y", "rules": [RULE]}
+    used = []
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def login(self, *args):
+            return "OK", []
+
+    monkeypatch.setenv("PAPERMIND_MAIL", "x")
+    monkeypatch.setattr(mail, "accounts", lambda: {"id": cfg})
+    monkeypatch.setattr(mail, "Archive", lambda: store)
+    monkeypatch.setattr(mail, "connect", lambda cfg: Client())
+    empty = dict.fromkeys(("skip", "pending", "ready", "errors", "blocked"), 0)
+    monkeypatch.setattr(mail, "poll", lambda *a, mailbox, **k: used.append(mailbox) or empty)
+    mail.main()
+    cfg = {**cfg, "host": "b.invalid"}
+    mail.main()
+    assert len(set(used)) == 2

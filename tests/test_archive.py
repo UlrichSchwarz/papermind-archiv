@@ -145,6 +145,21 @@ def test_scanner(store, monkeypatch):
     assert verify(store.home) == 2
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Dateinamen sind dort immer UTF-8")
+def test_scanner_accepts_names_in_an_old_encoding(store):
+    folder = store.home / "testeingang"
+    folder.mkdir()
+    for name, data in ((b"R\xfcckgabe.pdf", document()), (b"d\xe4mlich.pdf", b"defekt")):
+        path = os.fsencode(folder) + b"/" + name
+        with open(path, "wb") as f:
+            f.write(data)
+        os.utime(path, (time.time() - 600,) * 2)
+    result = scan(store, folder, test_directory=True, consume=True)
+    assert sorted(doc is not None for doc, _ in result) == [False, True]
+    assert store.detail(1)["name"] == "R\ufffdckgabe.pdf"
+    assert [p.name for p in folder.iterdir()] == [os.fsdecode(b"d\xe4mlich.pdf")]
+
+
 def test_backup(store, tmp_path):
     d = add(store)
     key = pyrage.x25519.Identity.generate()
