@@ -9,6 +9,7 @@ case "${1:-}" in
   "") ;;
   *) exit 2 ;;
 esac
-"${UV:-uv}" sync --frozen --no-dev --python "${PYTHON:-/usr/bin/python3}" "${options[@]}"
+# The sandbox starts a new interpreter for every document and cannot store compiled files itself.
+"${UV:-uv}" sync --frozen --no-dev --compile-bytecode --python "${PYTHON:-/usr/bin/python3}" "${options[@]}"
 .venv/bin/python -B papermind.py --help >/dev/null
 echo "Papermind installiert."

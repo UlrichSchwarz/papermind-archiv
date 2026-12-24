@@ -217,7 +217,7 @@ Unter Debian 13 als Administrator die Abhängigkeiten installieren. Danach als e
 apt-get install python3 python3-tk tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng bubblewrap ghostscript poppler-utils
 ```
 
-Unter Linux `bash portable/install-linux.sh` ausführen. Für ein abgeschottetes Ziel zuvor den uv-Cache mit gleicher Plattform, Python-Version und uv-Version vorbereiten und `--offline` ergänzen. UV und UV_CACHE_DIR können auf lokale Installationsmedien verweisen.
+Unter Linux `bash portable/install-linux.sh` ausführen. Für ein abgeschottetes Ziel zuvor den uv-Cache mit gleicher Plattform, Python-Version und uv-Version vorbereiten und `--offline` ergänzen. UV und UV_CACHE_DIR können auf lokale Installationsmedien verweisen. Verwendet wird `/usr/bin/python3`. Ist diese Version zu alt, mit `PYTHON=/pfad/zu/python3.12` eine andere angeben.
 Unter macOS Homebrew, uv, Tesseract, Ghostscript und Python mit Tk bereitstellen und `bash scripts/setup-mac.sh` ausführen.
 Für Schlüsselprüfung und hybride Entschlüsselung werden age und age-keygen mit PQ-Unterstützung (Option -pq) im Suchpfad benötigt.
 

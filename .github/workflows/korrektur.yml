@@ -116,12 +116,14 @@ jobs:
           patch="$RUNNER_TEMP/ergebnis/korrektur.patch"
           if [ ! -s "$patch" ]; then echo "Keine Änderung."; exit 0; fi
           git apply --include='tests/*' "$patch"
-          mapfile -t files < <(git diff --name-only -- tests)
+          # New files only appear in the diff once git knows them.
+          git add --intent-to-add -- tests
+          mapfile -t files < <(git diff --name-only --diff-filter=d -- tests)
           if [ "${#files[@]}" = 0 ]; then echo "Kein neuer Test."; exit 1; fi
           code=0
           .venv/bin/python -m pytest -q -p no:cacheprovider "${files[@]}" || code=$?
           if [ "$code" != 1 ]; then echo "Der neue Test zeigt den Fehler nicht."; exit 1; fi
-          git checkout -q -- tests
+          git apply -R --include='tests/*' "$patch"
       - name: Alle Tests mit der Korrektur
         run: |
           patch="$RUNNER_TEMP/ergebnis/korrektur.patch"
