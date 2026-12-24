@@ -38,8 +38,9 @@ handle(byId("password"),"submit",async e=>{
 });
 function render(d){
   const box=node(byId("items"),"section");box.className="box";
-  node(box,"h3",d.title);
-  node(box,"p",[d.day,d.kind,d.party,...d.tags].filter(Boolean).join(" · "));
+  const heading=node(box,"h3",d.title);
+  const line=()=>[d.day,d.kind,d.party,...d.tags].filter(Boolean).join(" · ");
+  const facts=node(box,"p",line());
   const link=node(box,"a","Original herunterladen");
   link.href="/api/documents/"+d.id+"/file/original";
   if(byId("rights")){
@@ -75,8 +76,16 @@ function render(d){
     const tags=node(node(form,"label","Tags (eine Zeile pro Tag)"),"textarea");tags.value=d.tags.join("\n");
     node(form,"button","Speichern");
     handle(form,"submit",async()=>{
-      await api("/portal/edit/"+d.id,"PATCH",{revision:d.revision,title:title.value,tags:tags.value.split("\n").map(t=>t.trim()).filter(Boolean)});
-      await load();
+      if(form.inert)return;
+      form.inert=true;
+      try{
+        const change={title:title.value.trim(),tags:tags.value.split("\n").map(t=>t.trim()).filter(Boolean)};
+        await api("/portal/edit/"+d.id,"PATCH",{revision:d.revision,...change});
+        // Only this box changes. The other forms may hold unsaved input.
+        Object.assign(d,change,{revision:d.revision+1});
+        heading.textContent=d.title;facts.textContent=line();
+        byId("notice").textContent="Gespeichert.";
+      }finally{form.inert=false;}
     });
   }
 }
@@ -91,8 +100,13 @@ async function load(){
 }
 if(byId("mode"))handle(byId("mode"),"change",()=>{offset=0;return load()});
 handle(byId("find"),"submit",()=>{offset=0;return load()});
-handle(byId("prev"),"click",()=>{offset=Math.max(0,offset-20);return load()});
-handle(byId("next"),"click",()=>{offset+=20;return load()});
+async function turnPage(step){
+  const before=offset;offset=Math.max(0,offset+step);
+  byId("prev").disabled=byId("next").disabled=true;
+  try{await load()}catch(error){offset=before;byId("prev").disabled=!before;byId("next").disabled=false;throw error;}
+}
+handle(byId("prev"),"click",()=>turnPage(-20));
+handle(byId("next"),"click",()=>turnPage(20));
 const userForm=byId("userForm"), mailForm=byId("mailForm");
 function edit(form,title,values) {
   form.reset();

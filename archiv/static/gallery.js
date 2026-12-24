@@ -1,6 +1,7 @@
 "use strict";
 $("gallery").onclick = () => {
   if (view !== "all" && view !== "gallery") return reset("gallery");
+  if (!mayLeave()) return;
   clearTimeout(debounce);
   selection++;
   current = offset = 0;
