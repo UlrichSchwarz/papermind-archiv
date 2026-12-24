@@ -385,15 +385,18 @@ $("search").onclick = () => {
   filter.q.focus();
 };
 async function turnPage(step) {
-  const before = offset;
+  const before = offset, shown = result;
   offset = Math.max(0, offset + step);
   $("prev").disabled = $("next").disabled = true;
   try {
     await load();
   } catch (error) {
-    offset = before;
-    $("prev").disabled = !before;
-    $("next").disabled = false;
+    // The list may have arrived even though opening its first document failed.
+    if (result === shown) {
+      offset = before;
+      $("prev").disabled = !before;
+      $("next").disabled = false;
+    }
     throw error;
   }
 }
