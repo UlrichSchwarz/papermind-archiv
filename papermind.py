@@ -17,7 +17,7 @@ import pyrage
 from pyrage import passphrase
 
 from archiv.core import Archive, checksum
-from archiv.transfer import age_tool, verify
+from archiv.transfer import age_tool, verify, x25519_identity
 
 VERSION = Path(__file__).with_name("archiv").joinpath("templates/version.html").read_text().strip()
 KEYS = ("archive.agekey", "signing.agekey", "legacy.agekey")
@@ -62,7 +62,7 @@ def validate(files):
         if name not in files:
             continue
         if name == KEYS[2]:
-            pyrage.x25519.Identity.from_str(files[name].decode().strip())
+            x25519_identity(files[name].decode())
         else:
             require(public(files[name]).startswith(b"age1pq1"))
 
@@ -197,7 +197,11 @@ def decrypt_stream(identity, source, output):
 def restore(files, archive, target):
     require(not os.path.lexists(target) and target.parent.is_dir())
     proof = Path(str(archive) + ".sha256")
-    require(proof.stat().st_size < 4096 and checksum(archive) == proof.read_text().split()[0])
+    if proof.exists():
+        require(proof.stat().st_size < 4096 and checksum(archive) == proof.read_text().split()[0])
+    else:
+        # age itself detects any change. The proof only finds damage earlier.
+        print("Keine Prüfdatei gefunden. Wiederherstellung ohne Vorabprüfung.")
     with (
         tempfile.TemporaryDirectory(dir=target.parent) as tmp,
         archive.open("rb", buffering=0) as src,
@@ -210,7 +214,7 @@ def restore(files, archive, target):
         if hybrid:
             decrypt_stream(files[KEYS[0]], src, plain)
         else:
-            key = pyrage.x25519.Identity.from_str(files[KEYS[2]].decode().strip())
+            key = x25519_identity(files[KEYS[2]].decode())
             pyrage.decrypt_io(src, plain, [key])
         plain.seek(0)
         return receive(plain, target)

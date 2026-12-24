@@ -85,6 +85,9 @@ def main():
     if args.cmd == "keygen":
         print(keygen(args.keyfile))
         return
+    home = Path(os.environ.get("ARCHIV_HOME", Path.home() / ".dokumentenarchiv")).expanduser()
+    if args.cmd in ("verify", "backup", "export") and not (home / "archiv.sqlite").is_file():
+        raise ValueError("Datenbank fehlt.")
     store = Archive()
     if args.cmd == "examples":
         from .demo import populate
@@ -117,8 +120,9 @@ def main():
                 "DELETE FROM settings WHERE key=(SELECT 'agent_policy/'||digest FROM clients WHERE name=?)",
                 (args.name,),
             )
-            if db.execute("DELETE FROM clients WHERE name=?", (args.name,)).rowcount:
-                event(db, None, "Agent entfernt", args.name, "Nutzer")
+            if not db.execute("DELETE FROM clients WHERE name=?", (args.name,)).rowcount:
+                raise ValueError("Kein Agent mit diesem Namen.")
+            event(db, None, "Agent entfernt", args.name, "Nutzer")
     if args.cmd == "verify":
         print(verify(store.home), "Dokumente geprüft.")
     if args.cmd == "export":
@@ -128,7 +132,10 @@ def main():
             raise ValueError("Für neue Sicherungen ist ein hybrider age-Empfänger erforderlich.")
         backup(store, args.target, args.recipient)
     if args.cmd == "paperless":
-        print(paperless(store, args.directory, args.apply))
+        result = paperless(store, args.directory, args.apply)
+        print(result)
+        if args.apply and result["skipped"]:
+            sys.exit(1)
     if args.cmd == "scan":
         results = scan(
             store, args.directory, consume=args.consume, test_directory=args.test_directory

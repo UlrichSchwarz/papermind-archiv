@@ -36,6 +36,7 @@ def checksum(path):
 
 
 def sync_dir(folder):
+    """Also takes a single file."""
     fd = os.open(folder, os.O_RDONLY)
     try:
         os.fsync(fd)
@@ -191,6 +192,9 @@ class Archive:
                 for name in ("Wohnen", "Mobilität", "Gesundheit", "Steuer"):
                     label(db, "tag", name)
                 db.execute("UPDATE labels SET favorite=1 WHERE category='tag'")
+            # A restored database arrives without the journal mode from the schema.
+            db.commit()
+            db.execute("PRAGMA journal_mode=WAL")
 
     @contextlib.contextmanager
     def connect(self, write=False):

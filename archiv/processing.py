@@ -274,6 +274,7 @@ def process_one(archive):
                 if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
                     raise ValueError("Ungültige Ausgabedatei.")
                 target = folder / name
+                sync_dir(path)
                 os.replace(path, target)
                 files.append(
                     (
