@@ -37,7 +37,8 @@ def checksum(path):
 
 def sync_dir(folder):
     """Also takes a single file."""
-    fd = os.open(folder, os.O_RDONLY)
+    # Some systems only sync a file that is open for writing, and folders only for reading.
+    fd = os.open(folder, os.O_RDONLY if os.path.isdir(folder) else os.O_RDWR)
     try:
         os.fsync(fd)
     finally:
