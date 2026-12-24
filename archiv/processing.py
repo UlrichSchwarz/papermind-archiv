@@ -63,7 +63,10 @@ def suggestions(db, pages):
         )
         if m:
             invoice = True
-            add("reference", re.sub(r"(?<=\d) +(?=\d)", "", m[1]), page, line, "Rechnungsnummer")
+            # In a table header the next column title follows instead of a number.
+            if re.search(r"\d", m[1]):
+                number = re.sub(r"(?<=\d) +(?=\d)", "", m[1])
+                add("reference", number, page, line, "Rechnungsnummer")
         m = re.search(
             r"(?i)^(rechnungsdatum|belegdatum|datum|fällig(?:keit| am)?|zahlbar bis|invoice date)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})",
             line,
@@ -76,7 +79,7 @@ def suggestions(db, pages):
             except ValueError:
                 pass
         m = re.search(
-            r"(?i)^(?:gesamtbetrag|rechnungsbetrag|endbetrag|summe brutto)\s*:?\s*(?:EUR|€)?\s*(-?[\d. ]+,\d\d)\s*(€|EUR|CHF|USD)?",
+            r"(?i)^(?:gesamtbetrag|rechnungsbetrag|endbetrag|summe brutto)\s*:?\s*(?:EUR|€)?\s*(-?[\d. ]+,\d\d)(?![.,]?\d)\s*(€|EUR|CHF|USD)?",
             line,
         )
         if m:
@@ -93,6 +96,10 @@ def suggestions(db, pages):
             home = (page, line)
         for r in rules:
             if norm(r["phrase"]) in text:
+                if r["auto"]:
+                    # Otherwise the same value found without the rule would keep it from filing.
+                    same = (r["field"], norm(r["value"]))
+                    found[:] = [f for f in found if (f[0], norm(f[1])) != same]
                 add(r["field"], r["value"], page, line, f"Regel {r['id']}.{r['version']}")
     if heading and invoice and not warning:
         add("kind", "Rechnung", *heading, "Überschrift und Rechnungsnummer")
@@ -102,6 +109,40 @@ def suggestions(db, pages):
     return found
 
 
+def duplicate(db, doc, party, reference):
+    return bool(
+        party
+        and reference
+        and db.execute(
+            """SELECT 1 FROM documents WHERE party=? AND refkey=? AND id!=?
+            AND id NOT IN (SELECT doc FROM trash)""",
+            (party, refkey(reference), doc),
+        ).fetchone()
+    )
+
+
+CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
+
+
+def version_warning(db, doc, version):
+    """What finish() reported for this version, as far as it still applies."""
+    pages = db.execute(
+        "SELECT number,warning FROM pages WHERE doc=? AND version=? AND warning!='' ORDER BY number",
+        (doc, version),
+    )
+    notes = [", ".join(f"S. {number} {warning}" for number, warning in pages)]
+    if db.execute(
+        """SELECT 1 FROM suggestions WHERE doc=? AND version=? AND decision!='rejected'
+        AND field NOT IN ('tags','title') GROUP BY field HAVING count(DISTINCT value)>1""",
+        (doc, version),
+    ).fetchone():
+        notes.append(CONFLICT)
+    row = db.execute("SELECT party,reference FROM documents WHERE id=?", (doc,)).fetchone()
+    if duplicate(db, doc, *row):
+        notes.append("Mögliche Dublette")
+    return " · ".join(filter(None, notes))
+
+
 def finish(db, doc, version, pages, warning):
     d = db.execute("SELECT * FROM documents WHERE id=?", (doc,)).fetchone()
     db.executemany(
@@ -109,7 +150,16 @@ def finish(db, doc, version, pages, warning):
         [(doc, version, p["number"], p["text"], p["source"], p["warning"]) for p in pages],
     )
     changes = suggestions(db, pages)
-    meta = {"title": d["title"], "tags": []}
+    # Before the confirmation, the gallery already allows changing the title and the tags.
+    manual = db.execute(
+        "SELECT tag FROM document_tags WHERE doc=? AND origin='Manuell' ORDER BY tag", (doc,)
+    )
+    meta = {"title": d["title"], "tags": [r[0] for r in manual]}
+    own_title = d["title"] not in (
+        Path(d["name"]).stem.strip(),
+        d["party"] + " · " + d["kind"],
+        "Wiedergefundenes Original",
+    )
     conflicts = set()
     auto = False
     for key, value, page, line, rule in changes:
@@ -139,23 +189,14 @@ def finish(db, doc, version, pages, warning):
                 ).fetchone()[0]
             )
     if conflicts:
-        warning = (
-            warning + " · " if warning else ""
-        ) + "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
-    if (
-        meta.get("party")
-        and meta.get("reference")
-        and db.execute(
-            "SELECT 1 FROM documents WHERE party=? AND refkey=? AND id!=?",
-            (meta["party"], refkey(meta["reference"]), doc),
-        ).fetchone()
-    ):
+        warning = (warning + " · " if warning else "") + CONFLICT
+    if duplicate(db, doc, meta.get("party"), meta.get("reference")):
         warning = (warning + " · " if warning else "") + "Mögliche Dublette"
     if warning and d["confirmed"] and not d["version"]:
         db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
     if not d["confirmed"]:
         auto = auto and not warning and meta.get("kind") and meta.get("party") and meta.get("day")
-        if meta.get("kind") and meta.get("party"):
+        if meta.get("kind") and meta.get("party") and not own_title:
             meta["title"] = meta["party"] + " · " + meta["kind"]
         update_meta(db, doc, meta, "Regel", bool(auto))
         if auto:
@@ -274,6 +315,7 @@ def process_one(archive):
                 if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
                     raise ValueError("Ungültige Ausgabedatei.")
                 target = folder / name
+                sync_dir(path)
                 os.replace(path, target)
                 files.append(
                     (
@@ -449,7 +491,8 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
         d["party"]
         and d["refkey"]
         and db.execute(
-            "SELECT 1 FROM documents WHERE party=? COLLATE NOCASE AND refkey=? AND id!=?",
+            """SELECT 1 FROM documents WHERE party=? COLLATE NOCASE AND refkey=? AND id!=?
+            AND id NOT IN (SELECT doc FROM trash)""",
             (d["party"], d["refkey"], i),
         ).fetchone()
     ):

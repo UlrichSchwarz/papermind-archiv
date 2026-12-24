@@ -184,6 +184,10 @@ def candidate(page, number):
     return True
 
 
+def removed_note(numbers):
+    return " · Leerseite entfernt: " + ", ".join(map(str, numbers))
+
+
 def apply_decisions(original):
     """Filter a separate copy. Refuse any discrepancy in retained pages."""
     removed = json.loads(sys.argv[3])
@@ -226,11 +230,21 @@ def apply_decisions(original):
                 ):
                     raise ValueError("Seitenprüfung fehlgeschlagen.")
                 row["number"] = k
-                row["source"] += f" · Originalseite {n} von {len(rows)}"
+                row["source"] += f" · Originalseite {n} von {len(rows)}" + removed_note(removed)
                 result.append(row)
     os.replace("filtered.pdf", "ocr.pdf")
     Path("pages.json").write_text(json.dumps(result))
     Path("removed.json").write_text(json.dumps(removed))
+
+
+def header(message, name):
+    """The parser fails on some malformed headers. Show those as they were sent."""
+    try:
+        value = str(message.get(name, ""))
+    except Exception:  # noqa: BLE001
+        raw = (str(v) for k, v in message.raw_items() if k.lower() == name.lower())
+        value = " ".join(next(raw, "").split())
+    return value.encode("utf-8", "replace").decode()
 
 
 def mail_parts(src, unpack=False):
@@ -247,14 +261,17 @@ def mail_parts(src, unpack=False):
             self.out = []
 
         def handle_starttag(self, tag, attrs):
-            if tag in ("script", "style", "head"):
+            # The end tag of head is optional, so only its visible part is named here.
+            if tag in ("script", "style", "title"):
                 self.skip += 1
             if tag in ("br", "p", "div", "tr", "li"):
                 self.out.append("\n")
 
         def handle_endtag(self, tag):
-            if tag in ("script", "style", "head") and self.skip:
+            if tag in ("script", "style", "title") and self.skip:
                 self.skip -= 1
+            if tag in ("td", "th"):
+                self.out.append(" ")
 
         def handle_data(self, data):
             if not self.skip:
@@ -263,13 +280,13 @@ def mail_parts(src, unpack=False):
     if src.stat().st_size > 40 * 1024**2:
         raise ValueError("E-Mail über 40 MiB.")
     msg = BytesParser(policy=policy.default).parsebytes(src.read_bytes())
-    if not any(msg.get(k) for k in ("Subject", "From", "Date", "Message-ID")):
+    if not any(header(msg, k) for k in ("Subject", "From", "Date", "Message-ID")):
         raise ValueError("Kein gültiger Nachrichtenkopf.")
     if msg.defects:
         raise ValueError("Unvollständige E-Mail.")
-    sender = str(msg.get("From", ""))
-    subject = str(msg.get("Subject", ""))
-    stamp = str(msg.get("Date", ""))
+    sender = header(msg, "From")
+    subject = header(msg, "Subject")
+    stamp = header(msg, "Date")
     name, address = parseaddr(sender)
     try:
         sent = parsedate_to_datetime(stamp)
@@ -280,33 +297,47 @@ def mail_parts(src, unpack=False):
     except (ValueError, TypeError, OverflowError):
         day = ""
     meta = {
-        "title": subject[:240] or "E-Mail",
+        "title": subject.strip()[:240] or "E-Mail",
         "party": (name or address)[:240],
         "day": day,
         "kind": "E-Mail",
     }
     lines = [
         "Von: " + sender,
-        "An: " + str(msg.get("To", "")),
+        "An: " + header(msg, "To"),
         "Datum: " + stamp,
         "Betreff: " + subject,
         "",
     ]
     files = []
+    damaged = []
     forwarded = []
+    # Found since a later version. At the end they leave the numbers of known attachments alone.
+    late = []
+
+    def add_text(part):
+        if part.get_content_charset("us-ascii") == "us-ascii":
+            # Often missing or wrong. Real ASCII is also valid UTF-8.
+            data = part.get_payload(decode=True) or b""
+            try:
+                content = data.decode()
+            except UnicodeDecodeError:
+                content = data.decode("cp1252", "replace")
+        else:
+            try:
+                content = part.get_content()
+            except LookupError:
+                content = part.get_payload(decode=True).decode("utf-8", "replace")
+        if part.get_content_type() == "text/html":
+            parser = Plain()
+            parser.feed(content)
+            content = "".join(parser.out)
+        lines.append(content)
 
     def read_body(message):
         body = message.get_body(preferencelist=("plain", "html"))
         if body:
-            try:
-                content = body.get_content()
-            except LookupError:
-                content = body.get_payload(decode=True).decode("utf-8", "replace")
-            if body.get_content_type() == "text/html":
-                parser = Plain()
-                parser.feed(content)
-                content = "".join(parser.out)
-            lines.append(content)
+            add_text(body)
         return body
 
     def store(filename, data):
@@ -314,36 +345,54 @@ def mail_parts(src, unpack=False):
             raise ValueError("Zu viele Anhänge.")
         lines.append("Anhang: " + filename)
         files.append(filename)
-        if unpack:
+        if not data:
+            damaged.append(len(files))
+        elif unpack:
             Path(f"part-{len(files)}").write_bytes(data)
 
-    def visit(part, body):
+    def visit(part, body, alternative=False):
+        """Inside an alternative the body already carries the text of the other versions."""
         if part is body:
             return
         if part.get_content_type() == "message/rfc822" and part.is_multipart():
             forwarded.append(part)
             return
         if part.get_content_maintype() == "multipart":
+            if not part.is_multipart():
+                late.append(("Unlesbarer Nachrichtenteil.eml", None))
+                return
+            if part.get_content_subtype() == "alternative" and not alternative:
+                alternative = True
+                if not any(p is body for p in part.walk()):
+                    body = read_body(part)
             for child in part.iter_parts():
-                visit(child, body)
+                visit(child, body, alternative)
             return
         filename = part.get_filename()
+        kind = part.get_content_type()
         if not filename and not part.is_attachment():
-            return
-        filename = Path((filename or "Anhang.bin").replace(chr(92), "/")).name
+            if kind in ("text/plain", "text/html") and not alternative:
+                add_text(part)
+            if kind != "application/pdf":
+                return
         data = part.get_payload(decode=True)
-        if unpack and (data is None or part.defects):
-            raise ValueError("Anhang nicht eindeutig lesbar.")
-        store(filename, data)
+        if part.defects:
+            data = None
+        if filename or part.is_attachment():
+            default = "Anhang.pdf" if kind == "application/pdf" else "Anhang.bin"
+            store(Path((filename or default).replace(chr(92), "/")).name, data)
+        else:
+            late.append(("Anhang.pdf", data))
 
     def forwarded_file(part):
         inner = part.get_payload(0)
-        if unpack and (part.defects or inner.defects or not inner.keys()):
-            raise ValueError("Weitergeleitete Nachricht nicht eindeutig lesbar.")
-        title = str(inner.get("Subject", "")).strip()[:200] or "Weitergeleitete Nachricht"
+        title = header(inner, "Subject").strip()[:200] or "Weitergeleitete Nachricht"
         filename = Path((part.get_filename() or title.replace("/", "-")).replace(chr(92), "/")).name
         if not filename.lower().endswith(".eml"):
             filename += ".eml"
+        if unpack and (part.defects or inner.defects or not inner.keys()):
+            store(filename, None)
+            return None
         # Without refolding the bytes and their checksum stay the same on every retrieval.
         store(filename, inner.as_bytes(policy=policy.default.clone(refold_source="none")))
         return inner
@@ -354,13 +403,17 @@ def mail_parts(src, unpack=False):
     direct, forwarded = forwarded, []
     for part in direct:
         inner = forwarded_file(part)
-        lines += ["", "Weitergeleitete Nachricht", "Von: " + str(inner.get("From", ""))]
-        lines += ["Betreff: " + str(inner.get("Subject", "")), ""]
+        if inner is None:
+            continue
+        lines += ["", "Weitergeleitete Nachricht", "Von: " + header(inner, "From")]
+        lines += ["Betreff: " + header(inner, "Subject"), ""]
         visit(inner, read_body(inner))
     for part in forwarded:
         forwarded_file(part)
-    Path("mail.json").write_text(json.dumps({"meta": meta, "files": files}))
-    return "\n".join(lines)
+    for filename, data in late:
+        store(filename, data)
+    Path("mail.json").write_text(json.dumps({"meta": meta, "files": files, "damaged": damaged}))
+    return "\n".join(lines).replace(chr(0), "")
 
 
 def render_text(text):
@@ -393,7 +446,8 @@ def render_text(text):
 def image_pdf(src):
     """One PDF page per TIFF frame. Of an MPO photo only the main image is used."""
     target = Path("scan.pdf")
-    with Image.open(src) as img:
+    # From a path, Pillow maps an uncompressed TIFF and then loses its orientation.
+    with src.open("rb") as f, Image.open(f) as img:
         frames = getattr(img, "n_frames", 1)
         if frames > 1 and img.format not in ("TIFF", "MPO"):
             raise ValueError("Mehrteiliges Bild. Bitte einzeln importieren.")
@@ -408,15 +462,25 @@ def image_pdf(src):
             if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
                 raise ValueError("Zu großes Bild.")
             page = ImageOps.exif_transpose(frame)
+            if page.mode.startswith("I"):
+                # Converting 16 bit directly would turn everything above 255 white.
+                page = page.convert("I").point(lambda v: v * (1 / 257)).convert("L")
+            clear = page.has_transparency_data
             # Bilevel scans stay bilevel. As JPEG a long fax would exceed the file size limit.
-            if page.mode != "1" or scale < 1:
-                page = page.convert("RGB")
+            if page.mode != "1" or scale < 1 or clear:
+                page = page.convert("RGBA" if clear else "RGB")
             if scale < 1:
                 fit = min(1, (OCR_PIXELS / (page.width * page.height)) ** 0.5)
                 page.thumbnail((int(page.width * fit), int(page.height * fit)))
+            if clear:
+                sheet = Image.new("RGB", page.size, "white")
+                sheet.paste(page, mask=page.getchannel("A"))
+                page = sheet
             jpeg = {} if page.mode == "1" else {"quality": 95}
+            # A long receipt or screenshot has to stay below the page size limit.
+            resolution = max(300, max(page.size) * 72 / 2990)
             try:
-                page.save(target, "PDF", resolution=300, append=number > 0, **jpeg)
+                page.save(target, "PDF", resolution=resolution, append=number > 0, **jpeg)
             except OSError as exc:
                 if exc.errno != errno.EFBIG:
                     raise
@@ -524,7 +588,8 @@ def run():
         elif any(
             pdf.Rect(info["bbox"]).get_area() > page.rect.get_area() * 0.04
             for info in page.get_image_info()
-        ):
+        ) and not any(span["type"] == 3 for span in page.get_texttrace()):
+            # Hidden text (type 3) comes from an earlier recognition, which a new one would discard.
             mixed.append(page.number + 1)
     current = src
     rotations = {}
@@ -533,6 +598,10 @@ def run():
         # Normalize /Rotate before OCR so the rasterizer and text layer agree.
         with pdf.open(src) as aligned:
             changed = False
+            if aligned.is_form_pdf is not False:
+                # Turning a page would leave fields and signatures behind. The original keeps them.
+                aligned.bake(annots=False)
+                changed = True
             for number in scans + mixed:
                 page = aligned[number - 1]
                 turn, sure = orientation(page)
@@ -576,6 +645,8 @@ def run():
             "--no-progress-bar",
             "--max-image-mpixels",
             "48",
+            # Only affects this copy.
+            "--invalidate-digital-signatures",
         ]
         if mode == "force":
             args.append("--deskew")
@@ -623,6 +694,7 @@ def run():
             source += f" · automatisch um {rotations[number]}° gedreht"
         if len(keep) != len(doc):
             source += f" · Originalseite {number} von {len(doc)}"
+            source += removed_note(n + 1 for n in range(len(doc)) if n not in keep)
         result.append({"number": new_number, "text": text, "warning": warning, "source": source})
         scale = min(2.5, 1600 / max(page.rect.width, page.rect.height))
         pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False)

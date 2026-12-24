@@ -35,7 +35,10 @@ def load(home):
         limit = (cg / "memory.max").read_text().strip()
         if limit != "max":
             total = min(total, int(limit))
-        m.update(memory=total, used=int((cg / "memory.current").read_text()))
+        # The kernel frees unused file cache on demand.
+        stat = dict(line.split() for line in (cg / "memory.stat").read_text().splitlines())
+        used = int((cg / "memory.current").read_text()) - int(stat["inactive_file"])
+        m.update(memory=total, used=max(0, used))
     except (OSError, ValueError, KeyError, AttributeError, IndexError):
         pass
     return m

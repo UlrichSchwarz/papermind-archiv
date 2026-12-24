@@ -27,7 +27,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import filters
 from .contracts import Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
-from .processing import AI_REVIEW, worker
+from .processing import AI_REVIEW, version_warning, worker
 from .scanner import waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
 
@@ -819,6 +819,11 @@ def make_app(archive=None, start=True):
     @app.post("/api/documents")
     def upload(file: UploadFile, trusted: bool = Form(False)):
         doc, status = store.ingest(file.file, file.filename or "Dokument", trusted=trusted)
+        if trusted:
+            with store.connect(True) as db:
+                db.execute(
+                    "UPDATE jobs SET state='queued' WHERE doc=? AND state='quarantine'", (doc,)
+                )
         return {"id": doc, "status": status}
 
     @app.get("/api/documents/{doc}")
@@ -945,16 +950,7 @@ def make_app(archive=None, start=True):
             activate(db, doc, version)
             db.execute(
                 "UPDATE documents SET warning=? WHERE id=?",
-                (
-                    ", ".join(
-                        r[0]
-                        for r in db.execute(
-                            "SELECT warning FROM pages WHERE doc=? AND version=? AND warning!=''",
-                            (doc, version),
-                        )
-                    ),
-                    doc,
-                ),
+                (version_warning(db, doc, version), doc),
             )
             event(db, doc, "Fassung wiederhergestellt", str(version), "Nutzer")
         return detail(doc)

@@ -23,7 +23,7 @@ base=/var/lib/papermind-lxc
 unit=/etc/systemd/system/papermind.service
 user=papermind-app
 for dest in "$app" "$base" "$unit" /etc/papermind-mail.key /etc/systemd/system/papermind-mail.{service,timer}; do
-  [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "Vorhandene Installation erkannt. Abbruch."; exit 1; }
+  [[ ! -e "$dest" && ! -L "$dest" ]] || { echo "$dest ist bereits vorhanden. Entweder ist Papermind schon installiert, oder eine frühere Installation wurde abgebrochen. Vor dem Entfernen prüfen, ob in $base Dokumente liegen."; exit 1; }
 done
 if id "$user" >/dev/null 2>&1 || systemctl cat papermind.service >/dev/null 2>&1; then
   echo "Dienst oder Konto bereits vorhanden. Abbruch."; exit 1
@@ -93,6 +93,7 @@ Environment=PAPERMIND_MAIL=$base/mail
 LoadCredential=mail.key:/etc/papermind-mail.key
 ExecStart=$app/.venv/bin/python -B -m archiv.mail
 TimeoutStartSec=15min
+LimitCORE=0
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict

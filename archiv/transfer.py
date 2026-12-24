@@ -8,12 +8,13 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 import pyrage
 
-from .core import activate, checksum, event, label, sync_dir, tags, update_meta
+from .core import LIMIT, activate, checksum, event, label, sync_dir, tags, update_meta
 from .filters import ZONE
 
 
@@ -55,7 +56,7 @@ def verify(home):
             raise ValueError("Unvollständige Originale.")
         for path, sha in db.execute("SELECT path,sha FROM files"):
             if checksum(file_inside(home, path)) != sha:
-                raise ValueError("Dateiprüfung fehlgeschlagen.")
+                raise ValueError("Dateiprüfung fehlgeschlagen: " + path)
         return db.execute("SELECT count(*) FROM documents").fetchone()[0]
     finally:
         db.close()
@@ -134,6 +135,13 @@ def age_tool(name="age"):
     raise RuntimeError("age mit Unterstützung für Post-Quanten-Schlüssel fehlt.")
 
 
+def x25519_identity(text):
+    """Accept the bare key and the file of age-keygen, which starts with comments."""
+    lines = (line.strip() for line in text.splitlines())
+    key = next((line for line in lines if line.startswith("AGE-SECRET-KEY-1")), "")
+    return pyrage.x25519.Identity.from_str(key)
+
+
 def keygen(target):
     """Create a fresh hybrid identity without printing the secret."""
     subprocess.run(
@@ -161,12 +169,22 @@ def backup(store, target, recipient):
     with tempfile.TemporaryDirectory(dir=store.home / "tmp") as work:
         work = Path(work)
         snap, files = snapshot(store, work)
+        # The unencrypted copy and the result exist side by side for a moment.
+        size = sum(file_inside(store.home, path).stat().st_size for path, _ in files)
+        size += snap.stat().st_size + 64 * 1024**2
+        same = work.stat().st_dev == target.parent.stat().st_dev
+        for folder, need in ((work, size * (1 + same)), (target.parent, size)):
+            if shutil.disk_usage(folder).free < need:
+                raise ValueError(
+                    f"Zu wenig freier Speicherplatz in {folder.parent if folder == work else folder}."
+                    f" Benötigt werden etwa {need // 1024**2} MiB."
+                )
         with tarfile.open(work / "snapshot.tar", "w") as tar:
             tar.add(snap, arcname="archiv.sqlite")
             for path, sha in files:
                 src = file_inside(store.home, path)
                 if checksum(src) != sha:
-                    raise ValueError("Abbruch wegen falscher Prüfsumme.")
+                    raise ValueError("Abbruch wegen falscher Prüfsumme: " + path)
                 tar.add(src, arcname=path, recursive=False)
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             tmpfile = Path(tmp) / "backup.age"
@@ -183,7 +201,19 @@ def backup(store, target, recipient):
                     pyrage.encrypt_io(f, out, [key])
                 out.flush()
                 os.fsync(out.fileno())
-            os.link(tmpfile, target)
+            proof = Path(tmp) / "proof"
+            proof.write_text(f"{checksum(tmpfile)}  {target.name}\n")
+            sync_dir(proof)
+            try:
+                os.link(tmpfile, target)
+            except FileExistsError:
+                raise
+            except OSError:
+                # Network shares and exFAT know no hard links.
+                if target.exists():
+                    raise
+                tmpfile.rename(target)
+            proof.rename(str(target) + ".sha256")
             sync_dir(target.parent)
 
 
@@ -209,7 +239,7 @@ def restore(source, target, keyfile):
                     stderr=subprocess.DEVNULL,
                 )
             else:
-                key = pyrage.x25519.Identity.from_str(Path(keyfile).read_text().strip())
+                key = x25519_identity(Path(keyfile).read_text())
                 pyrage.decrypt_io(f, out, [key])
         with tarfile.open(tmp / "snapshot.tar", "r") as tar:
             for entry in tar:
@@ -221,9 +251,13 @@ def restore(source, target, keyfile):
                 tar.extract(entry, home, filter="data")
         n = verify(home)
         db = sqlite3.connect(home / "archiv.sqlite")
-        with db:
-            db.execute("UPDATE jobs SET state='queued' WHERE state='working'")
-        db.close()
+        try:
+            if db.execute("PRAGMA user_version").fetchone()[0] > 5:
+                raise ValueError("Die Sicherung benötigt eine neuere Programmversion.")
+            with db:
+                db.execute("UPDATE jobs SET state='queued' WHERE state='working'")
+        finally:
+            db.close()
         home.rename(target)
     return n
 
@@ -272,7 +306,20 @@ def paperless(store, directory, apply=False):
                 db.execute(
                     "INSERT OR IGNORE INTO legacy_labels VALUES (?,?,?)", (category, old_id, name)
                 )
-    result = {"documents": len(docs), "archives": 0, "imported": 0, "existing": 0}
+    left_out = {
+        "documents.note": "Notizen",
+        "documents.customfieldinstance": "Eigene Felder",
+        "documents.storagepath": "Speicherpfade",
+    }
+    result = {
+        "documents": len(docs),
+        "archives": 0,
+        "imported": 0,
+        "existing": 0,
+        "skipped": [],
+        "ignored": dict(Counter(left_out[r["model"]] for r in records if r["model"] in left_out)),
+    }
+    seen = set()
     for r in docs:
         f = r["fields"]
         orig = file_inside(base, r["__exported_file_name__"])
@@ -289,6 +336,20 @@ def paperless(store, directory, apply=False):
             "party": labels["party", f["correspondent"]] if f.get("correspondent") else "",
             "tags": [labels["tag", t] for t in f.get("tags", [])],
         }
+        sha = checksum(orig)
+        with store.connect() as db:
+            known = db.execute(
+                "SELECT legacy_id,confirmed FROM documents WHERE sha=?", (sha,)
+            ).fetchone()
+        reason = ""
+        if orig.stat().st_size > LIMIT:
+            reason = "Datei größer als 100 MiB."
+        elif sha in seen or (known and known[0] != r["pk"] and (known[0] is not None or known[1])):
+            reason = "Original bereits mit anderer Zuordnung vorhanden. Manuell vergleichen."
+        if reason:
+            result["skipped"].append({"id": r["pk"], "title": meta["title"], "reason": reason})
+            continue
+        seen.add(sha)
         if not apply:
             continue
         with orig.open("rb") as stream:
@@ -316,6 +377,8 @@ def paperless(store, directory, apply=False):
                 shutil.copyfile(archive, dst)
                 if checksum(dst) != checksum(archive):
                     raise ValueError("Archivfassung unvollständig.")
+                sync_dir(dst)
+                sync_dir(dst.parent)
                 db.execute(
                     "INSERT INTO files VALUES (?,?,?,?,?,?)",
                     (
@@ -416,6 +479,7 @@ def reimport(source, target):
                             if not dest.exists():
                                 with src.open("rb") as stream, dest.open("xb") as out:
                                     shutil.copyfileobj(stream, out)
+                                sync_dir(dest)
                                 dest.chmod(0o400)
                             if checksum(dest) != row["sha"] or dest.stat().st_size != row["size"]:
                                 raise ValueError("Prüfsumme oder Größe abweichend.")

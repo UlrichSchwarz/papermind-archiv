@@ -39,13 +39,18 @@ def ingest_message(store, raw, rule):
             return "skip"
         patterns = [s.strip().casefold() for s in (rule.get("include") or "*").split(",")]
         items = []
+        damaged = []
         if rule["scope"] in (2, 3):
             items.append((src, "Nachricht.eml", 0))
         if rule["scope"] in (1, 3):
             for i, name in enumerate(data["files"], 1):
-                if any(fnmatchcase(name.casefold(), p) for p in patterns):
+                wanted = any(fnmatchcase(name.casefold(), p) for p in patterns)
+                # A damaged message can hide any file the rule asks for.
+                if i in data["damaged"] and (wanted or name.lower().endswith(".eml")):
+                    damaged.append(name)
+                elif wanted:
                     items.append((folder / f"part-{i}", Path(name).name, i))
-        if not items:
+        if not items and not damaged:
             return "skip"
         ready = True
         blocked = False
@@ -82,6 +87,8 @@ def ingest_message(store, raw, rule):
                 if not removed and (not job or job[0] != "done"):
                     ready = False
                     blocked |= bool(job) and job[0] in ("error", "quarantine")
+        if damaged:
+            raise ValueError("Anhang nicht eindeutig lesbar: " + ", ".join(damaged)[:300])
         return "ready" if ready else "blocked" if blocked else "pending"
 
 
@@ -152,7 +159,8 @@ def poll(store, client, rules, *, ack=False, mailbox=""):
                 if size > 40 * 1024**2:
                     raise ValueError("Nachricht zu groß.")
                 raw = checked(client.uid("FETCH", uid, "(BODY.PEEK[])"))[0][1]
-                if not isinstance(raw, bytes) or len(raw) != size:
+                # Some servers only estimate the size. imaplib itself checks the announced length.
+                if not isinstance(raw, bytes) or not raw:
                     raise ValueError("Abruf unvollständig.")
                 status = ingest_message(store, raw, rule)
                 if validity and status == "skip":
@@ -170,8 +178,12 @@ def poll(store, client, rules, *, ack=False, mailbox=""):
                     with store.connect(True) as db:
                         db.execute("delete from settings where key=?", (retry,))
             except (OSError, imaplib.IMAP4.abort):
-                # The connection or the storage failed, not this message.
+                # The connection or the storage failed. In case this message is the reason,
+                # the next run starts with the one after it.
                 counts["errors"] += 1
+                if validity:
+                    postpone(store, retry, tries, "errors")
+                return counts
             except (ValueError, RuntimeError, IndexError, TypeError, imaplib.IMAP4.error):
                 counts["errors"] += 1
                 if validity:
@@ -356,9 +368,9 @@ def main():
         try:
             with connect(cfg) as client:
                 checked(client.login(cfg["user"], cfg["password"]))
-                counts = poll(
-                    store, client, cfg["rules"], ack=True, mailbox="" if uid == "legacy" else uid
-                )
+                # Another server or user reuses message numbers.
+                mailbox = "" if uid == "legacy" else "/".join((uid, cfg["host"], cfg["user"]))
+                counts = poll(store, client, cfg["rules"], ack=True, mailbox=mailbox)
             text = f"{counts['ready']} übernommen · {counts['pending']} in Bearbeitung"
             if counts["blocked"]:
                 text = (

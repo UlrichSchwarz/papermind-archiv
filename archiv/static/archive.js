@@ -35,7 +35,8 @@ const stages = {
   quarantine: "Verarbeitung gesperrt",
   error: "Prüfung erforderlich",
 };
-const initial = location.hash.match(/^#doc-(\d+)(?:-page-(\d+))?$/);
+const linked = () => location.hash.match(/^#doc-(\d+)(?:-page-(\d+))?$/);
+const initial = linked();
 let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashboard" ? "dashboard" : location.hash === "#kurzfassungen" ? "summaries" : location.hash === "#fotos" ? "photos" : "all",
   current = Number(initial?.[1]) || 0,
   page = Number(initial?.[2]) || 1,
@@ -45,10 +46,20 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   doc,
   result,
   editing = false,
+  unsaved = false,
+  saved = 0,
   request = 0,
   selection = 0,
   messageTimer,
   debounce;
+function mayLeave() {
+  if (unsaved && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
+  unsaved = false;
+  return true;
+}
+window.addEventListener("beforeunload", (e) => {
+  if (unsaved) e.preventDefault();
+});
 function failure(message, technical = "") {
   return Object.assign(Error(message), { technical });
 }
@@ -117,6 +128,8 @@ async function api(url, method = "GET", body) {
     );
   });
   if (r.status === 401) {
+    if (unsaved)
+      throw failure("Deine Sitzung ist abgelaufen. Kopiere deine Eingaben aus dem Formular, lade die Seite neu und melde dich an.");
     location.href = "/login";
     throw failure("Bitte erneut anmelden.");
   }
@@ -223,7 +236,8 @@ async function info() {
 function empty(text, desc) {
   return '<div class="empty"><h2>' + esc(text) + "</h2>" + esc(desc) + "</div>";
 }
-async function load(id = 0, focusPage = 0) {
+// A background call names the selection it started from. It must not replace what the user does meanwhile.
+async function load(id = 0, focusPage = 0, background = 0) {
   const n = ++request;
   if(view==="dashboard"){
     securityStatus();
@@ -300,7 +314,7 @@ async function load(id = 0, focusPage = 0) {
       thumb.src = base(d.id) + "/file/preview-1?small=true";
       b.prepend(thumb);
     }
-    b.onclick = () => openDoc(d.id, d.page || 1, true);
+    b.onclick = () => { if (mayLeave()) openDoc(d.id, d.page || 1, true); };
     list.append(b);
   }
   if (!r.items.length)
@@ -310,6 +324,7 @@ async function load(id = 0, focusPage = 0) {
         : "Keine Treffer",
       filtered ? "Suchbegriff oder Filter ändern." : "",
     );
+  if (unsaved || (background && (editing || modal.open || background !== selection))) return;
   const target =
     r.items.find((d) => d.id === id) ||
     (id && !filtered && view === "all" ? null : r.items[0]);
@@ -318,9 +333,10 @@ async function load(id = 0, focusPage = 0) {
       target.id,
       focusPage && target.id === id ? focusPage : target.page || 1,
       false,
+      background,
     );
   else if (id && !filtered && view === "all")
-    await openDoc(id, focusPage || 1, false);
+    await openDoc(id, focusPage || 1, false, background);
   else {
     selection++;
     current = 0;
@@ -333,12 +349,13 @@ async function load(id = 0, focusPage = 0) {
     );
   }
 }
-async function refresh(id = current, p = page) {
+async function refresh(id = current, p = page, background = 0) {
   await info();
-  await load(id, p);
+  await load(id, p, background);
 }
 function searchView() { return view === "gallery" ? "gallery" : "all"; }
 function reset(next, tag = "", preset = null) {
+  if (!mayLeave()) return;
   if (next === "gallery" || view === "gallery") {
     selection++;
     current = 0;
@@ -367,14 +384,24 @@ $("search").onclick = () => {
   reset("all");
   filter.q.focus();
 };
-$("prev").onclick = () => {
-  offset -= 50;
-  load();
-};
-$("next").onclick = () => {
-  offset += 50;
-  load();
-};
+async function turnPage(step) {
+  const before = offset, shown = result;
+  offset = Math.max(0, offset + step);
+  $("prev").disabled = $("next").disabled = true;
+  try {
+    await load();
+  } catch (error) {
+    // The list may have arrived even though opening its first document failed.
+    if (result === shown) {
+      offset = before;
+      $("prev").disabled = !before;
+      $("next").disabled = false;
+    }
+    throw error;
+  }
+}
+$("prev").onclick = () => turnPage(-50);
+$("next").onclick = () => turnPage(50);
 $("filterButton").onclick = () => {
   $("filterRow").hidden = !$("filterRow").hidden;
   $("filterButton").setAttribute("aria-expanded", !$("filterRow").hidden);
@@ -389,7 +416,7 @@ form.oninput = e => {
   clearTimeout(debounce);
   offset = 0;
   debounce = setTimeout(() => {
-    editing = false;
+    if (!unsaved) editing = false;
     load();
   }, 180);
 };
@@ -542,16 +569,17 @@ function bindReview(panel,d){
   };
 }
 
-async function openDoc(id, num = 1, clicked = false) {
+async function openDoc(id, num = 1, clicked = false, background = 0) {
   const n = ++selection;
   const d = await api(base(id));
-  if (n !== selection) return;
-  if (current !== id || clicked) editing = false;
+  if (n !== selection || (background && (editing || modal.open))) return;
+  if (background && current === id && page === num && JSON.stringify(d) === JSON.stringify(doc)) return;
+  if (current !== id || clicked) editing = unsaved = false;
   current = id;
   doc = d;
   page = Math.max(1, Math.min(num, d.pages.length));
   const data = d.pages.length ? await api(base(id) + "/pages/" + page) : null;
-  if (n !== selection) return;
+  if (n !== selection || (background && (editing || modal.open))) return;
   history.replaceState(null, "", "#doc-" + id + "-page-" + page);
   document
     .querySelectorAll(".item")
@@ -724,7 +752,7 @@ async function openDoc(id, num = 1, clicked = false) {
       try{
         await api(base(id) + "/retry", "POST");
         if(current!==id||!button.isConnected)return;
-        editing=false;
+        editing=unsaved=false;
         await refresh(id,page);
       }catch(error){
         button.disabled=false;
@@ -735,13 +763,19 @@ async function openDoc(id, num = 1, clicked = false) {
   if ($("version")) {
     $("version").value = d.version;
     $("version").onchange = async (e) => {
-      await api(base(id) + "/version/" + e.target.value, "POST");
+      try {
+        if (!mayLeave()) throw failure("Speichere zuerst deine Änderungen.");
+        await api(base(id) + "/version/" + e.target.value, "POST");
+      } catch (error) {
+        e.target.value = d.version;
+        throw error;
+      }
       refresh(id, page);
     };
   }
   panel
     .querySelectorAll(".similar")
-    .forEach((b) => (b.onclick = () => openDoc(Number(b.dataset.ref))));
+    .forEach((b) => (b.onclick = () => { if (mayLeave()) openDoc(Number(b.dataset.ref)); }));
   catalog.clients.forEach((c, i) => {
     const select = $("grant" + i);
     select.value = Object.hasOwn(d.grants, c)
@@ -754,13 +788,17 @@ async function openDoc(id, num = 1, clicked = false) {
       select.after("Über Einstellungen → Agenten geregelt");
       return;
     }
+    let granted = select.value;
     select.onchange = async () => {
-      await api(
-        base(id) +
-          "/grant?" +
-          new URLSearchParams({ client: c, level: select.value }),
-        "PUT",
-      );
+      const level = select.value;
+      try {
+        await api(base(id) + "/grant?" + new URLSearchParams({ client: c, level }), "PUT");
+        granted = level;
+      } catch (error) {
+        // Never show a right as withdrawn while the server still grants it.
+        select.value = granted;
+        throw error;
+      }
       notice("Freigabe gespeichert.");
     };
   });
@@ -887,7 +925,7 @@ function bindEditor(d) {
       b.type = "button";
       b.textContent = t + " ×";
       b.onclick = () => {
-        editing = true;
+        editing = unsaved = true;
         chosen.delete(t);
         draw();
       };
@@ -912,8 +950,15 @@ function bindEditor(d) {
       !/rechnung|mahnung/i.test(f.elements.kind.value) && !d.amount && !d.due;
   };
   f.elements.kind.oninput();
-  f.oninput = () => (editing = true);
+  f.oninput = () => (editing = unsaved = true);
+  f.elements.note.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    // The first button of the form would file the document instead.
+    e.preventDefault();
+    f.requestSubmit(f.querySelector('[value="held"]'));
+  };
   $("hold").onclick = () => {
+    editing = true;
     $("reason").hidden = false;
     f.elements.note.focus();
   };
@@ -924,6 +969,8 @@ function bindEditor(d) {
   );
   f.onsubmit = async (e) => {
     e.preventDefault();
+    // The next document appears at the same place. A double click must not confirm it unseen.
+    if (f.inert || Date.now() - saved < 600) return;
     add();
     const state = e.submitter?.value || "filed";
     if(state==="filed" && f.querySelector('[value="filed"]').disabled){
@@ -932,14 +979,20 @@ function bindEditor(d) {
     }
     const values = Object.fromEntries(new FormData(f));
     if (state === "filed") values.note = "";
-    await api(base(d.id), "PUT", {
-      ...values,
-      state,
-      tags: [...chosen],
-      revision: d.revision,
-    });
-    editing = false;
-    await refresh(view === "inbox" ? 0 : d.id, page);
+    f.inert = true;
+    try {
+      await api(base(d.id), "PUT", {
+        ...values,
+        state,
+        tags: [...chosen],
+        revision: d.revision,
+      });
+      editing = unsaved = false;
+      await refresh(view === "inbox" ? 0 : d.id, page);
+      saved = Date.now();
+    } finally {
+      f.inert = false;
+    }
     notice(state === "held" ? "Zurückgestellt." : "Angaben gespeichert.");
   };
 }
@@ -950,18 +1003,28 @@ $("add").onclick = () => {
   );
   $("upload").onsubmit = async (e) => {
     e.preventDefault();
-    const button = e.submitter;
+    if (!mayLeave()) return;
+    const upload = e.target, button = e.submitter, trusted = $("trusted").checked;
     button.disabled = true;
-    const results = [];
-    try {
-      for (const file of $("files").files) {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("trusted", $("trusted").checked);
+    const results = [], failed = [];
+    for (const file of [...$("files").files]) {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("trusted", trusted);
+      try {
         results.push(await api("/api/documents", "POST", fd));
+      } catch (error) {
+        failed.push(file.name + ": " + error.message);
       }
-    } finally {
-      button.disabled = false;
+    }
+    button.disabled = false;
+    const report = results.map((r) => r.status + " · D-" + r.id)
+      .concat(failed.length ? ["Nicht importiert · " + failed.join(" · ")] : []).join(", ");
+    if (!results.length) throw failure(report);
+    // The user may have opened something else meanwhile.
+    if (!upload.isConnected || unsaved) {
+      notice(report);
+      return;
     }
     modal.close();
     form.reset();
@@ -971,7 +1034,7 @@ $("add").onclick = () => {
     offset = 0;
     editing = false;
     await refresh(results[0].id, 1);
-    notice(results.map((r) => r.status + " · D-" + r.id).join(", "));
+    notice(report);
   };
 };
 function periodText(key) {
@@ -1211,10 +1274,20 @@ async function init() {
     if (view==="dashboard" || editing || modal.open || $("viewer").open || document.hidden) return;
     const state = JSON.stringify(await api("/api/status"));
     if (editing || modal.open) return;
-    if (catalog.busy || previous !== state) await refresh(current, page);
+    if (catalog.busy || previous !== state) await refresh(current, page, selection);
     previous = state;
   }, 3000);
 }
+window.onhashchange = async () => {
+  const target = linked();
+  if (!target) return;
+  if (!mayLeave()) {
+    history.replaceState(null, "", "#doc-" + current + "-page-" + page);
+    return;
+  }
+  if (view === "dashboard" || view === "gallery") await reset("all");
+  await openDoc(Number(target[1]), Number(target[2]) || 1, true);
+};
 let sample, logPages = [0], logNext, dashRequest = 0;
 const decimal = (n, digits=0) => n.toLocaleString("de-DE",{maximumFractionDigits:digits});
 const sizeGiB = n => decimal(n/1073741824,2) + " GiB";
@@ -1264,6 +1337,7 @@ const updateLabels={
   rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.16.6":"Eingaben gehen nicht mehr verloren, und ein Doppelklick bestätigt kein zweites Dokument. Eigene Titel und Tags bleiben bei erneuter Erkennung erhalten. Signierte PDFs, transparente Bilder und Mails mit beschädigten Anhängen werden verarbeitet. Sicherung und Paperless-Import melden, was fehlt.",
   "0.16.5":"Die Installation mit Docker Compose funktioniert, mit HEIC, Office-Dateien und verschlüsselter Sicherung.",
   "0.16.4":"Die Suche findet Wörter mit verbundenen Buchstaben im PDF-Text. Weitergeleitete Mails, mehrseitige TIFFs und sehr große Fotos werden verarbeitet.",
   "0.16.3":"Hinweis bei Seiten, die vermutlich gedreht liegen. Der Installer erklärt, warum er ein Passwort ablehnt.",

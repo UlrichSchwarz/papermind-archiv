@@ -36,7 +36,9 @@ def checksum(path):
 
 
 def sync_dir(folder):
-    fd = os.open(folder, os.O_RDONLY)
+    """Also takes a single file."""
+    # Some systems only sync a file that is open for writing, and folders only for reading.
+    fd = os.open(folder, os.O_RDONLY if os.path.isdir(folder) else os.O_RDWR)
     try:
         os.fsync(fd)
     finally:
@@ -191,6 +193,9 @@ class Archive:
                 for name in ("Wohnen", "Mobilität", "Gesundheit", "Steuer"):
                     label(db, "tag", name)
                 db.execute("UPDATE labels SET favorite=1 WHERE category='tag'")
+            # A restored database arrives without the journal mode from the schema.
+            db.commit()
+            db.execute("PRAGMA journal_mode=WAL")
 
     @contextlib.contextmanager
     def connect(self, write=False):
@@ -414,7 +419,7 @@ class Archive:
                 r[0]
                 for r in db.execute(
                     """SELECT id FROM documents WHERE id!=? AND party=? AND party!=''
-             AND refkey=? AND refkey!=''""",
+             AND refkey=? AND refkey!='' AND id NOT IN (SELECT doc FROM trash)""",
                     (doc, row["party"], row["refkey"]),
                 )
             ]

@@ -27,6 +27,8 @@ def scan(store, directory, *, consume=False, test_directory=False):
         for path in source.iterdir():
             if path.is_symlink() or path.suffix.lower() != ".pdf" or not path.is_file():
                 continue
+            # Names from old devices are not always UTF-8, and the database takes nothing else.
+            label = Path(os.fsencode(path).decode("utf-8", "replace"))
             try:
                 before = identity(path)
                 if time.time() - before[3] / 1e9 < 180:
@@ -49,13 +51,13 @@ def scan(store, directory, *, consume=False, test_directory=False):
                     with store.connect() as db:
                         imported = db.execute(
                             "SELECT doc FROM imports WHERE source=? AND sha=? AND doc IS NOT NULL LIMIT 1",
-                            (str(path), sha),
+                            (str(label), sha),
                         ).fetchone()
                     if imported and not consume:
                         continue
                     sandbox(Path(work), local, check=True)
                     with local.open("rb") as f:
-                        doc, status = store.ingest(f, path.name, str(path), expected=sha)
+                        doc, status = store.ingest(f, label.name, str(label), expected=sha)
                     if consume:
                         with store.connect() as db:
                             if checksum(store.original(db, doc)) != sha:
@@ -77,11 +79,11 @@ def scan(store, directory, *, consume=False, test_directory=False):
                 with store.connect(True) as db:
                     previous = db.execute(
                         "SELECT status FROM imports WHERE source=? ORDER BY id DESC LIMIT 1",
-                        (str(path),),
+                        (str(label),),
                     ).fetchone()
                     if not previous or previous[0] != msg:
                         db.execute(
-                            "INSERT INTO imports(source,status) VALUES (?,?)", (str(path), msg)
+                            "INSERT INTO imports(source,status) VALUES (?,?)", (str(label), msg)
                         )
                 results.append((None, msg))
     return results
