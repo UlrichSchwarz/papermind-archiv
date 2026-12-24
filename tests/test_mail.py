@@ -318,6 +318,15 @@ def test_damaged_attachment_does_not_hide_the_others(store):
     assert ingest_message(store, message("logo.png"), rule) == "pending"
 
 
+def test_empty_attachment_does_not_hide_the_others(store):
+    raw = message_from_bytes(message(), policy=policy.default)
+    raw.add_attachment(b"", maintype="application", subtype="pdf", filename="leer.pdf")
+    raw.add_attachment(b"Gut", maintype="text", subtype="plain", filename="gut.txt")
+    with pytest.raises(ValueError, match=r"nicht eindeutig lesbar: leer\.pdf"):
+        ingest_message(store, raw.as_bytes(), {"order": 1, "scope": 1, "include": "*"})
+    assert names(store) == ["test.txt", "gut.txt"]
+
+
 def test_unreadable_section_is_reported(store):
     raw = multipart(
         part("Hallo", "Content-Type: text/plain"),

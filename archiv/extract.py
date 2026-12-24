@@ -341,7 +341,7 @@ def mail_parts(src, unpack=False):
             raise ValueError("Zu viele Anhänge.")
         lines.append("Anhang: " + filename)
         files.append(filename)
-        if data is None:
+        if not data:
             damaged.append(len(files))
         elif unpack:
             Path(f"part-{len(files)}").write_bytes(data)
