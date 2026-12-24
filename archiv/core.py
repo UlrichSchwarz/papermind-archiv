@@ -414,7 +414,7 @@ class Archive:
                 r[0]
                 for r in db.execute(
                     """SELECT id FROM documents WHERE id!=? AND party=? AND party!=''
-             AND refkey=? AND refkey!=''""",
+             AND refkey=? AND refkey!='' AND id NOT IN (SELECT doc FROM trash)""",
                     (doc, row["party"], row["refkey"]),
                 )
             ]
