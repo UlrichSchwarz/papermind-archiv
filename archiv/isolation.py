@@ -82,6 +82,11 @@ def sandbox(
     elif scanner:
         cmd.append("scanner")
     deps = [Path(sys.prefix), Path(sys.base_prefix)]
+    if os.path.islink(sys.executable):
+        # uv links the interpreter through another link. Inside, only the target would exist.
+        home = Path(os.readlink(sys.executable)).parent.parent
+        if home.is_absolute() and home.resolve() == Path(sys.base_prefix).resolve():
+            deps.append(home)
     if tess.is_dir():
         deps.append(tess.absolute())
     if sys.platform == "darwin":

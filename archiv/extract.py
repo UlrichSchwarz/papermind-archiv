@@ -184,6 +184,10 @@ def candidate(page, number):
     return True
 
 
+def removed_note(numbers):
+    return " · Leerseite entfernt: " + ", ".join(map(str, numbers))
+
+
 def apply_decisions(original):
     """Filter a separate copy. Refuse any discrepancy in retained pages."""
     removed = json.loads(sys.argv[3])
@@ -226,7 +230,7 @@ def apply_decisions(original):
                 ):
                     raise ValueError("Seitenprüfung fehlgeschlagen.")
                 row["number"] = k
-                row["source"] += f" · Originalseite {n} von {len(rows)}"
+                row["source"] += f" · Originalseite {n} von {len(rows)}" + removed_note(removed)
                 result.append(row)
     os.replace("filtered.pdf", "ocr.pdf")
     Path("pages.json").write_text(json.dumps(result))
@@ -393,7 +397,8 @@ def render_text(text):
 def image_pdf(src):
     """One PDF page per TIFF frame. Of an MPO photo only the main image is used."""
     target = Path("scan.pdf")
-    with Image.open(src) as img:
+    # From a path, Pillow maps an uncompressed TIFF and then loses its orientation.
+    with src.open("rb") as f, Image.open(f) as img:
         frames = getattr(img, "n_frames", 1)
         if frames > 1 and img.format not in ("TIFF", "MPO"):
             raise ValueError("Mehrteiliges Bild. Bitte einzeln importieren.")
@@ -408,15 +413,25 @@ def image_pdf(src):
             if frame.width * frame.height > Image.MAX_IMAGE_PIXELS:
                 raise ValueError("Zu großes Bild.")
             page = ImageOps.exif_transpose(frame)
+            if page.mode.startswith("I"):
+                # Converting 16 bit directly would turn everything above 255 white.
+                page = page.convert("I").point(lambda v: v * (1 / 257)).convert("L")
+            clear = page.has_transparency_data
             # Bilevel scans stay bilevel. As JPEG a long fax would exceed the file size limit.
-            if page.mode != "1" or scale < 1:
-                page = page.convert("RGB")
+            if page.mode != "1" or scale < 1 or clear:
+                page = page.convert("RGBA" if clear else "RGB")
             if scale < 1:
                 fit = min(1, (OCR_PIXELS / (page.width * page.height)) ** 0.5)
                 page.thumbnail((int(page.width * fit), int(page.height * fit)))
+            if clear:
+                sheet = Image.new("RGB", page.size, "white")
+                sheet.paste(page, mask=page.getchannel("A"))
+                page = sheet
             jpeg = {} if page.mode == "1" else {"quality": 95}
+            # A long receipt or screenshot has to stay below the page size limit.
+            resolution = max(300, max(page.size) * 72 / 2990)
             try:
-                page.save(target, "PDF", resolution=300, append=number > 0, **jpeg)
+                page.save(target, "PDF", resolution=resolution, append=number > 0, **jpeg)
             except OSError as exc:
                 if exc.errno != errno.EFBIG:
                     raise
@@ -524,7 +539,8 @@ def run():
         elif any(
             pdf.Rect(info["bbox"]).get_area() > page.rect.get_area() * 0.04
             for info in page.get_image_info()
-        ):
+        ) and not any(span["type"] == 3 for span in page.get_texttrace()):
+            # Hidden text (type 3) comes from an earlier recognition, which a new one would discard.
             mixed.append(page.number + 1)
     current = src
     rotations = {}
@@ -533,6 +549,10 @@ def run():
         # Normalize /Rotate before OCR so the rasterizer and text layer agree.
         with pdf.open(src) as aligned:
             changed = False
+            if aligned.is_form_pdf is not False:
+                # Turning a page would leave fields and signatures behind. The original keeps them.
+                aligned.bake(annots=False)
+                changed = True
             for number in scans + mixed:
                 page = aligned[number - 1]
                 turn, sure = orientation(page)
@@ -576,6 +596,8 @@ def run():
             "--no-progress-bar",
             "--max-image-mpixels",
             "48",
+            # Only affects this copy.
+            "--invalidate-digital-signatures",
         ]
         if mode == "force":
             args.append("--deskew")
@@ -623,6 +645,7 @@ def run():
             source += f" · automatisch um {rotations[number]}° gedreht"
         if len(keep) != len(doc):
             source += f" · Originalseite {number} von {len(doc)}"
+            source += removed_note(n + 1 for n in range(len(doc)) if n not in keep)
         result.append({"number": new_number, "text": text, "warning": warning, "source": source})
         scale = min(2.5, 1600 / max(page.rect.width, page.rect.height))
         pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False)
