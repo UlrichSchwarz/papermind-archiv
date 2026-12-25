@@ -1,11 +1,106 @@
+import base64
+import hashlib
+import io
+import json
 import secrets
+import tarfile
+import urllib.error
+import urllib.request
+import urllib.response
+from email.message import Message
 
 import pytest
 from fastapi.testclient import TestClient
 
 import papermind as pm
 from archiv.web import ph
+from portable import modules
 from portable.setup import setup
+
+
+def module_lock(root, name="@group/lib", version="1.2.3"):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        entry = tarfile.TarInfo("package/lib.js")
+        entry.size = 2
+        tar.addfile(entry, io.BytesIO(b"ok"))
+    data = buffer.getvalue()
+    proof = base64.b64encode(hashlib.sha512(data).digest()).decode()
+    (root / "modules.json").write_text(json.dumps({name: [version, proof]}))
+    return data
+
+
+def test_module_redirect(tmp_path, monkeypatch):
+    module_lock(tmp_path)
+    calls = []
+
+    def redirect(self, req):
+        calls.append(req.full_url)
+        assert len(calls) == 1
+        headers = Message()
+        headers["Location"] = "/other"
+        res = urllib.response.addinfourl(io.BytesIO(), headers, req.full_url, 302)
+        res.msg = "Found"
+        return res
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", redirect)
+    with pytest.raises(urllib.error.HTTPError) as err:
+        modules.install(tmp_path, offline=False)
+    assert err.value.code == 302
+    assert calls == [modules.REGISTRY + "@group/lib/-/lib-1.2.3.tgz"]
+    assert not (tmp_path / "packages").exists()
+    assert not (tmp_path / "vendor").exists()
+
+
+def test_module_integrity_and_offline(tmp_path, monkeypatch):
+    payload = module_lock(tmp_path)
+    calls = []
+
+    def download(self, req):
+        calls.append(req.full_url)
+        res = urllib.response.addinfourl(io.BytesIO(payload), Message(), req.full_url, 200)
+        res.msg = "OK"
+        return res
+
+    monkeypatch.setattr(urllib.request.HTTPSHandler, "https_open", download)
+    with pytest.raises(FileNotFoundError):
+        modules.install(tmp_path, offline=True)
+    modules.install(tmp_path, offline=False)
+    dest = tmp_path / "vendor/@group/lib/lib.js"
+    assert dest.read_bytes() == b"ok"
+    dest.unlink()
+    modules.install(tmp_path, offline=True)
+    assert dest.read_bytes() == b"ok"
+    dest.unlink()
+    (tmp_path / "packages/lib-1.2.3.tgz").write_bytes(b"invalid")
+    with pytest.raises(SystemExit):
+        modules.install(tmp_path, offline=True)
+    assert not dest.exists()
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("name, version", [("../lib", "1.2.3"), ("lib", "1.2.3/extra")])
+def test_module_lock_paths(tmp_path, name, version):
+    module_lock(tmp_path, name, version)
+    with pytest.raises(ValueError):
+        modules.install(tmp_path, offline=True)
+
+
+def test_module_symlinks(tmp_path):
+    data = module_lock(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    cache = tmp_path / "packages"
+    cache.symlink_to(other, target_is_directory=True)
+    with pytest.raises(ValueError):
+        modules.install(tmp_path, offline=True)
+    cache.unlink()
+    cache.mkdir()
+    (cache / "lib-1.2.3.tgz").write_bytes(data)
+    (tmp_path / "vendor").symlink_to(other, target_is_directory=True)
+    with pytest.raises(ValueError):
+        modules.install(tmp_path, offline=True)
+    assert not list(other.iterdir())
 
 
 @pytest.fixture
