@@ -218,6 +218,30 @@ def test_locked_reader(store):
     assert login(app, "locked", NEW_PASSWORD).get("/portal/search").status_code == 200
 
 
+def test_update_request(store, tmp_path, monkeypatch):
+    from archiv import dashboard
+
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    assert admin.post("/api/update/install").status_code == 400
+    (tmp_path / "request").mkdir()
+    (tmp_path / "status.json").write_text('{"installed": "0.17.0"}')
+    monkeypatch.setattr(dashboard.request_update, "__defaults__", (tmp_path,))
+    data = {"login": "test", "password": PASSWORD, "role": "editor", "create": True, "active": True}
+    assert admin.put("/portal/account", json=data).status_code == 200
+    editor = login(app, "test", PASSWORD)
+    assert editor.post("/api/update/install").status_code == 403
+    assert TestClient(app).post("/api/update/install").status_code == 401
+    assert admin.post("/api/update/install", headers={"X-CSRF": "falsch"}).status_code == 403
+    other = {"Origin": "https://example.org"}
+    assert admin.post("/api/update/install", headers=other).status_code == 403
+    assert admin.post("/api/update/other").status_code == 422
+    assert not any((tmp_path / "request").iterdir())
+    assert admin.post("/api/update/install").status_code == 200
+    assert [p.name for p in (tmp_path / "request").iterdir()] == ["install"]
+
+
 def test_operations_report(store, tmp_path):
     import json
     import time

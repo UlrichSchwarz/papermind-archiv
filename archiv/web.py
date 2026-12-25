@@ -751,6 +751,16 @@ def make_app(archive=None, start=True):
 
         return operations(store)
 
+    @app.post("/api/update/{action}")
+    def update(action: Literal["check", "install"]):
+        from .dashboard import request_update
+
+        request_update(action)
+        if action == "install":
+            with store.connect(True) as db:
+                event(db, None, "Aktualisierung angefordert", actor="Nutzer")
+        return {"ok": True}
+
     @app.get("/api/dashboard")
     def dashboard_data(category: str = "", before: int = 0):
         from .dashboard import dashboard

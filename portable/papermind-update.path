@@ -1,0 +1,7 @@
+[Unit]
+Description=Papermind – Wunsch aus dem Dashboard entgegennehmen
+[Path]
+PathExists=/var/lib/papermind-update/request/install
+PathExists=/var/lib/papermind-update/request/check
+[Install]
+WantedBy=paths.target

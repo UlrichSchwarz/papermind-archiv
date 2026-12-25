@@ -1334,9 +1334,10 @@ const updateLabels={
   preflight:"Vorprüfung läuft", backup:"Sicherung läuft", "backup-verified":"Sicherung geprüft",
   installing:"Installation läuft", installed:"Installiert", "rolled-back":"Zurück zur vorherigen Version",
   "install-failed":"Installation fehlgeschlagen", failed:"Installation fehlgeschlagen",
-  rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
+  stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.17.0":"Im LXC lässt sich eine neue Version mit einem Befehl oder über das Dashboard installieren. Vorher werden Programm und Datenbank gesichert. Startet die neue Version nicht, kommt die vorherige zurück.",
   "0.16.7":"Sicherheitsupdate. Präparierte Dokumente, viele gleichzeitige Anmeldungen und viele offene Verbindungen können den Dienst nicht mehr lahmlegen. Beim Ändern des Passworts ist die Zahl der Versuche begrenzt.",
   "0.16.6":"Eingaben gehen nicht mehr verloren, und ein Doppelklick bestätigt kein zweites Dokument. Eigene Titel und Tags bleiben bei erneuter Erkennung erhalten. Signierte PDFs, transparente Bilder und Mails mit beschädigten Anhängen werden verarbeitet. Sicherung und Paperless-Import melden, was fehlt.",
   "0.16.5":"Die Installation mit Docker Compose funktioniert, mit HEIC, Office-Dateien und verschlüsselter Sicherung.",
@@ -1401,11 +1402,16 @@ function renderOperations(result){
   const noReport={title:"Kein aktueller Bericht vom Server",
     what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
     step:"Warte einige Minuten. Bleibt der Hinweis bestehen, prüfe, ob der Server läuft."};
+  const own=result?.updates;
+  if(own)renderUpdates(own,current,version,stamp,line);
   if(!host){
-    backup.dataset.state=update.dataset.state="stale";
-    $("backupTitle").textContent=$("updateNote").textContent=absent;
+    if(!own)update.dataset.state="stale";
+    backup.dataset.state="stale";
+    $("backupTitle").textContent=absent;
     $("backupNote").textContent="Sicherung nicht bestätigt";
     explainPanel($("backupDetails"),[noReport],"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
+    if(own)return;
+    $("updateNote").textContent=absent;
     explainPanel($("updateDetails"),[noReport],version+"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
     return;
   }
@@ -1473,6 +1479,7 @@ function renderOperations(result){
     (drillLate?'<p class="attention">Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.</p>':"")+
     (drill?.state==="ok"?'<small>Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.</small>':"")+
     '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf);
+  if(own)return;
   update.dataset.state=!known?"stale":failed?"alarm":!host.update_timer?"stale":host.queued?"pending":"ok";
   $("updateNote").textContent=!known?absent:failed?(last && last.state!=="installed"?label:"Updatefehler"):
     !host.update_timer?"Automatik ausgeschaltet":host.queued?host.queued+" wartet auf Installation":"Automatik aktiv";
@@ -1498,11 +1505,76 @@ function renderOperations(result){
       ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>Noch keine automatischen Installationen.</small>")+
     "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf);
 }
+// Installations made with install.sh. A click only leaves a request, the server does the rest.
+let updateWish=null;
+function renderUpdates(u,current,version,stamp,line){
+  const parts=v=>v.split(".").map(Number);
+  const newer=(a,b)=>{const x=parts(a),y=parts(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false};
+  const last=u.history[0], running=["preflight","backup","installing"].includes(last?.state);
+  // The page still belongs to the former version when the new one is already running.
+  if(updateWish && u.installed && u.installed!==current && !running){location.reload();return}
+  if(updateWish && !u.requested && !running && Date.now()-updateWish>8000)updateWish=null;
+  const busy=running||u.requested||!!updateWish;
+  const available=u.latest && newer(u.latest,current);
+  const failed=["rolled-back","install-failed"].includes(last?.state);
+  const box=$("updateBox");
+  box.dataset.state=busy||available?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
+  $("updateNote").textContent=running?updateLabels[last.state]:busy?"Anfrage läuft":
+    available?"v"+u.latest+" ist verfügbar":failed?updateLabels[last.state]:u.error?"Suche prüfen":
+    u.checked?"Aktuell":"Noch nicht gesucht";
+  const problems=[];
+  if(!busy && failed)problems.push({title:"Letztes Update hat nicht geklappt",
+    what:last.state==="rolled-back"?"Version "+last.version+" ist nicht sauber gestartet. Papermind hat die vorherige Version samt Datenbank wiederhergestellt.":
+      "Die Aktualisierung auf Version "+last.version+" ist fehlgeschlagen.",
+    step:last.state==="rolled-back"?"Du kannst normal weiterarbeiten. Prüfe die zuletzt hochgeladenen Dokumente im Eingang.":"Prüfe den Dienst auf dem Server."});
+  else if(!busy && u.error)problems.push({title:"Aktualisierung angehalten",what:u.error,
+    step:"Versuche es später erneut. Papermind läuft in der bisherigen Version weiter."});
+  explainPanel($("updateDetails"),problems,version+
+    line("Letzte Suche",u.checked?stamp(u.checked):"Noch nicht gesucht")+
+    (u.kept.length?line("Von Hand angepasst, nicht ersetzt",u.kept.join(", "),true):"")+
+    '<h3>Installationsverlauf</h3>'+
+    (u.history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state]||"Unbekannt",
+      ["rolled-back","install-failed","stopped"].includes(r.state))).join("")||"<small>Noch keine Aktualisierungen.</small>")+
+    "<small>Papermind fragt einmal täglich bei GitHub nach einer neuen Version. Vor der Installation sichert es Programm und Datenbank. Startet die neue Version nicht, kommt die vorherige zurück.</small>");
+  const offer=document.createElement("div");
+  offer.className="updateOffer";
+  const text=document.createElement("p");
+  text.textContent=running?(last.state==="preflight"?"Version "+last.version+" wird vorbereitet. Du kannst so lange weiterarbeiten.":
+    updateLabels[last.state]+". Papermind ist gleich kurz nicht erreichbar."):
+    busy?"Der Server bearbeitet die Anfrage.":
+    available?"Version "+u.latest+" ist verfügbar.":u.checked?"Papermind ist aktuell.":"Noch nicht nach einer neuen Version gesucht.";
+  offer.append(text);
+  const button=(label,action,primary)=>{
+    const b=document.createElement("button");
+    b.type="button";b.textContent=label;b.disabled=busy;
+    if(primary)b.className="primary";
+    b.onclick=()=>askForUpdate(action,u.latest);
+    offer.append(b);
+  };
+  if(available)button("Version "+u.latest+" installieren","install",true);
+  button("Jetzt suchen","check");
+  $("updateDetails").prepend(offer);
+  clearTimeout(updateTimer);
+  if(busy)updateTimer=setTimeout(operationsStatus,3000);
+}
+let updateTimer;
+async function askForUpdate(action,latest){
+  if(action==="install" && !confirm("Version "+latest+" jetzt installieren?\n\nDie Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden."))return;
+  try {
+    await api("/api/update/"+action,"POST");
+    updateWish=Date.now();
+  } catch(e) {notice(e.message,e.technical)}
+  operationsStatus();
+}
 let opsRequest=0;
 async function operationsStatus(){
   const requestId=++opsRequest;
   let result;
-  try {result=await api("/api/operations");} catch {result=null;}
+  try {result=await api("/api/operations");} catch {
+    // The server restarts during an update. Keep the last report and ask again.
+    if(updateWish){clearTimeout(updateTimer);updateTimer=setTimeout(operationsStatus,3000);return}
+    result=null;
+  }
   if(requestId===opsRequest)renderOperations(result);
 }
 

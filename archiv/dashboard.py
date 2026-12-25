@@ -184,12 +184,54 @@ def pdfa_summary(store):
     return counts
 
 
-def operations(store, source=Path("/run/papermind-status/operations.json")):
+UPDATES = Path("/var/lib/papermind-update")
+
+
+def updates(folder):
+    """Report of the update program that install.sh sets up. Missing on every other system."""
+    import json
+    import re
+
+    pattern = r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}"
+    try:
+        data = json.loads((folder / "status.json").read_bytes())
+        report = {
+            "installed": data.get("installed", ""),
+            "latest": data.get("latest", ""),
+            "checked": int(data.get("checked", 0)),
+            "error": str(data.get("error", ""))[:300],
+            "kept": [str(name)[:80] for name in data.get("kept", [])][:8],
+            "history": [
+                {"version": h["version"], "state": str(h["state"])[:30], "at": int(h["at"])}
+                for h in data.get("history", [])[:6]
+            ],
+            "requested": any((folder / "request" / n).exists() for n in ("install", "check")),
+        }
+        versions = [report["installed"], report["latest"]] + [
+            h["version"] for h in report["history"]
+        ]
+        if not all(v == "" or re.fullmatch(pattern, v) for v in versions):
+            return None
+        return report
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def request_update(action, folder=UPDATES):
+    """Leave a wish. The update program decides alone which version it installs."""
+    if updates(folder) is None:
+        raise ValueError(
+            "Auf diesem Server ist die Aktualisierung im Dashboard nicht eingerichtet."
+        )
+    (folder / "request" / action).touch(mode=0o600)
+
+
+def operations(store, source=Path("/run/papermind-status/operations.json"), folder=UPDATES):
     """Only numeric observations and tightly restricted state values reach the UI."""
     import json
     import re
 
-    result = {"pdfa": pdfa_summary(store), "host": None}
+    result = {"pdfa": pdfa_summary(store), "host": None, "updates": updates(folder)}
     try:
         if source.stat().st_size > 16384:
             return result

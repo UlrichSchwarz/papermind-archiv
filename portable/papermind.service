@@ -22,6 +22,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 ReadWritePaths=/var/lib/papermind-lxc
+# The web application can only ask for an update here. The folder belongs to the update service.
+ReadWritePaths=-/var/lib/papermind-update/request
 PrivateTmp=yes
 StandardOutput=null
 StandardError=null
