@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf" content="{{csrf}}"><title>Papermind</title>
+<meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/archive.js"></script>
 <script defer src="/static/gallery.js"></script>
 </head>
@@ -31,6 +31,7 @@
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>
+<a href="/portal#nameView">Name</a>
 <a href="/portal#passwordView">Mein Passwort</a>
 {% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
 <a href="/#{{key}}" data-config="{{key}}">{{label}}</a>
@@ -43,7 +44,7 @@
 </aside>
 <main>
 <header class="row">
-<div><h1 id="heading">Papermind</h1><div id="summary" class="muted"></div></div>
+<div><h1 id="heading">{{ archive_name or 'Papermind' }}</h1><div id="summary" class="muted"></div></div>
 <div class="actions">
 <button id="review" hidden>Eingang prüfen</button>
 <button id="add" class="primary"><span aria-hidden="true">＋</span> Importieren</button>

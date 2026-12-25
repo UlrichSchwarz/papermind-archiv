@@ -1,4 +1,4 @@
 <div class="brand">
-  <img src="/static/archiv.svg" alt="" width="32" height="32"><span class="wordmark" role="img" aria-label="Papermind"><b>Paper</b><span>mind</span></span>
-  <span class="environment" title="Installierte Papermind-Version">{% if demo %}Demo · {% endif %}v{% include "version.html" %}</span>
+  <img src="/static/archiv.svg" alt="" width="32" height="32">{% if archive_name %}<span class="wordmark own">{{ archive_name }}</span>{% else %}<span class="wordmark" role="img" aria-label="Papermind"><b>Paper</b><span>mind</span></span>{% endif %}
+  <span class="environment" title="Installierte Papermind-Version">{% if archive_name %}Papermind {% endif %}{% if demo %}Demo · {% endif %}v{% include "version.html" %}</span>
 </div>

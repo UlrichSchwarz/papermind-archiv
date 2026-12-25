@@ -690,10 +690,19 @@ if(aiForm){
     }finally{button.disabled=false}
   });
 }
+const nameForm=byId("nameForm");
+if(nameForm)handle(nameForm,"submit",async()=>{
+  const button=nameForm.querySelector("button");
+  button.disabled=true;
+  try{
+    await api("/portal/name","PUT",{name:nameForm.elements.name.value});
+    location.reload();
+  }finally{button.disabled=false}
+});
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -701,7 +710,7 @@ async function navigate(){
     if(link.hash==="#"+target)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
-  userForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  userForm?.reset();nameForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
   if(target==="scanner")await loadScanner(true);
   if(target==="agents")await loadAgents();
   else clearKey();
