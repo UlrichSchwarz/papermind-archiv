@@ -24,7 +24,7 @@ Video und Bilder zeigen ein Beispielarchiv mit erfundenen Belegen.
 
 Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrekturen mit separaten Dateien. So lässt sich ein Scan lesbarer machen, ohne die eingegangene Datei zu verändern.
 
-[Dokumente verwalten](#dokumente-verwalten) · [Sicherheit](#sicherheit) · [Post-Quanten-Verschlüsselung](#post-quanten-verschlüsselung) · [Sicherungen](#sicherungen-und-wiederanlauf) · [Installation](#schnellstart-im-lxc) · [Dashboard](#dashboard)
+[Dokumente verwalten](#dokumente-verwalten) · [Sicherheit](#sicherheit) · [Post-Quanten-Verschlüsselung](#post-quanten-verschlüsselung) · [Sicherungen](#sicherungen-und-wiederanlauf) · [Installation](#schnellstart-im-lxc) · [Aktualisieren](Aktualisieren.md) · [Dashboard](#dashboard)
 
 **Was ist nach der Installation verfügbar?** Der LXC-Installer richtet die Webanwendung, die lokale Datenbank, OCR und den IMAP-Abruf ein. Ein Postfach muss zuerst konfiguriert werden. Die folgenden Abschnitte kennzeichnen Funktionen, die separate Dienste, Programme oder Schlüssel brauchen. Ein fehlender Prüfbericht ist keine Bestätigung der Sicherheit.
 
@@ -188,12 +188,7 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 
 - **Im Dashboard:** Der Bereich **Updates** zeigt, wenn es eine neue Version gibt. Als Administrator auf **Version … installieren** klicken und bestätigen. Die Vorbereitung dauert einige Minuten, danach ist Papermind kurz nicht erreichbar und verlangt eine neue Anmeldung.
 - **Im Terminal des LXC:** Als root `papermind-update` eingeben. `papermind-update pruefen` sucht nur nach einer neuen Version.
-- **Einmalig von einer älteren Version aus:** Auf dem eigenen Rechner im Ordner Papermind die neue Version holen und übertragen. MEIN-LXC ist derselbe SSH-Alias wie bei der Installation. Danach stehen Knopf und Befehl bereit.
-
-  ```sh
-  git pull
-  bash install.sh --update MEIN-LXC
-  ```
+- **Einmalig von einer Version vor 0.17.0 aus:** Die [Anleitung zum Aktualisieren](Aktualisieren.md) führt Schritt für Schritt durch Sicherung, Update und Prüfung. Sie beschreibt den Weg über die Proxmox-Konsole, vom Proxmox-Host, von einem Rechner im lokalen Netz und mit Docker.
 
 **Was dabei geschieht.** Die neue Version entsteht zuerst in einem eigenen Ordner, während die bisherige weiterläuft. Danach wartet das Update, bis kein Dokument mehr verarbeitet wird, hält Papermind an und sichert Programm, Datenbank und Dienstdateien. Startet die neue Version nicht sauber, kommen die vorherige Version und ihre Datenbank automatisch zurück. Das gilt auch nach einem Stromausfall mitten im Wechsel. Von Hand geänderte Dienstdateien bleiben unverändert und werden gemeldet.
 
@@ -292,7 +287,7 @@ echo "PAPERMIND_APPARMOR=papermind" > .env
   docker compose run --rm -v /pfad/sicherung:/sicherung papermind .venv/bin/python -m archiv backup /sicherung/kopie.age age1pq1…
   ```
 
-- **Aktualisieren:** Der Knopf im Dashboard steht mit Docker nicht zur Verfügung, weil der Container dafür Zugriff auf den ganzen Rechner bräuchte. Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Aktualisieren:** Der Knopf im Dashboard steht mit Docker nicht zur Verfügung, weil der Container dafür Zugriff auf den ganzen Rechner bräuchte. Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. [Schritt für Schritt mit Sicherung und Rückweg](Aktualisieren.md#docker). Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
 - **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
 - **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
 
