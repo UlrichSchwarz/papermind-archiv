@@ -25,7 +25,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import filters
-from .contracts import Document, Identifier, Pages, Results, Search, Selection
+from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .processing import AI_REVIEW, version_warning, worker
 from .scanner import waiting_scans
@@ -652,7 +652,11 @@ def make_app(archive=None, start=True):
 
     @app.get("/login")
     def login_page(request: Request):
-        return templates.TemplateResponse(request, "login.html", {"error": "", "demo": demo})
+        with store.connect() as db:
+            name = ArchiveName.load(db)
+        return templates.TemplateResponse(
+            request, "login.html", {"error": "", "demo": demo, "archive_name": name}
+        )
 
     @app.post("/login")
     def login(
@@ -663,6 +667,7 @@ def make_app(archive=None, start=True):
         now = time.time()
         with store.connect() as db:
             row = db.execute("SELECT value FROM settings WHERE key='password'").fetchone()
+            name = ArchiveName.load(db)
             username = username.strip()
             other = (
                 db.execute(
@@ -695,6 +700,7 @@ def make_app(archive=None, start=True):
                     "error": "Benutzername oder Passwort ist falsch.",
                     "demo": demo,
                     "username": username,
+                    "archive_name": name,
                 },
                 status_code=401,
             )
@@ -720,8 +726,12 @@ def make_app(archive=None, start=True):
     def index(request: Request):
         if request.state.session[2] != account:
             return RedirectResponse("/portal", 303)
+        with store.connect() as db:
+            name = ArchiveName.load(db)
         return templates.TemplateResponse(
-            request, "index.html", {"csrf": request.state.csrf, "demo": demo}
+            request,
+            "index.html",
+            {"csrf": request.state.csrf, "demo": demo, "archive_name": name},
         )
 
     @app.get("/api/status")

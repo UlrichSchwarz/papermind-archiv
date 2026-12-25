@@ -1045,6 +1045,8 @@ aside .brand img {grid-row:1 / 3;width:30px;height:30px}
 aside .brand .environment {grid-column:2;padding:0;border:0;font-size:11px}
 aside .wordmark {font-size:clamp(20px,1.58vw,24px)}
 .wordmark span {background:none;color:#b5baff;font-weight:350}
+.wordmark.own {font-weight:650;letter-spacing:-.02em;white-space:normal;overflow-wrap:anywhere}
+aside .brand {grid-template-columns:30px minmax(0,auto)}
 #settings::after {content:"⌄";margin-left:auto;color:var(--muted)}
 #settings[aria-expanded=true]::after {transform:rotate(180deg)}
 .subnav {border-left:1px solid var(--stroke);margin:3px 0 7px 20px;padding-left:8px}

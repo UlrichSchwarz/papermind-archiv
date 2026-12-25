@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Contract(BaseModel):
@@ -29,6 +29,28 @@ class LocalAI(Contract):
             return self.minutes * 60
         size = sum(pages > limit for limit in AI_PAGE_LIMITS[:-1])
         return AI_MINUTES[self.profile][size] * 60
+
+
+class ArchiveName(Contract):
+    """Shown instead of Papermind. An empty name restores the default."""
+
+    name: str = Field(default="", max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def readable(cls, value):
+        value = " ".join(value.split())
+        if len(value) > 40:
+            raise ValueError("Der Name darf höchstens 40 Zeichen lang sein.")
+        # Control and direction characters could make the name look like something else.
+        if not value.isprintable():
+            raise ValueError("Der Name enthält unsichtbare Zeichen. Tippe ihn bitte neu ein.")
+        return "" if value == "Papermind" else value
+
+    @classmethod
+    def load(cls, db):
+        row = db.execute("SELECT value FROM settings WHERE key='archive_name'").fetchone()
+        return row[0] if row else ""
 
 
 class Search(Contract):

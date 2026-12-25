@@ -7,11 +7,11 @@ from typing import Annotated, Literal
 from argon2.exceptions import VerificationError
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from . import mail, scanner
-from .contracts import AI_MINUTES, AI_PAGE_LIMITS, LocalAI
+from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
 
@@ -119,6 +119,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
             clients = (
                 [r[0] for r in db.execute("select name from clients")] if login == account else []
             )
+            name = ArchiveName.load(db)
         return templates.TemplateResponse(
             request,
             "portal.html",
@@ -128,6 +129,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 "csrf": request.state.csrf,
                 "users": users,
                 "clients": clients,
+                "archive_name": name,
             },
         )
 
@@ -274,6 +276,30 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 (item.model_dump_json(),),
             )
         return item
+
+    @app.put("/portal/name")
+    async def save_name(request: Request):
+        try:
+            name = ArchiveName.model_validate_json(await request.body()).name
+        except ValidationError as exc:
+            reason = exc.errors()[0].get("ctx", {}).get("error")
+            raise HTTPException(400, str(reason or "Der Name ist ungültig.")) from None
+
+        def save():
+            with store.connect(True) as db:
+                if name == ArchiveName.load(db):
+                    return
+                if name:
+                    db.execute(
+                        "INSERT OR REPLACE INTO settings(key,value) VALUES('archive_name',?)",
+                        (name,),
+                    )
+                else:
+                    db.execute("DELETE FROM settings WHERE key='archive_name'")
+                event(db, None, "Name geändert", name or "Papermind", "Nutzer")
+
+        await run_in_threadpool(save)
+        return {"name": name}
 
     @app.get("/portal/scanner")
     def scanner_status():

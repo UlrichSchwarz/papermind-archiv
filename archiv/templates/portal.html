@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf" content="{{csrf}}"><title>Einstellungen · Papermind</title>
+<meta name="csrf" content="{{csrf}}"><title>Einstellungen · {{ archive_name or 'Papermind' }}</title>
 <link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><script defer src="/static/portal.js"></script></head>
 <body class="portal"><div class="shell">
 <aside>{% include 'brand.html' %}
@@ -15,6 +15,7 @@
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>
+<a href="/portal#nameView">Name</a>
 <a href="/portal#passwordView">Mein Passwort</a>
 {% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
 <a href="/#{{key}}" data-config="{{key}}">{{label}}</a>
@@ -34,6 +35,12 @@
 <label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
 <button>Speichern und abmelden</button></form></section>
 {% if admin %}
+<section id="nameView" hidden>
+<h1>Name</h1><p>Gib diesem Papermind einen eigenen Namen, zum Beispiel um mehrere Installationen zu unterscheiden.</p>
+<form method="post" class="box editor" id="nameForm">
+<label>Angezeigter Name<input name="name" maxlength="40" placeholder="Papermind" autocomplete="off" value="{{ archive_name or '' }}"></label>
+<small>Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.</small>
+<footer><button class="primary">Speichern</button></footer></form></section>
 <section id="users" hidden>
 <header><h1>Benutzer</h1><button class="primary" id="newUser">＋ Benutzer anlegen</button></header>
 <p>{{users|length}} zusätzliche Konten · Zugriff nur auf freigegebene Dokumente</p>
@@ -115,7 +122,7 @@
 <div id="agentGraph" class="agentGraph">
 <div class="networkHub" id="networkHub" hidden>
 <img src="/static/archiv.svg" width="38" height="38" alt="">
-<strong>Paper<b>mind</b></strong>
+<strong>{% if archive_name %}{{ archive_name }}{% else %}Paper<b>mind</b>{% endif %}</strong>
 <small id="networkSummary"></small>
 </div>
 <div id="agentList" aria-label="Angebundene Agenten"></div>

@@ -10,7 +10,7 @@ from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
 from archiv.processing import process_one
-from archiv.web import make_app, ph, set_password
+from archiv.web import make_app, ph, set_password, templates
 
 ADMIN_PASSWORD = secrets.token_urlsafe(24)
 PASSWORD = secrets.token_urlsafe(24)
@@ -940,6 +940,68 @@ def test_local_ai_timeout(store):
         assert [cfg.seconds(n) // 60 for n in (1, 5, 6, 20, 21, 50, 51, 200)] == (
             [7, 7, 10, 10, 13, 13, 16, 16] if auto else [11] * 8
         )
+
+
+def test_archive_name(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin, visitor = login(app, "archiv", ADMIN_PASSWORD), TestClient(app)
+    url = "/portal/name"
+    version = templates.env.get_template("version.html").render()
+
+    def pages():
+        return [visitor.get("/login").text, admin.get("/").text, admin.get("/portal").text]
+
+    def saved():
+        with store.connect() as db:
+            return [
+                r[0] for r in db.execute("SELECT detail FROM events WHERE action='Name geändert'")
+            ]
+
+    assert all('aria-label="Papermind"' in page for page in pages())
+    assert visitor.put(url, json={"name": "Fremd"}).status_code == 401
+    assert admin.put(url, json={"name": "  Büro <b>&  Privat "}).json() == {
+        "name": "Büro <b>& Privat"
+    }
+    for page in pages():
+        assert "Büro &lt;b&gt;&amp; Privat</title>" in page and "Büro <b>" not in page
+        assert 'aria-label="Papermind"' not in page
+        # The updater recognizes a started version by this text.
+        assert f"v{version.strip()}<" in page
+    failed = visitor.post("/login", data={"username": "archiv", "password": "falsch"})
+    assert failed.status_code == 401 and "Büro &lt;b&gt;" in failed.text
+    for bad in ("x" * 41, "Büro\u202eoreP", "a\x00b"):
+        answer = admin.put(url, json={"name": bad})
+        assert answer.status_code == 400 and "Der Name" in answer.json()["detail"]
+    assert admin.put(url, json={"name": 5}).status_code == 400
+    assert "Büro &lt;b&gt;" in visitor.get("/login").text
+    # Saving the same name again is not a change.
+    admin.put(url, json={"name": "Büro <b>& Privat"})
+    assert saved() == ["Büro <b>& Privat"]
+    # Another start of the program, for example after an update, keeps the name.
+    assert "Büro &lt;b&gt;" in TestClient(make_app(store, False)).get("/login").text
+    assert admin.put(url, json={"name": " "}).json() == {"name": ""}
+    assert all('aria-label="Papermind"' in page for page in pages())
+    assert saved() == ["Büro <b>& Privat", "Papermind"]
+
+
+def test_name_is_set_by_the_owner_only(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    admin.put(
+        "/portal/account",
+        json={
+            "login": "leser",
+            "role": "reader",
+            "active": True,
+            "password": PASSWORD,
+            "create": True,
+        },
+    )
+    reader = login(app, "leser", PASSWORD)
+    assert reader.put("/portal/name", json={"name": "Fremd"}).status_code == 403
+    assert 'id="nameForm"' not in reader.get("/portal").text
 
 
 def test_guided_agent_access(store):

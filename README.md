@@ -53,6 +53,10 @@ Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfa
 
 Unter **Einstellungen → Scannereingang** zeigt ein verbundener Verteiler den aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen.
 
+### Eigener Name
+
+Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.
+
 ### Lokale KI und Langzeitarchivierung
 
 Unter **Einstellungen → Lokale KI** können Administratoren die Wartezeit für die Einordnung neuer Scans und E-Mail-Importe einstellen. Die Verbindung zum lokalen Dienst muss auf dem Server eingerichtet sein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
