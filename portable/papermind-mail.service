@@ -1,0 +1,21 @@
+[Unit]
+Description=Papermind IMAP
+ConditionPathExists=/var/lib/papermind-lxc/data/archiv.sqlite
+After=network-online.target papermind.service
+[Service]
+Type=oneshot
+User=papermind-app
+Group=papermind-app
+WorkingDirectory=/opt/papermind-lxc
+Environment=ARCHIV_HOME=/var/lib/papermind-lxc/data
+Environment=PAPERMIND_MAIL=/var/lib/papermind-lxc/mail
+LoadCredential=mail.key:/etc/papermind-mail.key
+ExecStart=/opt/papermind-lxc/.venv/bin/python -B -m archiv.mail
+TimeoutStartSec=15min
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/papermind-lxc/data

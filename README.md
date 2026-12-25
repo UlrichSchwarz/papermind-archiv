@@ -145,7 +145,7 @@ Der Befehl `python -m archiv backup` verlangt für neue Sicherungen einen hybrid
 | Sicherung der Signaturschlüssel | Private Signaturschlüssel werden separat mit einem eigenen hybriden age-Empfänger verschlüsselt. Diese Sicherung zusätzlich zum Archivbackup aufbewahren. |
 | Notfallpaket | Bündelt die verfügbaren Entschlüsselungs- und öffentlichen Prüfschlüssel für einen Gerätewechsel. Paket, Passwort und aktuelle Sicherung getrennt und unabhängig vom bisherigen Rechner verwahren. |
 | Wiederanlaufprobe | Der optionale Dienst prüft die jüngste Sicherungsdatei gegen ihre Prüfsumme. Für die vollständige Testwiederherstellung erzeugt er eine zusätzliche Sicherung mit einem einmaligen Empfänger und nutzt einen isolierten Testcontainer ohne Netzwerk. Der dauerhafte private Schlüssel wird dafür nicht benötigt. |
-| Updates | Der separate Update-Dienst sichert vor der Installation, prüft den Start und kann bei Fehlern auf den vorherigen Stand zurückgehen. Das Dashboard zeigt Version, Sicherungsstand, Wiederanlaufprobe und Updateverlauf. |
+| Updates | Im LXC sichert das Update vor der Installation Programm und Datenbank, prüft den Start und geht bei Fehlern auf den vorherigen Stand zurück. Das Dashboard zeigt Version und Updateverlauf und bietet neue Versionen zur Installation an. [So geht es](#aktualisieren-und-entfernen) |
 
 **Für den Ernstfall** die Wiederherstellung mit dem eigenen Notfallpaket auf einem getrennten System ausprobieren. Die automatische Probe testet den Wiederanlauf mit einem Einmalschlüssel. Ob das eigene Passwort und der dauerhaft verwahrte Schlüssel verfügbar sind, zeigt erst die persönliche Probe. Zusätzlich die Konfiguration externer Dienste und die Postfachzugänge gesondert sichern.
 
@@ -169,7 +169,7 @@ Der Befehl überträgt den versionierten Code per SSH. Ein GitHub-Konto ist nich
 ssh -N -L 127.0.0.1:8741:127.0.0.1:8741 MEIN-LXC
 ```
 
-Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeben. Der Dienst lauscht ausschließlich auf Loopback. Keine Portfreigabe einrichten. Für ein bereits lokal ausgechecktes Release direkt im LXC als root `bash install.sh` ausführen. Der Installer verweigert ein Überschreiben des Dienstes oder Datenordners. Das Basissystem und die SSH-Anmeldung müssen vorab bereitstehen.
+Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeben. Der Dienst lauscht ausschließlich auf Loopback. Keine Portfreigabe einrichten. Für ein bereits lokal ausgechecktes Release direkt im LXC als root `bash install.sh` ausführen. Ohne den Zusatz `--update` verweigert der Installer ein Überschreiben des Dienstes oder Datenordners. Das Basissystem und die SSH-Anmeldung müssen vorab bereitstehen.
 
 ### Erste Anmeldung und Import
 
@@ -184,7 +184,25 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 
 ### Aktualisieren und Entfernen
 
-- **Aktualisieren:** Der Installer aktualisiert keine vorhandene Installation. Der separate Update-Dienst gehört nicht zu diesem Repository. Zum Testen einer neuen Version einen neuen LXC anlegen. Den bisherigen LXC erst löschen, wenn die Daten im neuen vollständig vorhanden sind.
+**Aktualisieren** geht ab Version 0.17.0 ohne Neuinstallation, entweder im Dashboard oder mit einem Befehl.
+
+- **Im Dashboard:** Der Bereich **Updates** zeigt, wenn es eine neue Version gibt. Als Administrator auf **Version … installieren** klicken und bestätigen. Die Vorbereitung dauert einige Minuten, danach ist Papermind kurz nicht erreichbar und verlangt eine neue Anmeldung.
+- **Im Terminal des LXC:** Als root `papermind-update` eingeben. `papermind-update pruefen` sucht nur nach einer neuen Version.
+- **Einmalig von einer älteren Version aus:** Auf dem eigenen Rechner im Ordner Papermind die neue Version holen und übertragen. MEIN-LXC ist derselbe SSH-Alias wie bei der Installation. Danach stehen Knopf und Befehl bereit.
+
+  ```sh
+  git pull
+  bash install.sh --update MEIN-LXC
+  ```
+
+**Was dabei geschieht.** Die neue Version entsteht zuerst in einem eigenen Ordner, während die bisherige weiterläuft. Danach wartet das Update, bis kein Dokument mehr verarbeitet wird, hält Papermind an und sichert Programm, Datenbank und Dienstdateien. Startet die neue Version nicht sauber, kommen die vorherige Version und ihre Datenbank automatisch zurück. Das gilt auch nach einem Stromausfall mitten im Wechsel. Von Hand geänderte Dienstdateien bleiben unverändert und werden gemeldet.
+
+**Grenzen der Sicherung.** Die Originale verändert ein Update nicht, sie werden deshalb nicht kopiert. Der letzte Stand liegt nur für root lesbar unter /opt/papermind-lxc.vorher und /var/lib/papermind-update/vorher, bis zum nächsten Update. Er liegt im selben LXC und ersetzt keine Sicherung auf einem anderen Gerät. Die Kopie der Datenbank ist unverschlüsselt. Nötig sind etwa 2 bis 3 GB freier Speicher.
+
+**Woher die Version stammt.** Installiert wird nur eine Version aus diesem Repository, die im Hauptzweig steht, ein Versions-Tag trägt und deren Tests auf GitHub bestanden sind. Die Webanwendung kann nur den Wunsch hinterlegen. Auswahl, Abruf und Installation übernimmt ein getrennter Dienst. Eine zusätzliche Signatur gibt es nicht, das Vertrauen beruht auf dem GitHub-Konto dieses Projekts.
+
+**Tägliche Suche.** Einmal am Tag fragt der LXC bei GitHub nach einer neuen Version. Dabei werden keine Angaben aus dem Archiv übertragen, GitHub sieht die IP-Adresse des Anschlusses. Abschalten mit `systemctl disable --now papermind-update.timer`. Bei einer Installation mit `--offline` ist die Suche aus. Dort neue Versionen mit `bash install.sh --update --offline` einspielen.
+
 - **Entfernen:** Den LXC löschen. Damit verschwinden auch das Archiv und alle Originale darin. Vorher benötigte Dokumente exportieren und den Export prüfen.
 
 ## Dashboard
@@ -274,7 +292,7 @@ echo "PAPERMIND_APPARMOR=papermind" > .env
   docker compose run --rm -v /pfad/sicherung:/sicherung papermind .venv/bin/python -m archiv backup /sicherung/kopie.age age1pq1…
   ```
 
-- **Aktualisieren:** Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Aktualisieren:** Der Knopf im Dashboard steht mit Docker nicht zur Verfügung, weil der Container dafür Zugriff auf den ganzen Rechner bräuchte. Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
 - **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
 - **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
 

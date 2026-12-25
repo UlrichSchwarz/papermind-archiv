@@ -272,7 +272,7 @@ wheels = [
 
 [[package]]
 name = "dokumentenarchiv"
-version = "0.16.7"
+version = "0.17.0"
 source = { virtual = "." }
 dependencies = [
     { name = "argon2-cffi" },

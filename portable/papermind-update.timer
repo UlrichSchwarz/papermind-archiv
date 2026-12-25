@@ -1,0 +1,8 @@
+[Unit]
+Description=Papermind – täglich nach einer neuen Version suchen
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=6h
+Persistent=true
+[Install]
+WantedBy=timers.target

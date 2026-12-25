@@ -61,3 +61,27 @@ jobs:
           docker compose up --detach --wait --wait-timeout 90
           curl -fsS -o /dev/null http://127.0.0.1:8741/login
           docker compose exec -T papermind grep -q '^papermind (enforce)' /proc/1/attr/current
+
+  aktualisierung:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version 0.16.7 als Ausgangspunkt holen
+        run: |
+          git fetch -q --depth=1 origin refs/tags/v0.16.7
+          mkdir alt neu
+          git archive FETCH_HEAD | tar -x -C alt
+          git archive HEAD | tar -x -C neu
+      - name: Debian 13 mit systemd starten
+        run: |
+          docker build -q -t debian-systemd tests/aktualisierung
+          docker run -d --name lxc --privileged --cgroupns=host --tmpfs /run --tmpfs /tmp \
+            -v /sys/fs/cgroup:/sys/fs/cgroup debian-systemd
+          docker cp alt lxc:/root/alt
+          docker cp neu lxc:/root/neu
+          docker exec lxc chown -R root:root /root/alt /root/neu
+      - name: Installieren, aktualisieren, zurücknehmen
+        run: docker exec lxc python3 -u /root/neu/tests/aktualisierung/ablauf.py /root/alt /root/neu

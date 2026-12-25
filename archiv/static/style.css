@@ -982,6 +982,8 @@ aside .portalLink:hover{background:#202129}
 .monitorPanel small {display:block;margin-top:8px}
 .monitorPanel p {margin:10px 0 4px}
 .monitorPanel .attention {color:var(--amber)}
+.updateOffer {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.updateOffer p {flex:1 1 220px;margin:0}
 #integrityReports {max-height:300px;overflow:auto}
 #checkResult {color:var(--amber)}
 @media(max-width:1000px){

@@ -1,0 +1,10 @@
+[Unit]
+Description=Papermind – unterbrochene Aktualisierung zurücksetzen
+After=local-fs.target
+Before=papermind.service papermind-mail.timer papermind-update.service
+ConditionPathExists=/var/lib/papermind-update/status.json
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/papermind-update zuruecksetzen --beim-start
+[Install]
+WantedBy=multi-user.target

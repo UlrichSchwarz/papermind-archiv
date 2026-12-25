@@ -1,0 +1,15 @@
+[Unit]
+Description=Papermind – neue Version suchen oder auf Wunsch installieren
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/local/sbin/papermind-update anfrage
+# Takes over if the update was killed half way.
+ExecStopPost=/usr/local/sbin/papermind-update zuruecksetzen
+TimeoutStartSec=2h
+TimeoutStopSec=10min
+UMask=0077
+LimitCORE=0
+PrivateTmp=yes
