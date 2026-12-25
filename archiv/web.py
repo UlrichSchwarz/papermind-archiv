@@ -32,7 +32,23 @@ from .scanner import waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
 
 templates = Jinja2Templates(directory=BASE / "templates")
-ph = PasswordHasher()
+
+
+class LimitedHasher(PasswordHasher):
+    """Every Argon2 run needs 64 MiB. Parallel logins must wait instead of filling the memory."""
+
+    slots = threading.BoundedSemaphore(2)
+
+    def hash(self, password, *, salt=None):
+        with self.slots:
+            return super().hash(password, salt=salt)
+
+    def verify(self, hash, password):
+        with self.slots:
+            return super().verify(hash, password)
+
+
+ph = LimitedHasher()
 
 # Only the document import needs a large body. Nothing big is read before the login.
 UPLOAD_LIMIT = 102 * 1024**2
@@ -487,6 +503,27 @@ def make_app(archive=None, start=True):
             if start:
                 thread.join(2)
 
+    def reserve(limits):
+        """Count an attempt before the slow password check. Call the result after a success."""
+        now = time.time()
+        with attempt_lock:
+            for key, times in list(attempts.items()):
+                times[:] = [t for t in times if t > now - 60]
+                if not times:
+                    del attempts[key]
+            if any(len(attempts.get(key, ())) >= n for key, n in limits.items()):
+                raise HTTPException(429, "Bitte eine Minute warten.")
+            for key in limits:
+                attempts.setdefault(key, []).append(now)
+
+        def release():
+            with attempt_lock:
+                for key in limits:
+                    if now in attempts.get(key, ()):
+                        attempts[key].remove(now)
+
+        return release
+
     def password_stamp(db):
         row = db.execute("SELECT value FROM settings WHERE key='password'").fetchone()
         return digest(row[0]) if row else ""
@@ -540,7 +577,7 @@ def make_app(archive=None, start=True):
     )
     from .portal import register
 
-    register(app, store, templates, account, ph, sessions, digest)
+    register(app, store, templates, account, ph, sessions, digest, reserve)
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -569,7 +606,8 @@ def make_app(archive=None, start=True):
                 OPEN_LIMIT
                 if public
                 else UPLOAD_LIMIT
-                if path == "/api/documents"
+                # The body is stored before the role is checked. Other accounts cannot import.
+                if path == "/api/documents" and (not session or session[2] == account)
                 else REQUEST_LIMIT
             )
             if int(req.headers.get("content-length", "0")) > limit:
@@ -603,6 +641,10 @@ def make_app(archive=None, start=True):
     @app.exception_handler(LookupError)
     def missing(req, exc):
         return JSONResponse(error_body("Dokument nicht verfügbar."), 404)
+
+    @app.exception_handler(OverflowError)
+    def out_of_range(req, exc):
+        return missing(req, exc)
 
     @app.exception_handler(HTTPException)
     def refused(req, exc):
@@ -640,15 +682,7 @@ def make_app(archive=None, start=True):
             ("Gerät", address): 30,
             ("Gesamt",): 100,
         }
-        with attempt_lock:
-            for key, times in list(attempts.items()):
-                times[:] = [t for t in times if t > now - 60]
-                if not times:
-                    del attempts[key]
-            if any(len(attempts.get(key, ())) >= n for key, n in limits.items()):
-                raise HTTPException(429, "Bitte eine Minute warten.")
-            for key in limits:
-                attempts.setdefault(key, []).append(now)
+        release = reserve(limits)
         try:
             password_ok = ph.verify(other[0] if other else row[0], password)
         except VerificationError:
@@ -664,10 +698,7 @@ def make_app(archive=None, start=True):
                 },
                 status_code=401,
             )
-        with attempt_lock:
-            for key in limits:
-                if now in attempts.get(key, ()):
-                    attempts[key].remove(now)
+        release()
         for key, record in list(sessions.items()):
             if record[0] < now:
                 sessions.pop(key, None)
@@ -933,7 +964,7 @@ def make_app(archive=None, start=True):
     def retry(doc: int):
         with store.connect(True) as db:
             if not db.execute(
-                "UPDATE jobs SET state='queued',error='' WHERE doc=? AND state NOT IN ('working','queued')",
+                "UPDATE jobs SET state='queued',error='',attempts=0 WHERE doc=? AND state NOT IN ('working','queued')",
                 (doc,),
             ).rowcount:
                 raise ValueError("Auftrag bereits aktiv.")
@@ -1093,8 +1124,10 @@ def make_app(archive=None, start=True):
         return key, row[0]
 
     @contextmanager
-    def agent_request(request):
-        with store.connect(True) as db:
+    def agent_request(request, action, doc=None):
+        # Strangers and long searches must not hold the write lock. The access is still
+        # recorded before any answer leaves.
+        with store.connect() as db:
             key, name = authenticated_agent(db, request)
             with activity_lock:
                 active_agents[key] += 1
@@ -1105,6 +1138,8 @@ def make_app(archive=None, start=True):
                     active_agents[key] -= 1
                     if not active_agents[key]:
                         del active_agents[key]
+        with store.connect(True) as db:
+            event(db, doc, action, actor=name)
 
     def access(db, c, doc, text=False):
         sql, params = agent_query(c, agent_record(db, c)[1])
@@ -1118,7 +1153,7 @@ def make_app(archive=None, start=True):
 
     @app.post("/mcp/search_documents", response_model=Results)
     def msearch(query: Search, request: Request):
-        with agent_request(request) as (db, c):
+        with agent_request(request, "search_documents") as (db, c):
             result = search(
                 db,
                 q=query.q,
@@ -1131,7 +1166,6 @@ def make_app(archive=None, start=True):
                 offset=query.cursor,
                 client=c,
             )
-            event(db, None, "search_documents", actor=c)
             cursor = query.cursor + len(result["items"])
             return {
                 "hits": [
@@ -1144,12 +1178,11 @@ def make_app(archive=None, start=True):
     @app.post("/mcp/get_document", response_model=Document)
     def mdoc(body: Identifier, request: Request):
         doc = body.document_id
-        with agent_request(request) as (db, c):
+        with agent_request(request, "get_document", doc) as (db, c):
             d = access(db, c, doc)
             n = db.execute(
                 "SELECT count(*) FROM pages WHERE doc=? AND version=?", (doc, d["version"])
             ).fetchone()[0]
-            event(db, doc, "get_document", actor=c)
             return {k: d[k] for k in BASIC} | {
                 "id": doc,
                 "tags": tags(db, doc),
@@ -1161,7 +1194,7 @@ def make_app(archive=None, start=True):
     @app.post("/mcp/read_pages", response_model=Pages)
     def mpages(body: Selection, request: Request):
         doc = body.document_id
-        with agent_request(request) as (db, c):
+        with agent_request(request, "read_pages", doc) as (db, c):
             d = access(db, c, doc, True)
             rows = db.execute(
                 "SELECT number,text FROM pages WHERE doc=? AND version=? AND number BETWEEN ? AND ? ORDER BY number",
@@ -1169,7 +1202,6 @@ def make_app(archive=None, start=True):
             ).fetchall()
             if len(rows) != body.last - body.first + 1:
                 raise HTTPException(404, "Nicht verfügbar.")
-            event(db, doc, "read_pages", actor=c)
             return {
                 "document_id": doc,
                 "pages": [
@@ -1205,8 +1237,7 @@ def make_app(archive=None, start=True):
         """Verbindung prüfen, ohne Dokumente zu öffnen oder zu durchsuchen."""
 
         def check():
-            with agent_request(ctx.request_context.request) as (db, name):
-                event(db, None, "check_connection", actor=name)
+            with agent_request(ctx.request_context.request, "check_connection"):
                 return {"connected": True}
 
         return await run_in_threadpool(check)

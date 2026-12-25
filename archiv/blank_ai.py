@@ -7,16 +7,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .isolation import sandbox
+from .isolation import read_file, sandbox
 
 KEY = Path.home() / ".config" / "papermind" / "blank-review"
 LABELS = ("blank", "edge", "bleed", "content", "uncertain")
-
-
-def read_file(p, limit):
-    if p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1 or p.stat().st_size > limit:
-        raise ValueError("Ungültige Prüfdatei")
-    return p.read_bytes()
 
 
 def classify(images):

@@ -1,9 +1,11 @@
 import argparse
 import os
+import resource
 import secrets
 import sys
 import threading
 import webbrowser
+from contextlib import suppress
 from getpass import getpass
 from pathlib import Path
 
@@ -105,6 +107,13 @@ def main():
         origin = os.environ.setdefault("ARCHIV_URL", "http://127.0.0.1:" + str(args.port))
         if args.open:
             threading.Timer(1.3, webbrowser.open, args=[origin]).start()
+        # Idle connections count as open files. The usual limit of 1024 is reached quickly.
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        wanted = 65536 if hard == resource.RLIM_INFINITY else min(hard, 65536)
+        if soft != resource.RLIM_INFINITY and soft < wanted:
+            # Some systems report a higher limit than they accept.
+            with suppress(OSError, ValueError):
+                resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
         uvicorn.run(
             make_app(), host=args.host, port=args.port, access_log=False, proxy_headers=False
         )

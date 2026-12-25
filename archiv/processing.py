@@ -9,14 +9,21 @@ from datetime import datetime
 from pathlib import Path
 
 from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
-from .isolation import sandbox
+from .isolation import read_file, sandbox
+
+# A document that takes the whole service down must not do so after every restart.
+MAX_ATTEMPTS = 3
+# A hostile document can contain millions of lines and values. Real ones stay far below.
+MAX_LINES = 20_000
+MAX_VALUES = 50
 
 
 def suggestions(db, pages):
     found = []
 
     def add(key, value, page, line, rule):
-        if value and not any(k == key and norm(v) == norm(value) for k, v, *_ in found):
+        same = [norm(v) for k, v, *_ in found if k == key]
+        if value and len(value) <= 250 and len(same) < MAX_VALUES and norm(value) not in same:
             found.append((key, value, page, line[:300], rule))
 
     known = [
@@ -25,12 +32,14 @@ def suggestions(db, pages):
         UNION ALL SELECT a.alias,l.name FROM aliases a JOIN labels l ON a.key=l.key AND a.category=l.category WHERE l.category='party'""")
     ]
     rules = db.execute("SELECT * FROM rules WHERE active=1").fetchall()
+    # Long runs of spaces make the patterns below backtrack for minutes to days. They run
+    # in the web process and hold the interpreter lock, so nothing else would respond.
     lines = [
-        (p["number"], line.strip())
+        (p["number"], " ".join(line.split()))
         for p in pages
         for line in nfkc(p["text"]).splitlines()
         if line.strip()
-    ]
+    ][:MAX_LINES]
     invoice = False
     heading = None
     warning = False
@@ -215,16 +224,26 @@ def finish(db, doc, version, pages, warning):
             event(db, doc, "Workflow · Leserecht vergeben")
     activate(db, doc, version)
     db.execute("UPDATE documents SET warning=? WHERE id=?", (warning, doc))
-    db.execute("UPDATE jobs SET state='done',error='',claimed=NULL WHERE doc=?", (doc,))
+    db.execute("UPDATE jobs SET state='done',error='',claimed=NULL,attempts=0 WHERE doc=?", (doc,))
     event(db, doc, "Verarbeitet", str(version))
 
 
 def process_one(archive):
     with archive.connect(True) as db:
-        db.execute(
-            "UPDATE jobs SET state='queued' WHERE state='working' AND claimed<?",
-            (time.time() - 420,),
-        )
+        stale = time.time() - 420
+        for (stuck,) in db.execute(
+            "SELECT doc FROM jobs WHERE state='working' AND claimed<? AND attempts>=?",
+            (stale, MAX_ATTEMPTS),
+        ).fetchall():
+            db.execute(
+                "UPDATE jobs SET state='error',error=?,claimed=NULL,attempts=0 WHERE doc=?",
+                (
+                    f"Verarbeitung {MAX_ATTEMPTS}-mal abgebrochen. Das Original ist gespeichert.",
+                    stuck,
+                ),
+            )
+            event(db, stuck, "Fehler", "Wiederholter Abbruch")
+        db.execute("UPDATE jobs SET state='queued' WHERE state='working' AND claimed<?", (stale,))
         row = db.execute("""SELECT d.*,j.doc FROM jobs j JOIN documents d ON j.doc=d.id
             WHERE j.state='queued' ORDER BY d.id LIMIT 1""").fetchone()
         if not row:
@@ -283,17 +302,12 @@ def process_one(archive):
             removed = []
             note = work / "removed.json"
             if scanner and note.exists() and (not ai_review or work.name == "filtered"):
-                if note.is_symlink() or note.stat().st_size > 1500:
-                    raise ValueError("Ungültiger Seitenbericht.")
-                removed = json.loads(note.read_text())
+                removed = json.loads(read_file(note, 1500))
                 if not isinstance(removed, list) or not all(
                     type(n) == int and 1 <= n <= 200 for n in removed
                 ):
                     raise ValueError("Ungültige Leerseitenliste.")
-            report = work / "pages.json"
-            if report.is_symlink() or report.stat().st_size > 64 * 1024**2:
-                raise ValueError("Ungültiges Verarbeitungsergebnis.")
-            pages = json.loads(report.read_text())
+            pages = json.loads(read_file(work / "pages.json", 64 * 1024**2))
             if not 1 <= len(pages) <= 200 or [p["number"] for p in pages] != list(
                 range(1, len(pages) + 1)
             ):
@@ -332,14 +346,12 @@ def process_one(archive):
             with archive.connect(True) as db:
                 db.executemany("INSERT INTO files VALUES (?,?,?,?,?,?)", files)
                 if row["ext"] == ".eml" and version == 1 and not row["legacy_id"]:
-                    info = work / "mail.json"
-                    if info.is_symlink() or info.stat().st_size > 1024**2:
-                        raise ValueError("Ungültige Maildaten.")
+                    info = json.loads(read_file(work / "mail.json", 1024**2))
                     current = db.execute(
                         "select revision,confirmed from documents where id=?", (doc,)
                     ).fetchone()
                     if current[0] == 1 and not current[1]:
-                        update_meta(db, doc, json.loads(info.read_text())["meta"], "E-Mail", True)
+                        update_meta(db, doc, info["meta"], "E-Mail", True)
                 finish(db, doc, version, pages, warning)
                 if review_note:
                     event(db, doc, "KI-Leerseitenprüfung", review_note)
@@ -357,7 +369,9 @@ def process_one(archive):
             else "Verarbeitung fehlgeschlagen: " + type(exc).__name__
         )
         with archive.connect(True) as db:
-            db.execute("UPDATE jobs SET state='error',error=? WHERE doc=?", (msg[:700], doc))
+            db.execute(
+                "UPDATE jobs SET state='error',error=?,attempts=0 WHERE doc=?", (msg[:700], doc)
+            )
             event(db, doc, "Fehler", type(exc).__name__)
         if os.getenv("ARCHIV_DEBUG"):
             logging.getLogger(__name__).exception("OCR %s", doc)

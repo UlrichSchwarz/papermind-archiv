@@ -1,5 +1,8 @@
 """Search results and suggested metadata, including what the user already decided."""
 
+import os
+import time
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -136,3 +139,53 @@ def test_memory_without_the_file_cache(monkeypatch):
     }
     monkeypatch.setattr(Path, "read_text", lambda self: files[str(self)])
     assert dashboard.load("/")["used"] == 400
+
+
+def test_long_runs_of_spaces_do_not_block_the_recognition(store):
+    gap = " " * 100_000
+    start = time.perf_counter()
+    for word in ("Gesamtbetrag", "Rechnung", "Rechnungsnummer", "Rechnungsdatum"):
+        assert not found(store, word + gap + "!")
+    assert time.perf_counter() - start < 5
+    rows = found(store, f"Gesamtbetrag{gap}12,50{gap}EUR", f"Rechnungsnummer:{gap}RE-7")
+    assert {("amount", "12,50"), ("currency", "EUR"), ("reference", "RE-7")} <= rows
+
+
+def test_document_that_keeps_aborting_ends_as_an_error(store, admin, monkeypatch):
+    doc = store.ingest(BytesIO(b"Text"), "a.txt")[0]
+
+    def abort(*args, **kwargs):
+        # Like a killed service: no handler for errors gets to run.
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr("archiv.processing.sandbox", abort)
+        for _ in range(3):
+            with pytest.raises(KeyboardInterrupt):
+                process_one(store)
+            assert store.detail(doc)["job"] == "working"
+            with store.connect(True) as db:
+                db.execute("UPDATE jobs SET claimed=claimed-600")
+        assert not process_one(store)
+    d = store.detail(doc)
+    assert d["job"] == "error" and "3-mal abgebrochen" in d["error"]
+    assert admin.post(f"/api/documents/{doc}/retry").status_code == 200
+    assert process_one(store) and store.detail(doc)["job"] == "done"
+
+
+def test_thousands_of_values_do_not_block_the_archive(store):
+    lines = [f"Rechnungsnummer: {i:07}" for i in range(60_000)]
+    start = time.perf_counter()
+    rows = found(store, *lines)
+    assert time.perf_counter() - start < 15
+    assert 1 < len(rows) <= 50
+    assert not found(store, "Rechnungsnummer: 1" + "0" * 5000)
+
+
+def test_named_pipe_from_the_sandbox_is_refused(store, monkeypatch):
+    doc = store.ingest(BytesIO(b"Text"), "a.txt")[0]
+    monkeypatch.setattr(
+        "archiv.processing.sandbox", lambda work, *a, **k: os.mkfifo(work / "pages.json")
+    )
+    assert process_one(store)
+    assert store.detail(doc)["job"] == "error"

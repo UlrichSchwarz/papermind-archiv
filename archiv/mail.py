@@ -18,7 +18,7 @@ from pathlib import Path
 from cryptography.fernet import Fernet
 
 from .core import Archive, checksum
-from .isolation import sandbox
+from .isolation import read_file, sandbox
 
 
 def ingest_message(store, raw, rule):
@@ -30,10 +30,7 @@ def ingest_message(store, raw, rule):
         src = folder / "input.eml"
         src.write_bytes(raw)
         sandbox(folder, src, unpack=True)
-        report = folder / "mail.json"
-        if report.is_symlink() or report.stat().st_size > 1024**2:
-            raise ValueError("Ungültige Maildaten.")
-        data = json.loads(report.read_text())
+        data = json.loads(read_file(folder / "mail.json", 1024**2))
         meta = data["meta"]
         if rule.get("subject", "").casefold() not in meta["title"].casefold():
             return "skip"

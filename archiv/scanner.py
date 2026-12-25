@@ -56,6 +56,8 @@ def scan(store, directory, *, consume=False, test_directory=False):
                     if imported and not consume:
                         continue
                     sandbox(Path(work), local, check=True)
+                    if local.is_symlink() or not local.is_file():
+                        raise ValueError("Datei hat sich verändert.")
                     with local.open("rb") as f:
                         doc, status = store.ingest(f, label.name, str(label), expected=sha)
                     if consume:

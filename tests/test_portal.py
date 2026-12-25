@@ -1,12 +1,16 @@
 import re
 import secrets
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
 import pytest
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 
 from archiv.processing import process_one
-from archiv.web import make_app, set_password
+from archiv.web import make_app, ph, set_password
 
 ADMIN_PASSWORD = secrets.token_urlsafe(24)
 PASSWORD = secrets.token_urlsafe(24)
@@ -1159,3 +1163,76 @@ def test_agent_activity(store, monkeypatch):
     assert snapshot()["last"] is None
     assert machine.post("/mcp/search_documents", json={}).status_code == 401
     assert snapshot()["running"] == 0
+
+
+def test_password_checks_run_at_most_two_at_a_time(monkeypatch):
+    running = []
+    most = []
+    lock = threading.Lock()
+
+    def verify(self, hash, password):
+        with lock:
+            running.append(1)
+            most.append(len(running))
+        time.sleep(0.02)
+        with lock:
+            running.pop()
+        return True
+
+    monkeypatch.setattr(PasswordHasher, "verify", verify)
+    with ThreadPoolExecutor(12) as pool:
+        assert all(pool.map(lambda _: ph.verify("", ""), range(12)))
+    assert max(most) == 2
+
+
+def test_password_change_is_limited_and_holds_no_write_lock(store, monkeypatch):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    account = {"login": "leser", "role": "reader", "active": True, "password": PASSWORD}
+    assert admin.put("/portal/account", json={**account, "create": True}).status_code == 200
+    reader = login(app, "leser", PASSWORD)
+    original = type(ph).verify
+
+    def verify(self, *args):
+        with store.connect(True):
+            return original(self, *args)
+
+    monkeypatch.setattr(type(ph), "verify", verify)
+    body = {"current": "falsch", "password": NEW_PASSWORD}
+    codes = [reader.put("/portal/password", json=body).status_code for _ in range(9)]
+    assert codes == [403] * 8 + [429]
+    # The owner is not affected by the mistakes of another account.
+    body = {"current": ADMIN_PASSWORD, "password": NEW_PASSWORD}
+    assert admin.put("/portal/password", json=body).status_code == 200
+
+
+def test_only_the_owner_may_send_large_files(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    account = {"login": "leser", "role": "reader", "active": True, "password": PASSWORD}
+    assert admin.put("/portal/account", json={**account, "create": True}).status_code == 200
+    reader = login(app, "leser", PASSWORD)
+    file = {"file": ("a.bin", b"0" * (9 * 1024**2))}
+    assert reader.post("/api/documents", files=file).status_code == 413
+    assert admin.post("/api/documents", files=file).status_code == 200
+
+
+def test_unknown_agent_does_not_wait_for_the_write_lock(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    created = admin.post("/portal/agents", json={"name": "Agent"})
+    machine = TestClient(app, headers={"Authorization": "Bearer unbekannt"})
+    with store.connect(True):
+        start = time.perf_counter()
+        response = machine.post("/mcp/get_document", json={"document_id": 1})
+        assert response.status_code == 401 and time.perf_counter() - start < 5
+    machine.headers["Authorization"] = "Bearer " + created.json()["token"]
+    assert machine.post("/mcp/search_documents", json={}).status_code == 200
+    with store.connect() as db:
+        rows = db.execute("SELECT count(*) FROM events WHERE action='search_documents'")
+        assert rows.fetchone()[0] == 1
+    assert machine.post("/mcp/get_document", json={"document_id": 2**70}).status_code == 404
+    assert admin.get(f"/api/documents/{2**70}").status_code == 404

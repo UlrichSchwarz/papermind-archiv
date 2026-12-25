@@ -1337,6 +1337,7 @@ const updateLabels={
   rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.16.7":"Sicherheitsupdate. Präparierte Dokumente, viele gleichzeitige Anmeldungen und viele offene Verbindungen können den Dienst nicht mehr lahmlegen. Beim Ändern des Passworts ist die Zahl der Versuche begrenzt.",
   "0.16.6":"Eingaben gehen nicht mehr verloren, und ein Doppelklick bestätigt kein zweites Dokument. Eigene Titel und Tags bleiben bei erneuter Erkennung erhalten. Signierte PDFs, transparente Bilder und Mails mit beschädigten Anhängen werden verarbeitet. Sicherung und Paperless-Import melden, was fehlt.",
   "0.16.5":"Die Installation mit Docker Compose funktioniert, mit HEIC, Office-Dateien und verschlüsselter Sicherung.",
   "0.16.4":"Die Suche findet Wörter mit verbundenen Buchstaben im PDF-Text. Weitergeleitete Mails, mehrseitige TIFFs und sehr große Fotos werden verarbeitet.",

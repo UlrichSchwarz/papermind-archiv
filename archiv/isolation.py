@@ -28,6 +28,13 @@ def document_timeout(work):
     return 300 + (240 if pages > 1 else 0) + 35 * pages
 
 
+def read_file(p, limit):
+    """Results of the sandbox are untrusted. Opening a named pipe would block forever."""
+    if p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1 or p.stat().st_size > limit:
+        raise ValueError("Ungültige Prüfdatei")
+    return p.read_bytes()
+
+
 def wait_for_job(proc, work, fixed, heartbeat):
     start = time.monotonic()
     limit = fixed or 300

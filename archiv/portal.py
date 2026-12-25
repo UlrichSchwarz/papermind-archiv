@@ -98,7 +98,7 @@ class Change(BaseModel):
     tags: list[str] = Field(max_length=200)
 
 
-def register(app, store, templates, account, ph, sessions, digest):
+def register(app, store, templates, account, ph, sessions, digest, reserve):
     def expire(login):
         for sid, session in list(sessions.items()):
             if session[2] == login:
@@ -364,6 +364,7 @@ def register(app, store, templates, account, ph, sessions, digest):
             item.password and len(item.password) < 12
         ):
             raise ValueError("Reservierter Name oder Passwort zu kurz.")
+        new = ph.hash(item.password) if item.password else ""
         with store.connect(True) as db:
             old = db.execute("select digest from accounts where login=?", (item.login,)).fetchone()
             if old and item.active and not old[0] and not item.password:
@@ -376,7 +377,7 @@ def register(app, store, templates, account, ph, sessions, digest):
             active=excluded.active,generation=generation+1""",
                 (
                     item.login,
-                    ph.hash(item.password) if item.password else old[0],
+                    new or old[0],
                     item.role,
                     item.active,
                 ),
@@ -394,27 +395,36 @@ def register(app, store, templates, account, ph, sessions, digest):
     @app.put("/portal/password")
     def change(request: Request, item: Password):
         login = request.state.session[2]
-        with store.connect(True) as db:
-            admin = login == account
-            row = (
+        admin = login == account
+
+        def stored(db):
+            return (
                 db.execute("select value from settings where key='password'")
                 if admin
                 else db.execute("select digest from accounts where login=?", (login,))
-            )
-            try:
-                ph.verify(row.fetchone()[0], item.current)
-            except VerificationError:
-                raise HTTPException(403, "Passwort falsch.") from None
+            ).fetchone()[0]
+
+        # The slow checks run before the write lock, otherwise one account could block the archive.
+        release = reserve({("Passwort", login): 8})
+        with store.connect() as db:
+            old = stored(db)
+        try:
+            ph.verify(old, item.current)
+        except VerificationError:
+            raise HTTPException(403, "Passwort falsch.") from None
+        new = ph.hash(item.password)
+        with store.connect(True) as db:
+            if stored(db) != old:
+                raise HTTPException(409, "Das Passwort wurde inzwischen geändert.")
             if admin:
-                db.execute(
-                    "update settings set value=? where key='password'", (ph.hash(item.password),)
-                )
+                db.execute("update settings set value=? where key='password'", (new,))
             else:
                 db.execute(
                     "update accounts set digest=?,generation=generation+1 where login=?",
-                    (ph.hash(item.password), login),
+                    (new, login),
                 )
             event(db, None, "Passwort geändert", login, "Nutzer")
+        release()
         expire(login)
         return {"ok": True}
 
