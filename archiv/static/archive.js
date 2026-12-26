@@ -1419,7 +1419,8 @@ function renderOperations(result){
   }
   const daily=host.daily, safety=host.safety, now=Date.now()/1000;
   const overdue=!daily || now-daily.at>36*3600 || daily.at>now+60;
-  const keyLate=!host.keycheck || now-host.keycheck>36*3600;
+  const keyChecked=host.keycheck && host.keycheck<=now+60 ? host.keycheck : 0;
+  const keyLate=!keyChecked || now-keyChecked>36*3600;
   const drill=host.drill;
   const drillFailed=host.drill_error || ["failed","interrupted","invalid"].includes(drill?.state);
   const testing=drill?.state==="running";
@@ -1452,7 +1453,11 @@ function renderOperations(result){
     issue(host.daily_error&&!host.storage_error,"Letzte Sicherung hat nicht geklappt",lastCopy+" Deine Dokumente im Archiv sind davon nicht betroffen.",reachable);
     issue(!host.daily_error&&!host.storage_error&&overdue,daily?"Sicherung ist überfällig":"Noch keine Sicherung",lastCopy,reachable);
     issue(host.safety_error,"Sicherung vor einem Update hat nicht geklappt","Vor jedem Update legt Papermind eine eigene Sicherung an. Die letzte davon wurde nicht bestätigt.",reachable);
-    issue(host.keys_error||keyLate,"Sicherung der Schlüssel prüfen","Die Kopien der Schlüssel für die Echtheitsprüfung wurden zuletzt nicht bestätigt. Dokumente und Sicherungen selbst sind davon nicht betroffen.",reachable);
+    issue(host.keys_error||keyLate,"Sicherung der Schlüssel prüfen",
+      host.keys_error?"Die letzte Prüfung der Schlüsselkopien meldet einen Fehler.":
+      keyChecked?"Die letzte Bestätigung der Schlüsselkopien ist älter als 36 Stunden.":
+      "Für die Schlüsselkopien fehlt eine gültige Bestätigung.",
+      "Prüfe den Dienst für die Schlüsselkopien und seinen Statusbericht.");
     issue(drillFailed,"Probelauf der Wiederherstellung hat nicht geklappt","Papermind testet jede Woche, ob sich das Archiv aus einer Sicherung wiederherstellen lässt. Der letzte Test ist nicht durchgelaufen. Dein Archiv läuft normal weiter.","Lösche keine Sicherungen. Lass die Ursache klären, bevor du dich auf die Sicherung verlässt.");
     issue(!drillFailed&&drillLate,"Probelauf der Wiederherstellung ist überfällig","Seit mehr als acht Tagen wurde nicht bestätigt, dass sich das Archiv aus einer Sicherung wiederherstellen lässt.","Prüfe, ob der Server am Sonntagmorgen läuft. Verpasste Tests holt er nach.");
     issue(disabled,"Automatik ist ausgeschaltet","Mindestens eine automatische Sicherung oder Prüfung läuft nicht mehr von selbst.","Welche es ist, steht in den technischen Details. Sie muss auf dem Server wieder eingeschaltet werden.");
@@ -1465,7 +1470,9 @@ function renderOperations(result){
     line("Letzte Kopie vor einem Update",host.safety_error?"Prüfung fehlgeschlagen":detail(safety,"Keine bestätigte Kopie"),host.safety_error)+
     line("Vorhandene Kopien",(daily?.count??"–")+" täglich · "+(safety?.count??"–")+" vor Updates")+
     line("Verschlüsselung",daily||safety?"Hybrid · ML-KEM-768 + X25519":"Nicht bestätigt")+
-    line("Signaturschlüssel · 02:05 Uhr",!host.keys_timer?"Zeitplan inaktiv":host.keys_error?"Prüfung fehlgeschlagen":stamp(host.keycheck),host.keys_error||keyLate||!host.keys_timer)+
+    line("Schlüsselkopien · zuletzt bestätigt",stamp(keyChecked),keyLate)+
+    (host.keys_error?line("Letzte Schlüsselprüfung","Fehlgeschlagen",true):"")+
+    (!host.keys_timer?line("Schlüsselprüfung","Zeitplan inaktiv",true):"")+
     '<h3>Wiederanlaufprobe</h3>'+
     line("Serverzeitplan · Sonntag 06:00 Uhr",on(host.drill_timer),!host.drill_timer)+
     line("Letzter Lauf",drillLabel,drillFailed)+
