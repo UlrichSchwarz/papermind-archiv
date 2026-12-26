@@ -213,6 +213,31 @@ Die Übersicht zeigt Archivbestand, Verarbeitung, Systemlast, Speicher und ein n
 - **Pause** hält die automatische Aktualisierung von Statistik und Protokoll an. Sicherheits- und Sicherungsberichte bleiben aktiv. **Aktualisieren** ruft die Daten bei Bedarf einmal ab. Geöffnete Berichte lassen sich mit Escape schließen.
 - Die Bestandszahlen lassen Einträge im Papierkorb aus. Das Ereignisprotokoll bleibt als Verlauf erhalten.
 
+### Bestätigung der Schlüsselkopien nach einem Neustart
+
+Das Dashboard zeigt die letzte erfolgreiche Prüfung der Schlüsselkopien auch dann an, wenn ein späterer Versuch fehlschlägt. Fehlt die Bestätigung, ist sie älter als 36 Stunden oder meldet der Prüfdienst einen Fehler, erscheint eine Warnung. Ein fehlender oder veralteter Betriebsbericht bleibt als solcher erkennbar.
+
+**Für Betreiber eines separaten Prüfdienstes** steht [scripts/keycheck_status.py](scripts/keycheck_status.py) bereit. Der Dienst muss die Kopien selbst prüfen. Das Hilfsprogramm speichert ausschließlich den Zeitpunkt der letzten Bestätigung und einen Fehlerstatus. Es braucht Python 3 und ein dauerhaftes, nur für den Dienst zugängliches Verzeichnis. Die folgende Einrichtung ist optional.
+
+1. Das Skript als root nach `/usr/local/lib/keycheck_status.py` kopieren. Für einen systemd-Dienst mit `Type=oneshot` und allen Prüfschritten in `ExecStart` dieses Drop-in verwenden.
+
+   ```ini
+   [Service]
+   StateDirectory=papermind-keycheck
+   StateDirectoryMode=0700
+   ExecStartPost=/usr/bin/python3 -IB /usr/local/lib/keycheck_status.py verified /var/lib/papermind-keycheck/status.json
+   ExecStopPost=/usr/bin/python3 -IB /usr/local/lib/keycheck_status.py stopped /var/lib/papermind-keycheck/status.json
+   ```
+
+2. Nach `systemctl daemon-reload` den Prüfdienst einmal ausführen. Erst wenn alle Prüfschritte erfolgreich waren, setzt `verified` den Zeitpunkt. Bei einem Fehler setzt `stopped` anhand von `SERVICE_RESULT` die Warnung und behält den letzten Erfolg bei.
+3. Der externe Dienst, der den Betriebsbericht für Papermind erzeugt, liest bei jeder Aktualisierung mit den nötigen Leserechten die beiden Statusfelder aus.
+
+   ```sh
+   python3 -IB /usr/local/lib/keycheck_status.py report /var/lib/papermind-keycheck/status.json
+   ```
+
+   Aus der JSON-Ausgabe `keycheck` (Unix-Sekunden, falls vorhanden) und `keys_error` in den aktuellen Bericht für `/run/papermind-status/operations.json` übernehmen. Einen aktuellen Dienstfehler mit `keys_error` per logischem ODER verknüpfen. Die übrigen Felder des Berichts bleiben erhalten. Bei einem Lesefehler mit Fehlerstatus berichten. Beim Erstellen des Berichts niemals die aktuelle Uhrzeit als Ersatz für eine fehlende Bestätigung einsetzen.
+
 ## Automatische Ablage
 
 Der separat eingerichtete lokale KI-Dienst kann einen Vorschlag für neue Scans und E-Mail-Importe mit dem erkannten Volltext abgleichen. Nur unberührte Eingänge mit passendem Typ und ausreichend Textbelegen werden automatisch abgelegt. Warnungen, Dublettenverdacht, unvollständiger Text und widersprüchliche Angaben bleiben zur Prüfung. Die Regeln ersetzen keine fachliche Prüfung. Entscheidungen sind im Ereignisprotokoll sichtbar. Eine reine Neuinstallation bindet keinen KI-Dienst ein.
