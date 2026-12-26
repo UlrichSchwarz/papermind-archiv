@@ -1338,6 +1338,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.18.1":"Das Dashboard zeigt die letzte Bestätigung der Schlüsselkopien auch nach einem späteren Fehler an. Ein angebundener Prüfdienst kann die Bestätigung über Neustarts hinweg speichern.",
   "0.18.0":"Unter „Einstellungen → Name“ lässt sich ein eigener Name für dieses Papermind festlegen, zum Beispiel um mehrere Installationen zu unterscheiden.",
   "0.17.0":"Im LXC lässt sich eine neue Version mit einem Befehl oder über das Dashboard installieren. Vorher werden Programm und Datenbank gesichert. Startet die neue Version nicht, kommt die vorherige zurück.",
   "0.16.7":"Sicherheitsupdate. Präparierte Dokumente, viele gleichzeitige Anmeldungen und viele offene Verbindungen können den Dienst nicht mehr lahmlegen. Beim Ändern des Passworts ist die Zahl der Versuche begrenzt.",
