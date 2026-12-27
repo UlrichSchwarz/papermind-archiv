@@ -3,6 +3,7 @@
 <meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/archive.js"></script>
+<script defer src="/static/sheets.js"></script>
 <script defer src="/static/gallery.js"></script>
 </head>
 <body>
@@ -133,6 +134,7 @@
 <label>Tag<input list="tags" name="tag" placeholder="Alle"></label><button type="reset">Zurücksetzen</button>
 </div>
 </form>
+<div id="sheetHint" class="box row" hidden><div><strong id="sheetTitle"></strong><small id="sheetInfo"></small></div><button type="button" id="sheetOpen">Blätter zuordnen</button></div>
 <div id="problems" class="warning" hidden></div><section id="galleryPanel" hidden>
 <div class="row"><strong id="galleryCount" aria-live="polite"></strong><div class="inline"><button id="galleryPrev">Zurück</button><button id="galleryNext">Weiter</button></div></div>
 <div id="markBar" class="row">

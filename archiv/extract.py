@@ -502,12 +502,36 @@ def heif_photo(src):
     return Path("photo.jpg")
 
 
+def compose(plan):
+    """Copy whole pages into new files. Refuse the result if a page looks different."""
+    groups = json.loads(plan.read_text())
+    sources = {}
+    for doc in {doc for group in groups for doc, _ in group}:
+        sources[doc] = pdf.open(f"in-{doc}.pdf")
+        if sources[doc].needs_pass:
+            raise ValueError("Passwortgeschütztes PDF. Entsperrte Kopie erforderlich.")
+    for k, group in enumerate(groups, 1):
+        with pdf.open() as new:
+            for doc, number in group:
+                new.insert_pdf(sources[doc], from_page=number - 1, to_page=number - 1)
+            new.save(f"out-{k}.pdf", garbage=3, deflate=True)
+        with pdf.open(f"out-{k}.pdf") as check:
+            if len(check) != len(group) or any(
+                page.get_pixmap(dpi=50).digest != sources[doc][number - 1].get_pixmap(dpi=50).digest
+                for page, (doc, number) in zip(check, group)
+            ):
+                raise ValueError("Die Blätter ließen sich nicht unverändert übernehmen.")
+
+
 def run():
     resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024**2,) * 2)
     resource.setrlimit(resource.RLIMIT_CPU, (240, ocr_timeout(MAX_PAGES)))
     if sys.platform == "linux":
         resource.setrlimit(resource.RLIMIT_AS, (2500 * 1024**2,) * 2)
     src = Path(sys.argv[1])
+    if sys.argv[2:3] == ["compose"]:
+        compose(src)
+        return
     if src.suffix == ".eml":
         unpack = sys.argv[2:3] == ["unpack"]
         text = mail_parts(src, unpack)

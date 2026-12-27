@@ -1059,3 +1059,28 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .helpBox p {margin:7px 0 0}
 .technical {margin-top:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .technical summary,.monitorPanel details summary {cursor:pointer;color:var(--cyan);font-weight:500}
+
+/* Blätter zuordnen */
+#sheetHint {padding:14px 16px;margin:16px 0;gap:12px;flex-wrap:wrap}
+#sheetHint[hidden] {display:none}
+#sheetHint small {display:block;margin-top:3px}
+.sheetOptions {flex-wrap:wrap;gap:8px 20px;margin:12px 0}
+.sheetGroup {border:1px solid var(--stroke);border-radius:12px;padding:12px 14px;margin-top:14px;background:#1b1c23}
+.sheetGroup small,.sheet small {display:block}
+#modalBody section>h3 {margin:20px 0 0}
+#modalBody .sheetGroup h3 {margin:0}
+.sheetLevel {font-size:13px;color:var(--green)}
+.sheetLevel[data-level="likely"],.sheetLevel[data-level="changed"] {color:var(--cyan)}
+.sheetLevel[data-level="unsure"] {color:var(--amber)}
+.sheetRow {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+.sheet {display:flex;flex-direction:column;gap:7px;padding:8px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);cursor:grab;min-width:0}
+.sheet .inline {gap:5px;margin-top:auto;flex-wrap:wrap}
+.sheet .inline button {padding:5px 9px;min-height:34px}
+.sheet select {flex:1 1 100%;min-width:0;padding:5px 7px;min-height:34px;font-size:13px}
+.sheetImage {display:block;padding:0;aspect-ratio:1/1.3;overflow:hidden;background:var(--base);cursor:zoom-in}
+.sheetImage img {width:100%;height:100%;object-fit:contain;display:block}
+.sheet.over,.sheetGroup.over {border-color:var(--violet)}
+.sheetFooter {position:sticky;bottom:-24px;margin:18px 0 -24px;padding:12px 0;background:var(--panel);border-top:1px solid var(--stroke);gap:12px;z-index:1}
+.sheetFooter button {flex:none}
+.sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:#090a0df2;cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
+.sheetZoom img {max-width:100%;max-height:calc(100dvh - 60px);object-fit:contain}

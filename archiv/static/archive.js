@@ -175,6 +175,7 @@ async function info() {
   $("problems").innerHTML = c.problems
     .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
     .join("");
+  sheetHint(c);
   $("count").textContent = c.inbox + c.problems.length;
   $("count").hidden = !c.inbox && !c.problems.length;
   $("review").hidden = view === "inbox" || (!c.inbox && !c.problems.length);
@@ -529,11 +530,12 @@ function reviewPanel(d){
     original:["Original laden","originalLink"],
     similar:d.similar.length?["Vergleichen","similar"]:null,
     proof:d.suggestions.length?["Fundstellen vergleichen","proof"]:["Zu den Angaben","fields"],
+    sheets:["Blätter zuordnen","sheets"],
     page:d.pages.length?[pages.length?"Seiten prüfen ("+pages.length+")":"Seiten ansehen","page"]:null
   }[target];
   const jump=action?'<button type="button" data-jump="'+action[1]+'"'+
-    (target==="integrity"?' class="primary"':'')+'>'+action[0]+'</button>':"";
-  const retry=target==="integrity"?"":retryButton(d,true);
+    (["integrity","sheets"].includes(target)?' class="primary"':'')+'>'+action[0]+'</button>':"";
+  const retry=target==="integrity"?"":retryButton(d,target!=="sheets");
   const details=others.map(r=>'<p><b>'+esc(r.title)+'</b> '+esc(r.step)+'</p>').join("")+
     (pages.length>1?'<div class="inline">'+pages.map(p=>
       '<button type="button" data-review-page="'+Number(p.number)+'">Seite '+Number(p.number)+'</button>').join("")+'</div>':"")+
@@ -542,7 +544,7 @@ function reviewPanel(d){
     '<strong>'+esc(main.title)+'</strong>'+
     (d.note?'<p class="reviewNote">'+esc(d.note)+'</p>':"")+
     '<p>'+esc(main.step)+'</p>'+
-    (retry||jump?'<div class="inline">'+retry+jump+'</div>':"")+
+    (retry||jump?'<div class="inline">'+(target==="sheets"?jump+retry:retry+jump)+'</div>':"")+
     (details?'<details><summary>Weitere Hinweise</summary>'+details+'</details>':"")+'</section>';
 }
 function bindReview(panel,d){
@@ -554,6 +556,7 @@ function bindReview(panel,d){
     const {jump,reviewPage}=b.dataset;
     if(reviewPage)return viewPage(d.id,Number(reviewPage));
     if(jump==="page")return viewPage(d.id,d.pages.find(p=>p.warning)?.number||1);
+    if(jump==="sheets")return openSheets(d.id);
     if(jump==="originalLink")return $("originalLink").click();
     let target;
     if(jump==="fields"||jump==="kind")target=$("editForm").elements.namedItem(jump==="kind"?"kind":"title");
@@ -1338,6 +1341,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.0":"Papermind erkennt, welche lose eingescannten Blätter zusammengehören. Im Eingang prüfst du den Vorschlag unter „Blätter zuordnen“ und machst daraus einzelne Dokumente.",
   "0.18.1":"Das Dashboard zeigt die letzte Bestätigung der Schlüsselkopien auch nach einem späteren Fehler an. Ein angebundener Prüfdienst kann die Bestätigung über Neustarts hinweg speichern.",
   "0.18.0":"Unter „Einstellungen → Name“ lässt sich ein eigener Name für dieses Papermind festlegen, zum Beispiel um mehrere Installationen zu unterscheiden.",
   "0.17.0":"Im LXC lässt sich eine neue Version mit einem Befehl oder über das Dashboard installieren. Vorher werden Programm und Datenbank gesichert. Startet die neue Version nicht, kommt die vorherige zurück.",

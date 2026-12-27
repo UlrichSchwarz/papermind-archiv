@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import filters
+from . import filters, sheets
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .processing import AI_REVIEW, version_warning, worker
@@ -249,6 +249,13 @@ def review_info(d, ai=False, decision=""):
                 "Ein anderes Dokument hat denselben Absender und dieselbe Nummer.",
                 "Vergleiche beide Dokumente. Lege nur einen eigenständigen Beleg ab.",
                 "similar",
+            )
+        if "mehrere dokumente in einem scan" in text:
+            add(
+                "Vermutlich mehrere Dokumente",
+                "Die Blätter dieses Scans gehören wahrscheinlich nicht alle zusammen.",
+                "Ordne die Blätter zu. Gehören sie doch zusammen, bestätige die Ablage.",
+                "sheets",
             )
         if "widersprüch" in text:
             add(
@@ -961,6 +968,17 @@ def make_app(archive=None, start=True):
                 filename=row[1] if role == "original" else f"{doc}-{role}.pdf",
                 media_type="application/octet-stream",
             )
+
+    @app.get("/api/sheets")
+    def sheet_proposal(
+        filed: bool = False, first: int = 0, duplex: Literal["auto", "yes", "no"] = "auto"
+    ):
+        both = {"auto": None, "yes": True, "no": False}[duplex]
+        return sheets.propose(store, filed=filed, first=first, duplex=both)
+
+    @app.post("/api/sheets")
+    def sheet_arrangement(item: sheets.Arrangement):
+        return sheets.rearrange(store, item)
 
     @app.post("/api/gallery/selection")
     def gallery_selection(item: GallerySelection):

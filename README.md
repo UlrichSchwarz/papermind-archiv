@@ -53,6 +53,18 @@ Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfa
 
 Unter **Einstellungen → Scannereingang** zeigt ein verbundener Verteiler den aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen.
 
+### Lose Blätter zuordnen
+
+Nach einem Endlos-Scan liegen oft Blätter aus mehreren Briefen durcheinander, entweder in einer gemeinsamen PDF oder als einzelne Dateien. Papermind vergleicht die gescannten Blätter im Eingang und schlägt vor, welche zusammengehören.
+
+- **Woran es das erkennt:** Seitenzahlen, Datum, Rechnungs-, Kunden- und Aktennummern, Absender, Wortwahl, fortlaufende Paragrafen und das Schriftbild. Unter jedem Vorschlag stehen die Gründe und wie sicher er ist. Fehlt laut Seitenzahl ein Blatt, wird es genannt. Der Vergleich läuft lokal und ohne KI-Dienst.
+- **Prüfen und übernehmen:** Im **Eingang** auf **Blätter zuordnen** klicken. Blätter lassen sich ziehen, verschieben und umordnen. Erst **Zuordnung übernehmen** legt die neuen Dokumente an. Danach läuft die Texterkennung für sie neu.
+- **Nichts geht verloren:** Die bisherigen Scans kommen unverändert in den Papierkorb. Freigaben gelten für die neuen Dokumente nicht weiter. Von Hand vergebene Tags werden übernommen. Erkannte Leerseiten bleiben nur im bisherigen Scan.
+- **Beidseitige Scans:** Mit **Beidseitig gescannt** bleiben Vorder- und Rückseite eines Blatts zusammen. Papermind schaltet das selbst ein, wenn nur Rückseiten leer waren.
+- **Automatische Ablage:** Ein Scan, der erkennbar mehrere Dokumente enthält, wartet mit einem Hinweis im Eingang. Einzelne Blätter, die schon automatisch abgelegt wurden, lassen sich für die letzten 7 Tage einbeziehen.
+
+Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch sein, vor allem bei Folgeseiten ohne Seitenzahl, Nummer oder Absender.
+
 ### Eigener Name
 
 Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.

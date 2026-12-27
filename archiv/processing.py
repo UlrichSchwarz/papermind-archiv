@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
+from .sheets import several_warning
 
 # A document that takes the whole service down must not do so after every restart.
 MAX_ATTEMPTS = 3
@@ -136,10 +137,11 @@ CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
 def version_warning(db, doc, version):
     """What finish() reported for this version, as far as it still applies."""
     pages = db.execute(
-        "SELECT number,warning FROM pages WHERE doc=? AND version=? AND warning!='' ORDER BY number",
+        "SELECT number,text,source,warning FROM pages WHERE doc=? AND version=? ORDER BY number",
         (doc, version),
-    )
-    notes = [", ".join(f"S. {number} {warning}" for number, warning in pages)]
+    ).fetchall()
+    notes = [", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])]
+    notes.append(several_warning(db, doc, pages))
     if db.execute(
         """SELECT 1 FROM suggestions WHERE doc=? AND version=? AND decision!='rejected'
         AND field NOT IN ('tags','title') GROUP BY field HAVING count(DISTINCT value)>1""",
@@ -318,6 +320,9 @@ def process_one(archive):
                 p["warning"] not in ("", "Seite vermutlich gedreht") for p in pages
             ):
                 raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
+            with archive.connect() as db:
+                stack = several_warning(db, doc, pages)
+            warning = " · ".join(filter(None, [warning, stack]))
             folder = archive.home / "ableitungen" / str(doc) / str(version)
             folder.mkdir(parents=True, exist_ok=True)
             files = []
