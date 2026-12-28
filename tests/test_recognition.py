@@ -6,10 +6,12 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageDraw, ImageFont
 from test_archive import add, document
 from test_portal import ADMIN_PASSWORD, login
 
 from archiv import dashboard, twins
+from archiv.pictures import same_page
 from archiv.processing import process_one, suggestions
 from archiv.search import search
 from archiv.web import ai_reviews, make_app, set_password
@@ -102,14 +104,14 @@ def test_document_in_the_trash_is_no_duplicate(store):
     assert not second["warning"] and not second["similar"]
     with store.connect(True) as db:
         db.execute("DELETE FROM trash")
-    third = add(store, document(more="Gesamtbetrag 98,00 EUR"))
-    assert third["warning"] == "Mögliche Dublette" and len(third["similar"]) == 2
+    third = add(store, document(mode="scan"))
+    assert third["warning"] == twins.NOTICE and third["similar"] == [first["id"]]
 
 
 def test_restored_version_keeps_its_warnings(store, admin):
     add(store)
     d = add(store, document(more="Rechnungsdatum: 01.02.2025"))
-    assert "Widersprüchliche Angaben" in d["warning"] and "Dublette" in d["warning"]
+    assert "Widersprüchliche Angaben" in d["warning"] and twins.KNOWN in d["warning"]
     again(store, d["id"])
     restored = admin.post(f"/api/documents/{d['id']}/version/1").json()
     assert restored["version"] == 1 and restored["warning"] == d["warning"]
@@ -201,10 +203,11 @@ def test_deleting_one_of_two_duplicates_settles_the_other(store, admin):
         review = admin.get(f"/api/documents/{doc}").json()["review"]
         return [r["target"] for r in review["reasons"]]
 
-    first = add(store)["id"]
-    second = add(store, document(more="Rechnungsdatum: 01.02.2025"))["id"]
-    third = add(store, document(more="Gesamtbetrag 98,00 EUR"))["id"]
-    assert reasons(second) == ["similar", "proof"] and reasons(third) == ["similar"]
+    more = "Rechnungsdatum: 01.02.2025"
+    first, second, third = (
+        add(store, document(more=more, mode=mode))["id"] for mode in ("digital", "scan", "mixed")
+    )
+    assert reasons(second) == reasons(third) == ["similar", "proof"]
     move(first, False)
     assert reasons(second) == ["similar", "proof"]
     move(third, False)
@@ -262,6 +265,10 @@ def test_archive_is_compared_in_the_background(store):
         db.execute("DELETE FROM twin_checks")
         db.execute("UPDATE documents SET state='filed',warning=''")
         assert twins.overview(db) == {"count": 0, "pairs": [], "waiting": 2}
+        # A pair of an older, less strict comparison does not count any more.
+        db.execute("INSERT INTO twins(a,b) VALUES (?,?)", (first, second))
+        db.executemany("INSERT INTO twin_checks VALUES (?,1,1)", [(first,), (second,)])
+        assert twins.overview(db) == {"count": 0, "pairs": [], "waiting": 2}
     assert twins.check_next(store) and twins.check_next(store) and not twins.check_next(store)
     with store.connect() as db:
         assert twins.overview(db) == {"count": 1, "pairs": [(first, second)], "waiting": 0}
@@ -284,11 +291,43 @@ def test_what_counts_as_the_same_text():
     assert same(month, month) and not same(month.replace("Januar", "Mai"), month)
 
 
-def test_reminder_with_the_invoice_number_is_no_duplicate(store):
+def test_text_from_files_has_to_be_equal():
+    base = LETTER.format(day="03.01.2026", amount="1.248,00")
+    own = twins.facts(base, True)
+    assert twins.same(own, twins.facts(base, True))
+    assert not twins.same(own, twins.facts(base.replace("1.248", "1.243"), True))
+    # A scan of the letter may contain an error of the text recognition.
+    assert twins.same(own, twins.facts(base.replace("1.248", "1.243")))
+
+
+def test_page_with_another_digit_is_another_page(tmp_path):
+    def page(name, text, *, angle=0.0, move=0, dust=False):
+        image = Image.new("L", (1240, 1754), 255)
+        draw = ImageDraw.Draw(image)
+        for i, line in enumerate(text.splitlines()):
+            draw.text((140 + move, 160 + 40 * i), line, 0, ImageFont.load_default(22))
+        if dust:
+            draw.ellipse((700, 1200, 706, 1205), 40)
+        path = tmp_path / f"{name}.jpg"
+        image.rotate(angle, Image.Resampling.BICUBIC, fillcolor=235).save(path, quality=70)
+        return str(path)
+
+    lines = [f"Position {i}   Strom im Abschnitt {i * 7}   {i * 13},40 EUR" for i in range(1, 22)]
+    text = "Rechnungsnummer: 50318264\n" + "\n".join(lines)
+    first = page("a", text)
+    assert same_page(first, page("b", text, angle=0.8, move=9, dust=True))
+    assert not same_page(first, page("c", text.replace("50318264", "50318269"), angle=0.8, move=9))
+    assert not same_page(first, page("d", text + "\nBezahlt am 3. Mai"))
+    assert not same_page(first, page("e", "Ganz anderer Brief"))
+
+
+def test_another_page_with_the_invoice_number_is_no_duplicate(store):
     first = add(store)
     second = add(store, document(more="Gesamtbetrag 98,00 EUR"))
-    assert second["similar"] == [first["id"]]
+    assert not second["similar"] and twins.KNOWN in second["warning"]
     with store.connect(True) as db:
-        db.execute("DELETE FROM twins")
+        assert twins.namesakes(db, second["id"]) == [first["id"]]
         db.execute("UPDATE documents SET kind='Mahnung' WHERE id=?", (second["id"],))
-        assert not twins.partners(db, second["id"])
+        assert not twins.namesakes(db, second["id"])
+        twins.settle(db, [second["id"]])
+    assert twins.KNOWN not in store.detail(second["id"])["warning"]

@@ -571,7 +571,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 db.execute("delete from permissions where doc=?", (doc,))
                 db.execute("delete from grants where doc=?", (doc,))
             db.execute("update documents set revision=revision+1 where id=?", (doc,))
-            twins.settle(db, [doc, *twins.partners(db, doc, trash=True)])
+            twins.settle(db, [doc, *twins.partners(db, doc, trash=True), *twins.namesakes(db, doc)])
             event(
                 db,
                 doc,

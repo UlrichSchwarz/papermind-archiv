@@ -1,6 +1,6 @@
 [project]
 name = "dokumentenarchiv"
-version = "0.20.0"
+version = "0.20.1"
 requires-python = ">=3.12,<3.14"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -15,6 +15,7 @@ dependencies = [
   "pillow>=11.3",
   "argon2-cffi>=25",
   "ocrmypdf>=17,<18",
+  "numpy>=2",
   "cryptography>=45",
   "pyrage>=1.4.0",
 ]

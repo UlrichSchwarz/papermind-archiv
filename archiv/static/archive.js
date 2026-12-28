@@ -1343,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.20.1":"Dubletten werden strenger geprüft: Papermind vergleicht jetzt auch das Bild jeder Seite. Rechnungen mit anderer Nummer gelten nicht mehr als doppelt.",
   "0.20.0":"Papermind sucht im ganzen Archiv nach Dubletten, auch wenn ein Dokument später noch einmal gescannt wird.",
   "0.19.10":"Doppelte Dokumente stehen zum Vergleich nebeneinander. Eins davon lässt sich direkt löschen.",
   "0.19.9":"Neue Anleitungen für automatische Prüfung, Notfallpaket und Langzeitformat unter „Sicherheit“.",
