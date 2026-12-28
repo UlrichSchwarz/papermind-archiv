@@ -79,6 +79,69 @@ STOP = """
 STOP = set(STOP.split())
 
 
+SUBJECT = re.compile(
+    r"(?:ihre? |(?:ein|zusammen)ladung |antrag |antwort |betreff\b|betr\.)|\w*(?:rechnung|vertrag"
+    r"|bescheid|auszug|angebot|mahnung|zahlungserinnerung|kündigung|gutschrift|lieferschein"
+    r"|police|versicherungsschein|bescheinigung|bestätigung|einladung|quittung|zeugnis"
+    r"|erklärung|vollmacht|gutachten|befund|protokoll|mitteilung|rezept|überweisung)\b"
+)
+STREET = re.compile(r".*(?:str(?:aße|asse|\.)|weg|platz|allee|gasse|ring|damm|ufer)\s\d+\s?[a-z]?")
+# Address, web, numbers, dates and money say nothing about what a sheet is.
+NOISE = re.compile(
+    r".*\b\d{5}\s[^\W\d]|.*(?:@|www\.|https?:)|[\w-]*(?:nummer|zeichen|nr\.?)\b"
+    r"|(?:tel|fax|iban|bic|postfach|herrn?$|frau$|seite|blatt)\b|[\w-]*datum\b"
+    r"|(?:[^\W\d][\w .-]{1,30}, )?(?:den )?\d{1,2}\.\s?(?:\d|[^\W\d]+ \d{4})|[\W\d]*$"
+)
+
+
+def short(text, limit):
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:-–") + " …"
+
+
+def headline(text):
+    """A few words from the text itself, so that the owner recognizes the sheet by name."""
+    lines = [" ".join(line.split())[:300] for line in nfkc(text)[:20_000].splitlines()]
+    lines = [line for line in lines if line][:40]
+    low = [line.lower() for line in lines]
+    useful = [
+        not NOISE.match(line) and not STREET.fullmatch(line) and not GREETING.match(line)
+        for line in low
+    ]
+    if True not in useful:
+        return ""
+    first = useful.index(True)
+    subject = None
+    greeting = next((i for i, line in enumerate(low) if GREETING.match(line)), 0)
+    if greeting and useful[greeting - 1]:
+        # The subject stands directly above the greeting and can have several lines.
+        subject = greeting - 1
+        while subject and useful[subject - 1] and greeting - subject < 3:
+            subject -= 1
+    if subject is None or not SUBJECT.match(low[subject]):
+        named = (i for i, line in enumerate(low[:20]) if useful[i] and SUBJECT.match(line))
+        found = next((i for i in named if len(low[i]) <= 80 and low[i][-1] not in ".,"), None)
+        subject = found if subject is None or found is None else min(subject, found)
+    sender = next(
+        (i for i, s in enumerate(low[:8]) if COMPANY.fullmatch(s) or OFFICE.fullmatch(s)), None
+    )
+    if sender is None and subject and first == 0 and not STREET.fullmatch(low[1]):
+        # A letterhead without legal form. Name and street alone may be the recipient.
+        sender = 0
+    if subject is None or subject == sender:
+        # A name directly above a street or a town belongs to an address.
+        address = [bool(STREET.fullmatch(s) or re.search(r"\b\d{5}\s[^\W\d]", s)) for s in low]
+        others = (i for i, ok in enumerate(useful) if ok and i != sender)
+        subject = next((i for i in others if not any(address[i + 1 : i + 2])), None)
+    parts = [] if sender is None else [short(lines[sender], 40)]
+    if parts and not SUBJECT.match(low[subject or 0]) and any("rechnungsnummer" in s for s in low):
+        parts.append("Rechnung")
+    elif subject is not None:
+        parts.append(short(re.sub(r"(?i)^betr(?:eff|\.)\s?:?\s?", "", lines[subject]), 50))
+    return " – ".join(filter(None, parts))
+
+
 def facts(text):
     """What one sheet says about itself. The text comes from strangers, so it is capped first."""
     lines = [" ".join(line.split())[:300] for line in nfkc(text)[:60_000].splitlines()]
@@ -352,9 +415,9 @@ def cluster(sheets, weight, pairs=()):
         group[a] += group.pop(b)
         links[a] += links.pop(b) + [(score, [r for v, r in clues if v >= 0.4 and r])]
 
-    for i, j in pairs:
+    for i, j, reason in pairs:
         if owner[i] != owner[j]:
-            join(i, j, 9.0, [(9, "Vorder- und Rückseite")])
+            join(i, j, 9.0, [(9, reason)])
     for score, i, j, clues in sorted(ranked, key=lambda r: (-r[0], r[1], r[2])):
         if score <= 0:
             break
@@ -435,7 +498,7 @@ def original_page(page):
 def candidates(db, filed=False, first=0):
     since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
     return db.execute(
-        f"""SELECT d.id,d.title,d.name,d.ext,d.version,d.revision,d.state,d.sha,
+        f"""SELECT d.id,d.title,d.name,d.ext,d.version,d.revision,d.state,d.sha,d.party,d.kind,
         {SCANNER} scanner,EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
           AND i.source='{SOURCE}') arranged FROM documents d
         JOIN jobs j ON j.doc=d.id WHERE j.state='done' AND d.legacy_id IS NULL
@@ -450,17 +513,13 @@ def candidates(db, filed=False, first=0):
     ).fetchall()
 
 
-def duplex_guess(docs):
+def duplex_guess(pages):
     """A duplex scan of a mixed stack nearly always contains blank backs."""
-    for pages in docs:
-        kept = {p["original"] for p in pages if not p["blank"]}
-        m = re.search(r"Originalseite \d+ von (\d+)", pages[0]["source"])
-        total = int(m[1]) if m else len(pages)
-        if kept and total % 2 == 0:
-            blank = set(range(1, total + 1)) - kept
-            if blank and all(n % 2 == 0 for n in blank):
-                return True
-    return False
+    kept = {p["original"] for p in pages if not p["blank"]}
+    m = re.search(r"Originalseite \d+ von (\d+)", pages[0]["source"])
+    total = int(m[1]) if m else len(pages)
+    blank = set(range(1, total + 1)) - kept
+    return bool(kept and blank) and total % 2 == 0 and all(n % 2 == 0 for n in blank)
 
 
 def propose(store, *, filed=False, first=0, duplex=None):
@@ -468,6 +527,7 @@ def propose(store, *, filed=False, first=0, duplex=None):
         docs = {}
         setting = BlankPages.load(db)
         sheets = []
+        arranged = set()
         skipped = 0
         for d in candidates(db, filed, first):
             detect = setting.scanner if d["scanner"] else setting.upload
@@ -482,9 +542,15 @@ def propose(store, *, filed=False, first=0, duplex=None):
             if len(sheets) + len(rows) > MAX_SHEETS:
                 skipped += len(rows)
                 continue
+            # Only a title that somebody has chosen says more than the text of the sheets.
+            chosen = d["title"] not in (Path(d["name"]).stem, d["party"] + " · " + d["kind"])
             docs[d["id"]] = {k: d[k] for k in ("id", "title", "revision", "state")} | {
-                "pages": len(rows)
+                "pages": len(rows),
+                "name": short(d["title"], 90) if chosen else "",
+                "labels": [headline(r["text"]) for r in rows],
             }
+            if d["arranged"]:
+                arranged.add(d["id"])
             for r in rows:
                 sheet = facts(r["text"])
                 style, shape, blank = None, 1.414, False
@@ -510,23 +576,35 @@ def propose(store, *, filed=False, first=0, duplex=None):
         by_doc = {}
         for i, s in enumerate(sheets):
             by_doc.setdefault(s["doc"], []).append(i)
-        if duplex is None:
-            duplex = duplex_guess([[sheets[i] for i in m] for m in by_doc.values()])
+        # One duplex stack says nothing about the other scans in the inbox.
+        both = {
+            doc
+            for doc, m in by_doc.items()
+            if doc not in arranged
+            and (duplex_guess([sheets[i] for i in m]) if duplex is None else duplex)
+        }
         # Blank sheets belong to nothing. The owner sees them and can take them back.
         removed = [[s["doc"], s["page"]] for s in sheets if s["blank"]]
         sheets = [s for s in sheets if not s["blank"]]
-        pairs = []
-        if duplex:
-            place = {(s["doc"], s["original"]): i for i, s in enumerate(sheets)}
-            pairs = [
-                (i, place[s["doc"], s["original"] + 1])
-                for i, s in enumerate(sheets)
-                if s["original"] % 2 and (s["doc"], s["original"] + 1) in place
-            ]
+        place = {(s["doc"], s["original"]): i for i, s in enumerate(sheets)}
+        pairs = [
+            (i, place[s["doc"], s["original"] + 1], "Vorder- und Rückseite")
+            for i, s in enumerate(sheets)
+            if s["doc"] in both and s["original"] % 2 and (s["doc"], s["original"] + 1) in place
+        ]
+        # What the owner has put together stays together.
+        pairs += [
+            (i, i + 1, "bereits so zugeordnet")
+            for i, (a, b) in enumerate(pairwise(sheets))
+            if a["doc"] == b["doc"] and a["doc"] in arranged
+        ]
         found, _ = cluster(sheets, rarity(sheets, db), pairs)
     groups = []
     for members, links in found:
-        order = arrange(members, sheets)
+        kept = (
+            len({sheets[i]["doc"] for i in members}) == 1 and sheets[members[0]]["doc"] in arranged
+        )
+        order = sorted(members) if kept else arrange(members, sheets)
         level, reasons, missing = verdict(members, links, sheets)
         pages = [[sheets[i]["doc"], sheets[i]["page"]] for i in order]
         groups.append(
@@ -542,7 +620,7 @@ def propose(store, *, filed=False, first=0, duplex=None):
         "documents": docs,
         "groups": groups,
         "removed": removed,
-        "duplex": duplex,
+        "duplex": bool(both) if duplex is None else duplex,
         "skipped": skipped,
     }
 

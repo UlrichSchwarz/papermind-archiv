@@ -1084,6 +1084,8 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .sheetFooter button {flex:none}
 .sheetBin {border-style:dashed}
 .sheetBin img {opacity:.55}
+.sheetName {display:block;margin:6px 0 4px;font-size:16px;overflow-wrap:anywhere}
+.sheetText {font-size:13px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .sheetBlank {color:var(--amber)}
 .sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:#090a0df2;cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
 .sheetZoom img {max-width:100%;max-height:calc(100dvh - 60px);object-fit:contain}

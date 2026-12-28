@@ -83,6 +83,22 @@ def test_facts():
     assert sheets.facts("Mehr dazu auf Seite 3 der Broschüre")["number"] is None
 
 
+def test_headline():
+    assert sheets.headline(POWER[0]) == "Stadtwerke Nord GmbH – Rechnung"
+    letter = (
+        "Nordlicht Krankenkasse\nErika Mustermann\nLindenweg 14\n24103 Kiel\nKiel, den 04.02.2026\n"
+    )
+    letter += (
+        "Ihr Antrag auf Haushaltshilfe\nZweite Zeile\nSehr geehrte Frau Mustermann,\nwir haben"
+    )
+    assert sheets.headline(letter) == "Nordlicht Krankenkasse – Ihr Antrag auf Haushaltshilfe"
+    assert sheets.headline("Mietvertrag über Wohnraum\n§ 1 Miete") == "Mietvertrag über Wohnraum"
+    # The recipient and bare numbers are no description.
+    assert sheets.headline("Erika Mustermann\nLindenweg 14\n24103 Kiel\nMahnung") == "Mahnung"
+    assert sheets.headline("- 2 -\n12,40\nRechnungsnummer: 5") == sheets.headline("") == ""
+    assert len(sheets.headline("Wort " * 9999)) < 60
+
+
 def test_hostile_text_is_capped():
     import time
 
@@ -95,6 +111,7 @@ def test_hostile_text_is_capped():
         "rechnung " * 9999,
     ):
         sheets.facts(text)
+        sheets.headline(text)
     assert time.monotonic() - start < 3
 
 
@@ -257,6 +274,37 @@ def test_looks_blank(tmp_path):
     assert blank("a.jpg", 245) and blank("b.jpg", 222)
     assert not blank("c.jpg", 245, 190) and not blank("d.jpg", 222, 175)
     assert not blank("dark.jpg", 120)
+
+
+def test_duplex_counts_for_its_own_stack_only(store):
+    duplex = stack(store, [DOCTOR[0], "", LETTER[0], LETTER[1]], "a.pdf")["id"]
+    single = stack(store, [POWER[0], DOCTOR[0].replace("0457", "0999")], "b.pdf")["id"]
+    proposal = sheets.propose(store)
+    assert proposal["duplex"]
+    assert together(proposal) == [
+        [(duplex, 1)],
+        [(duplex, 2), (duplex, 3)],
+        [(single, 1)],
+        [(single, 2)],
+    ]
+
+
+def test_arranged_sheets_stay_together(store):
+    d = stack(store, [DOCTOR[0], POWER[0]])
+    i = d["id"]
+    # The owner knows better than the clues, also about the order.
+    plan = sheets.Arrangement(revisions={i: d["revision"]}, groups=[[[i, 2], [i, 1]]])
+    (new,) = sheets.rearrange(store, plan)["created"]
+    process_one(store)
+    with store.connect(True) as db:
+        db.execute("UPDATE pages SET source='OCR'")
+    proposal = sheets.propose(store)
+    (group,) = proposal["groups"]
+    assert group["unchanged"] and group["pages"] == [[new, 1], [new, 2]]
+    shown = proposal["documents"][new]
+    assert shown["labels"][0] == "Stadtwerke Nord GmbH – Rechnung" and shown["name"] == ""
+    store.edit_gallery(new, store.detail(new)["revision"], "Mein Titel", [])
+    assert sheets.propose(store)["documents"][new]["name"] == "Mein Titel"
 
 
 def test_ordinary_documents_are_left_alone(store):

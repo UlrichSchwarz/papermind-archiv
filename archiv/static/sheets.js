@@ -16,6 +16,13 @@ function sheetChanges(plan) {
   const groups = plan.groups.filter(group => !complete(group));
   return {groups, docs: [...new Set([...groups.flatMap(group => group.pages), ...plan.removed].map(([doc]) => doc))]};
 }
+// Words from the text. A complete document is known by its own title, if it has one.
+const sheetText = ([doc, number]) => sheetPlan.documents[doc].labels[number - 1];
+function groupText(group) {
+  const [doc] = group.pages[0], {name, pages} = sheetPlan.documents[doc];
+  const complete = group.pages.length === pages && group.pages.every(([d]) => d === doc);
+  return (complete && name) || sheetText(group.pages[0]);
+}
 async function sheetHint(c) {
   const stand = [view, c.total, c.inbox, c.busy].join();
   if (view !== "inbox" || c.busy) {
@@ -78,10 +85,11 @@ function moveSheet(from, index, to, place = Infinity) {
 function sheetTile(group, g, index, names) {
   const [doc, number] = group.pages[index], bin = g === "bin", many = !bin && group.pages.length > 1;
   const name = "D-" + doc + (sheetPlan.documents[doc].pages > 1 ? " · Seite " + number : "");
-  const targets = names.map((label, i) => label && i !== g ? '<option value="' + i + '">' + esc(label) + "</option>" : "").join("");
+  const targets = names.map((label, i) => label && i !== g ? '<option value="' + i + '">' + esc([label, groupText(sheetPlan.groups[i])].filter(Boolean).join(" · ")) + "</option>" : "").join("");
   return '<div class="sheet" draggable="true" data-group="' + g + '" data-index="' + index + '" data-sheet="' + doc + "-" + number + '">' +
     '<button type="button" class="sheetImage" aria-label="' + esc(name) + ' vergrößern"><img alt="" loading="lazy" draggable="false" src="' +
     base(doc) + "/file/preview-" + number + '?small=true"></button><small title="' + esc(sheetPlan.documents[doc].title) + '">' + esc(name) + "</small>" +
+    (sheetText([doc, number]) ? '<span class="sheetText" title="' + esc(sheetText([doc, number])) + '">' + esc(sheetText([doc, number])) + "</span>" : "") +
     (bin && sheetPlan.blank.has(doc + "-" + number) ? '<small class="sheetBlank">Vermutlich leer</small>' : "") +
     '<div class="inline">' + (many
       ? '<button type="button" data-step="-1" aria-label="' + esc(name) + ' nach vorn"' + (index ? "" : " disabled") + '>←</button>' +
@@ -101,6 +109,7 @@ function drawSheets() {
   const joined = groups.map((group, g) => group.pages.length < 2 ? "" :
     '<section class="sheetGroup" data-group="' + g + '" aria-label="' + names[g] + '"><div class="row"><h3>' + names[g] +
     " · " + group.pages.length + ' Blätter</h3><span class="sheetLevel" data-level="' + group.level + '">' + sheetLevels[group.level] + "</span></div>" +
+    (groupText(group) ? '<strong class="sheetName">' + esc(groupText(group)) + "</strong>" : "") +
     (group.reasons.length ? "<small>" + esc("Erkannt an: " + group.reasons.join(", ")) + "</small>" : "") +
     (group.missing.length ? '<small class="warn">' + esc("Seite " + group.missing.join(", ") + " fehlt vermutlich") + "</small>" : "") +
     '<div class="sheetRow">' + tiles(group, g) + "</div></section>").join("");
