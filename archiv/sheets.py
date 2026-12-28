@@ -496,6 +496,18 @@ def original_page(page):
     return int(m[1]) if m else page["number"]
 
 
+def turned(db, doc, version, page, automatic):
+    """How far the owner has turned this sheet, measured from the original. None if not at all."""
+    row = db.execute(
+        "SELECT value FROM settings WHERE key=?",
+        (f"rotation:{doc}:{version}:preview-{page['number']}",),
+    ).fetchone()
+    if not row:
+        return None
+    m = re.search(r"automatisch um (\d+)° gedreht", page["source"]) if automatic else None
+    return (int(row[0]) + (int(m[1]) if m else 0)) % 360
+
+
 def candidates(db, filed=False, first=0):
     since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
     return db.execute(
@@ -508,7 +520,8 @@ def candidates(db, filed=False, first=0):
           AND f.version=d.version))
         AND d.ext IN ('.pdf','.jpg','.jpeg','.png','.tif','.tiff','.heic','.heif')
         AND (d.state='inbox' OR (? AND d.state='filed' AND d.imported>=? AND NOT EXISTS(
-          SELECT 1 FROM events e WHERE e.doc=d.id AND e.actor='Nutzer')))
+          SELECT 1 FROM events e WHERE e.doc=d.id AND e.actor='Nutzer'
+          AND e.action!='Vorschau gedreht')))
         AND {SCANNED} ORDER BY d.id=? DESC,d.id DESC""",
         (filed, since, first),
     ).fetchall()
@@ -545,7 +558,7 @@ def propose(store, *, filed=False, first=0, duplex=None):
                 continue
             # Only a title that somebody has chosen says more than the text of the sheets.
             chosen = d["title"] not in (Path(d["name"]).stem, d["party"] + " · " + d["kind"])
-            docs[d["id"]] = {k: d[k] for k in ("id", "title", "revision", "state")} | {
+            docs[d["id"]] = {k: d[k] for k in ("id", "title", "version", "revision", "state")} | {
                 "pages": len(rows),
                 "name": short(d["title"], 90) if chosen else "",
                 "labels": [headline(r["text"]) for r in rows],
@@ -657,7 +670,7 @@ def _rearrange(store, plan):
     removed = sorted(plan.removed)
     with store.connect() as db:
         allowed = {d["id"]: d for d in candidates(db, True)}
-        pages, inputs = {}, {}
+        pages, inputs, turns = {}, {}, {}
         for doc, revision in plan.revisions.items():
             d = allowed.get(doc)
             if not d or d["revision"] != revision:
@@ -665,13 +678,13 @@ def _rearrange(store, plan):
                     f"D-{doc} wurde inzwischen geändert. Nichts gespeichert. "
                     "Bitte die Zuordnung neu öffnen."
                 )
-            pages[doc] = {
-                p["number"]: original_page(p)
-                for p in db.execute(
-                    "SELECT number,source FROM pages WHERE doc=? AND version=?",
-                    (doc, d["version"]),
-                )
-            }
+            rows = db.execute(
+                "SELECT number,source FROM pages WHERE doc=? AND version=?", (doc, d["version"])
+            ).fetchall()
+            pages[doc] = {p["number"]: original_page(p) for p in rows}
+            # The working copy of a picture was already turned by the recognition.
+            pdf = d["ext"] == ".pdf"
+            turns[doc] = {p["number"]: turned(db, doc, d["version"], p, pdf) for p in rows}
             row = db.execute(
                 """SELECT path,sha FROM files WHERE doc=? AND (role='original' AND ?='.pdf'
                 OR role='ocr' AND ?!='.pdf' AND version=?)""",
@@ -709,7 +722,9 @@ def _rearrange(store, plan):
             if checksum(target) != sha:
                 raise ValueError(f"Das Original von D-{doc} ist verändert. Nichts gespeichert.")
         order = work / "plan.json"
-        order.write_text(json.dumps([[[doc, pages[doc][n]] for doc, n in g] for g in groups]))
+        order.write_text(
+            json.dumps([[[doc, pages[doc][n], turns[doc][n]] for doc, n in g] for g in groups])
+        )
         if groups:
             sandbox(work, order, compose=True)
         results = [read_file(work / f"out-{k}.pdf", LIMIT) for k in range(1, len(groups) + 1)]

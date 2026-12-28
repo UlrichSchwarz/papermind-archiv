@@ -1132,6 +1132,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .sheet.over,.sheetGroup.over {border-color:var(--violet)}
 .sheetFooter {position:sticky;bottom:-24px;margin:18px 0 -24px;padding:12px 0;background:var(--panel);border-top:1px solid var(--stroke);gap:12px;z-index:1}
 .sheetFooter button {flex:none}
+.sheetJoin {margin-top:12px;display:flex;justify-content:flex-end}
 .sheetBin {border-style:dashed}
 .sheetBin img {opacity:.55}
 .sheetName {display:block;margin:6px 0 4px;font-size:16px;overflow-wrap:anywhere}
