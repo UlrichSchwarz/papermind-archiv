@@ -229,7 +229,14 @@ def main(old, new):
     need(choose_folder(csrf, str(scans)) == 200, "Eigener Ordner übernommen")
     (scans / "Scan.pdf").write_bytes(small_pdf())
     shutil.chown(scans / "Scan.pdf", "papermind-app", "papermind-app")
-    wait(lambda: documents() == 2 and not any(scans.iterdir()), "Scan abgeholt und entfernt", 300)
+
+    def collected():
+        problems = json.loads(ask("/api/catalog"))["problems"]
+        if problems:
+            need(False, f"Scannereingang meldet {problems}")
+        return documents() == 2 and not any(scans.iterdir())
+
+    wait(collected, "Scan abgeholt und entfernt", 300)
 
 
 if __name__ == "__main__":
