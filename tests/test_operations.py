@@ -51,7 +51,7 @@ def test_rules(store):
     assert d["state"] == "filed" and d["confirmed"] and "Energie" in d["tags"]
     conflict = add(store, document(TEXT + "\nRechnungsdatum: 27.01.2026"))
     assert conflict["state"] == "inbox" and conflict["warning"]
-    assert conflict["similar"] == [d["id"]]
+    assert not conflict["similar"]
 
 
 def test_old_version_remains_on_failed_ocr(store, monkeypatch):

@@ -246,9 +246,15 @@ def review_info(d, ai=False, decision=""):
         if "dublette" in text:
             add(
                 "Vielleicht doppelt vorhanden",
-                "Ein anderes Dokument hat fast denselben Text oder dieselbe Rechnungsnummer.",
+                "Ein anderes Dokument sieht genauso aus und hat denselben Text.",
                 "Vergleiche beide Dokumente. Lege nur einen eigenständigen Beleg ab.",
                 "similar",
+            )
+        if "rechnungsnummer schon vorhanden" in text:
+            add(
+                "Rechnungsnummer schon vorhanden",
+                "Ein anderes Dokument dieses Absenders hat dieselbe Rechnungsnummer, sieht aber anders aus.",
+                "Suche nach der Nummer. Es kann eine korrigierte Rechnung sein.",
             )
         if "mehrere dokumente in einem scan" in text:
             add(

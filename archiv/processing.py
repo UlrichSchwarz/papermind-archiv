@@ -122,7 +122,7 @@ def suggestions(db, pages):
 
 
 def invoice_known(db, doc, meta):
-    """The values just read are not stored yet. twins.PAIRS applies the same rule afterwards."""
+    """The values just read are not stored yet. twins.namesakes() applies the same rule."""
     return bool(
         meta.get("party")
         and meta.get("reference")
@@ -160,10 +160,12 @@ def version_warning(db, doc, version):
         notes.append(CONFLICT)
     if twins.partners(db, doc):
         notes.append(twins.NOTICE)
+    elif twins.namesakes(db, doc):
+        notes.append(twins.KNOWN)
     return " · ".join(filter(None, notes))
 
 
-def finish(db, doc, version, pages, warning):
+def finish(db, doc, version, pages, warning, found):
     d = db.execute("SELECT * FROM documents WHERE id=?", (doc,)).fetchone()
     db.executemany(
         "INSERT INTO pages VALUES (?,?,?,?,?,?)",
@@ -210,9 +212,11 @@ def finish(db, doc, version, pages, warning):
             )
     if conflicts:
         warning = (warning + " · " if warning else "") + CONFLICT
-    twins.check(db, doc, version, [p["text"] for p in pages])
-    if twins.partners(db, doc) or invoice_known(db, doc, meta):
+    twins.remember(db, doc, version, found)
+    if twins.partners(db, doc):
         warning = (warning + " · " if warning else "") + twins.NOTICE
+    elif invoice_known(db, doc, meta):
+        warning = (warning + " · " if warning else "") + twins.KNOWN
     if warning and d["confirmed"] and not d["version"]:
         db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
     if not d["confirmed"]:
@@ -359,6 +363,8 @@ def process_one(archive):
                 )
             sync_dir(folder)
             sync_dir(folder.parent)
+            pictures = {role: str(folder / name) for name, role in names if role != "ocr"}
+            found = twins.search(archive, doc, version, pages, pictures, heartbeat)
             with archive.connect(True) as db:
                 db.executemany("INSERT INTO files VALUES (?,?,?,?,?,?)", files)
                 if row["ext"] == ".eml" and version == 1 and not row["legacy_id"]:
@@ -368,7 +374,7 @@ def process_one(archive):
                     ).fetchone()
                     if current[0] == 1 and not current[1]:
                         update_meta(db, doc, info["meta"], "E-Mail", True)
-                finish(db, doc, version, pages, warning)
+                finish(db, doc, version, pages, warning, found)
                 if review_note:
                     event(db, doc, "KI-Leerseitenprüfung", review_note)
                 if removed:
