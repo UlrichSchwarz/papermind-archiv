@@ -20,15 +20,16 @@ from unicodedata import combining, normalize
 from PIL import Image, ImageChops
 from pydantic import Field
 
-from .contracts import Contract
+from .contracts import BlankPages, Contract
 from .core import LIMIT, apply_tag_delta, checksum, event, index_metadata, nfkc, refkey
 from .isolation import read_file, sandbox
 
 MAX_SHEETS = 200
 SOURCE = "Blattsortierung"
-SCANNED = """(EXISTS(SELECT 1 FROM pages p WHERE p.doc=d.id AND p.version=d.version
-    AND p.source LIKE '%OCR%') OR EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
-    AND (i.source IN ('Scanner-TrueNAS','Scanner-Test') OR i.source LIKE '/%.pdf')))"""
+SCANNER = """EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
+    AND (i.source IN ('Scanner-TrueNAS','Scanner-Test') OR i.source LIKE '/%.pdf'))"""
+SCANNED = f"""(EXISTS(SELECT 1 FROM pages p WHERE p.doc=d.id AND p.version=d.version
+    AND p.source LIKE '%OCR%') OR {SCANNER})"""
 
 MONTHS = "januar februar märz april mai juni juli august september oktober november dezember"
 MONTHS = {name: i for i, name in enumerate(MONTHS.split(), 1)}
@@ -193,6 +194,24 @@ def typeface(path):
     # Empty lines between paragraphs widen the spacing, so the narrower half counts.
     pitch = sorted(pitch)[len(pitch) // 4]
     return (*(middle([line[i] for line in lines]) for i in (1, 2, 3)), pitch)
+
+
+@lru_cache(maxsize=2000)
+def looks_blank(path):
+    """The check of the scanner inbox, on our own preview image. Tinted paper may be blank too.
+
+    Marks keep their contrast, because the background is only shifted to white.
+    """
+    # Loaded on demand, because the module brings the PDF library along. No PDF is opened here.
+    from .extract import looks_empty
+
+    with Image.open(path, formats=["JPEG"]) as image:
+        gray = image.convert("L")
+    hist = gray.histogram()
+    paper = hist.index(max(hist))
+    if paper < 200:
+        return False
+    return looks_empty(gray.point([min(255, v + 255 - paper) for v in range(256)]))
 
 
 def distance(a, b):
@@ -416,7 +435,9 @@ def original_page(page):
 def candidates(db, filed=False, first=0):
     since = (datetime.now(UTC) - timedelta(days=7)).isoformat()
     return db.execute(
-        f"""SELECT d.id,d.title,d.name,d.ext,d.version,d.revision,d.state,d.sha FROM documents d
+        f"""SELECT d.id,d.title,d.name,d.ext,d.version,d.revision,d.state,d.sha,
+        {SCANNER} scanner,EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
+          AND i.source='{SOURCE}') arranged FROM documents d
         JOIN jobs j ON j.doc=d.id WHERE j.state='done' AND d.legacy_id IS NULL
         AND d.id NOT IN (SELECT doc FROM trash)
         AND (d.ext='.pdf' OR EXISTS(SELECT 1 FROM files f WHERE f.doc=d.id AND f.role='ocr'
@@ -432,10 +453,11 @@ def candidates(db, filed=False, first=0):
 def duplex_guess(docs):
     """A duplex scan of a mixed stack nearly always contains blank backs."""
     for pages in docs:
-        kept = {p["original"] for p in pages}
+        kept = {p["original"] for p in pages if not p["blank"]}
         m = re.search(r"Originalseite \d+ von (\d+)", pages[0]["source"])
-        if m and int(m[1]) % 2 == 0:
-            blank = set(range(1, int(m[1]) + 1)) - kept
+        total = int(m[1]) if m else len(pages)
+        if kept and total % 2 == 0:
+            blank = set(range(1, total + 1)) - kept
             if blank and all(n % 2 == 0 for n in blank):
                 return True
     return False
@@ -444,9 +466,13 @@ def duplex_guess(docs):
 def propose(store, *, filed=False, first=0, duplex=None):
     with store.connect() as db:
         docs = {}
+        setting = BlankPages.load(db)
         sheets = []
         skipped = 0
         for d in candidates(db, filed, first):
+            detect = setting.scanner if d["scanner"] else setting.upload
+            # What the owner has arranged may contain a blank sheet on purpose.
+            detect = detect and not d["arranged"]
             rows = db.execute(
                 """SELECT p.number,p.text,p.source,f.path FROM pages p LEFT JOIN files f
                 ON f.doc=p.doc AND f.version=p.version AND f.role='preview-'||p.number
@@ -461,11 +487,13 @@ def propose(store, *, filed=False, first=0, duplex=None):
             }
             for r in rows:
                 sheet = facts(r["text"])
-                style, shape = None, 1.414
+                style, shape, blank = None, 1.414, False
                 if r["path"]:
                     with Image.open(store.home / r["path"], formats=["JPEG"]) as image:
                         shape = max(image.size) / min(image.size)
                     style = typeface(store.home / r["path"])
+                    if detect and not r["text"].strip():
+                        blank = looks_blank(store.home / r["path"])
                 sheets.append(
                     sheet
                     | {
@@ -475,6 +503,7 @@ def propose(store, *, filed=False, first=0, duplex=None):
                         "original": original_page(r),
                         "style": style,
                         "shape": shape,
+                        "blank": blank,
                     }
                 )
         sheets.sort(key=lambda s: (s["doc"], s["page"]))
@@ -483,6 +512,9 @@ def propose(store, *, filed=False, first=0, duplex=None):
             by_doc.setdefault(s["doc"], []).append(i)
         if duplex is None:
             duplex = duplex_guess([[sheets[i] for i in m] for m in by_doc.values()])
+        # Blank sheets belong to nothing. The owner sees them and can take them back.
+        removed = [[s["doc"], s["page"]] for s in sheets if s["blank"]]
+        sheets = [s for s in sheets if not s["blank"]]
         pairs = []
         if duplex:
             place = {(s["doc"], s["original"]): i for i, s in enumerate(sheets)}
@@ -506,7 +538,13 @@ def propose(store, *, filed=False, first=0, duplex=None):
                 "unchanged": is_document(pages, {k: v["pages"] for k, v in docs.items()}),
             }
         )
-    return {"documents": docs, "groups": groups, "duplex": duplex, "skipped": skipped}
+    return {
+        "documents": docs,
+        "groups": groups,
+        "removed": removed,
+        "duplex": duplex,
+        "skipped": skipped,
+    }
 
 
 def is_document(pages, counts):
@@ -517,7 +555,9 @@ def is_document(pages, counts):
 
 class Arrangement(Contract):
     revisions: dict[int, int] = Field(min_length=1, max_length=MAX_SHEETS)
-    groups: list[list[tuple[int, int]]] = Field(min_length=1, max_length=MAX_SHEETS)
+    groups: list[list[tuple[int, int]]] = Field(max_length=MAX_SHEETS)
+    # Sheets that no new document gets. They stay in the former scan.
+    removed: list[tuple[int, int]] = Field(default=[], max_length=MAX_SHEETS)
 
 
 busy = threading.Lock()
@@ -535,6 +575,7 @@ def rearrange(store, plan):
 
 def _rearrange(store, plan):
     groups = [[list(p) for p in g] for g in plan.groups if g]
+    removed = sorted(plan.removed)
     with store.connect() as db:
         allowed = {d["id"]: d for d in candidates(db, True)}
         pages, inputs = {}, {}
@@ -561,14 +602,14 @@ def _rearrange(store, plan):
             if d["ext"] != ".pdf":
                 pages[doc] = {n: n for n in pages[doc]}
         # Every sheet exactly once. Otherwise one would vanish into the trash unnoticed.
-        wanted = Counter(tuple(p) for g in groups for p in g)
+        wanted = Counter([tuple(p) for g in groups for p in g] + removed)
         if wanted != Counter((doc, n) for doc, numbers in pages.items() for n in numbers):
-            raise ValueError("Jedes Blatt muss genau einem Dokument zugeordnet sein.")
+            raise ValueError("Jedes Blatt muss genau einmal zugeordnet oder gelöscht sein.")
         counts = {doc: len(numbers) for doc, numbers in pages.items()}
         groups = [g for g in groups if not is_document(g, counts)]
-        if not groups:
+        if not groups and not removed:
             raise ValueError("Die Blätter sind schon so abgelegt. Es gibt nichts zu ändern.")
-        used = sorted({doc for g in groups for doc, _ in g})
+        used = sorted({doc for g in groups for doc, _ in g} | {doc for doc, _ in removed})
         # The title may name the sender of just one sheet. The file name fits all of them.
         stems = {doc: Path(allowed[doc]["name"]).stem for doc in used}
         manual = {
@@ -590,7 +631,8 @@ def _rearrange(store, plan):
                 raise ValueError(f"Das Original von D-{doc} ist verändert. Nichts gespeichert.")
         order = work / "plan.json"
         order.write_text(json.dumps([[[doc, pages[doc][n]] for doc, n in g] for g in groups]))
-        sandbox(work, order, compose=True)
+        if groups:
+            sandbox(work, order, compose=True)
         results = [read_file(work / f"out-{k}.pdf", LIMIT) for k in range(1, len(groups) + 1)]
         created = []
         for k, (group, data) in enumerate(zip(groups, results), 1):
@@ -613,6 +655,11 @@ def _rearrange(store, plan):
             db.execute("DELETE FROM permissions WHERE doc=?", (source,))
             db.execute("DELETE FROM grants WHERE doc=?", (source,))
             db.execute("UPDATE documents SET revision=revision+1 WHERE id=?", (source,))
-            detail = "Blätter neu zugeordnet: " + ", ".join(f"D-{d}" for d in targets)
-            event(db, source, "Papierkorb · Freigaben entzogen", detail, "Nutzer")
+            gone = [str(n) for doc, n in removed if doc == source]
+            detail = []
+            if targets:
+                detail.append("Blätter neu zugeordnet: " + ", ".join(f"D-{d}" for d in targets))
+            if gone:
+                detail.append("Beim Zuordnen gelöscht: S. " + ", ".join(gone))
+            event(db, source, "Papierkorb · Freigaben entzogen", " · ".join(detail), "Nutzer")
     return {"created": created, "replaced": used}

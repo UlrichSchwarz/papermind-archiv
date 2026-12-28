@@ -8,6 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .contracts import BlankPages
 from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
 from .sheets import several_warning
@@ -260,6 +261,7 @@ def process_one(archive):
                 (doc,),
             ).fetchone()
             is not None
+            and BlankPages.load(db).scanner
         )
         src = archive.original(db, doc)
         expected = row["sha"]

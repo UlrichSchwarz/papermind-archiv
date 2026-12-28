@@ -53,6 +53,18 @@ class ArchiveName(Contract):
         return row[0] if row else ""
 
 
+class BlankPages(Contract):
+    """Look for blank pages, separately for each way in. Off means that every page stays."""
+
+    scanner: bool = Field(default=True, strict=True)
+    upload: bool = Field(default=True, strict=True)
+
+    @classmethod
+    def load(cls, db):
+        row = db.execute("SELECT value FROM settings WHERE key='blank_pages'").fetchone()
+        return cls.model_validate_json(row[0]) if row else cls()
+
+
 class Search(Contract):
     q: str = Field(default="", max_length=250)
     start: date | None = None

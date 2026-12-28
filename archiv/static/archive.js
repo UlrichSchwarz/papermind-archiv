@@ -1341,6 +1341,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.1":"Beim Zuordnen loser Blätter erkennt Papermind leere Seiten und lässt sie weg. Einzelne Blätter kannst du dort löschen und bis zum Übernehmen zurückholen. Unter „Einstellungen → Leere Seiten“ lässt sich die Erkennung für Scannereingang und Import einzeln abschalten.",
   "0.19.0":"Papermind erkennt, welche lose eingescannten Blätter zusammengehören. Im Eingang prüfst du den Vorschlag unter „Blätter zuordnen“ und machst daraus einzelne Dokumente.",
   "0.18.1":"Das Dashboard zeigt die letzte Bestätigung der Schlüsselkopien auch nach einem späteren Fehler an. Ein angebundener Prüfdienst kann die Bestätigung über Neustarts hinweg speichern.",
   "0.18.0":"Unter „Einstellungen → Name“ lässt sich ein eigener Name für dieses Papermind festlegen, zum Beispiel um mehrere Installationen zu unterscheiden.",

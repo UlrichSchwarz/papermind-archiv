@@ -12,7 +12,9 @@ def test_visible_version():
     packages = tomllib.loads((root / "uv.lock").read_text())["package"]
     assert [p["version"] for p in packages if p["name"] == "dokumentenarchiv"] == [version]
     for name in ("login", "index", "portal"):
-        page = templates.env.get_template(name + ".html").render(admin=True, users=[], demo=False)
+        page = templates.env.get_template(name + ".html").render(
+            admin=True, users=[], demo=False, blank_pages={}
+        )
         assert f"v{version}" in page and "Testkopie" not in page
     assert "Installierte Papermind-Version" in templates.env.get_template("brand.html").render(
         demo=False

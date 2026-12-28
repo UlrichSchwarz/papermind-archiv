@@ -14,7 +14,7 @@ function sheetChanges(plan) {
       group.pages.every(([d, n], i) => d === doc && n === i + 1);
   };
   const groups = plan.groups.filter(group => !complete(group));
-  return {groups, docs: [...new Set(groups.flatMap(group => group.pages.map(([doc]) => doc)))]};
+  return {groups, docs: [...new Set([...groups.flatMap(group => group.pages), ...plan.removed].map(([doc]) => doc))]};
 }
 async function sheetHint(c) {
   const stand = [view, c.total, c.inbox, c.busy].join();
@@ -27,15 +27,23 @@ async function sheetHint(c) {
   sheetStand = stand;
   const plan = await api("/api/sheets");
   if (sheetStand !== stand) return;
-  const amount = plan.groups.reduce((n, group) => n + group.pages.length, 0);
-  const {groups} = sheetChanges(plan);
+  const blank = plan.removed.length;
+  const amount = plan.groups.reduce((n, group) => n + group.pages.length, blank);
+  // A document that only loses its blank sheets is neither joined nor divided.
+  const groups = sheetChanges(plan).groups.filter(group => {
+    const [doc] = group.pages[0];
+    return group.pages.some(([d, n], i) => d !== doc || (i && n < group.pages[i - 1][1])) ||
+      group.pages.length + plan.removed.filter(([d]) => d === doc).length !== plan.documents[doc].pages;
+  });
   const joined = groups.filter(group => group.pages.length > 1).length;
   $("sheetHint").hidden = amount < 2;
   $("sheetTitle").textContent = joined
     ? plural(joined, "Vorschlag", "Vorschläge") + " für zusammengehörige Blätter"
-    : groups.length ? "Ein Scan enthält vermutlich mehrere Dokumente" : "Keine losen Blätter erkannt";
-  $("sheetInfo").textContent = plural(amount, "gescanntes Blatt", "gescannte Blätter") + " im Eingang verglichen";
-  $("sheetOpen").classList.toggle("primary", !!groups.length);
+    : groups.length ? "Ein Scan enthält vermutlich mehrere Dokumente"
+    : blank ? plural(blank, "vermutlich leeres Blatt", "vermutlich leere Blätter") : "Keine losen Blätter erkannt";
+  $("sheetInfo").textContent = plural(amount, "gescanntes Blatt", "gescannte Blätter") + " im Eingang verglichen" +
+    (blank && groups.length ? ", " + blank + " vermutlich leer" : "");
+  $("sheetOpen").classList.toggle("primary", !!(groups.length || blank));
 }
 $("sheetOpen").onclick = () => { if (mayLeave()) openSheets(); };
 
@@ -48,38 +56,43 @@ async function openSheets(first = 0, options = {}) {
   if (turn !== sheetTurn || !modal.open || !waiting.isConnected) return;
   sheetPlan = plan;
   sheetPlan.touched = false;
+  sheetPlan.blank = new Set(plan.removed.map(sheet => sheet.join("-")));
   drawSheets();
 }
 function moveSheet(from, index, to, place = Infinity) {
-  const groups = sheetPlan.groups, source = groups[from];
-  const target = to === "new" ? {pages: []} : groups[to];
+  const groups = sheetPlan.groups, bin = {pages: sheetPlan.removed};
+  const source = from === "bin" ? bin : groups[from];
+  const target = to === "new" ? {pages: []} : to === "bin" ? from === "bin" ? source : bin : groups[to];
   const [sheet] = source.pages.splice(index, 1);
   if (target === source && place > index) place--;
   target.pages.splice(place, 0, sheet);
-  for (const group of [source, target])
+  for (const group of [source, target]) if (group !== bin)
     Object.assign(group, {level: group.pages.length > 1 ? "changed" : "single", reasons: [], missing: []});
   if (to === "new") groups.push(target);
   sheetPlan.groups = groups.filter(group => group.pages.length);
   sheetPlan.touched = true;
   drawSheets();
-  const moved = $("modalBody").querySelector('[data-sheet="' + sheet.join("-") + '"] select');
+  const moved = $("modalBody").querySelector('[data-sheet="' + sheet.join("-") + '"] ' + (to === "bin" ? "[data-back]" : "select"));
   moved?.focus({preventScroll: true});
 }
 function sheetTile(group, g, index, names) {
-  const [doc, number] = group.pages[index], many = group.pages.length > 1;
+  const [doc, number] = group.pages[index], bin = g === "bin", many = !bin && group.pages.length > 1;
   const name = "D-" + doc + (sheetPlan.documents[doc].pages > 1 ? " · Seite " + number : "");
   const targets = names.map((label, i) => label && i !== g ? '<option value="' + i + '">' + esc(label) + "</option>" : "").join("");
   return '<div class="sheet" draggable="true" data-group="' + g + '" data-index="' + index + '" data-sheet="' + doc + "-" + number + '">' +
     '<button type="button" class="sheetImage" aria-label="' + esc(name) + ' vergrößern"><img alt="" loading="lazy" draggable="false" src="' +
     base(doc) + "/file/preview-" + number + '?small=true"></button><small title="' + esc(sheetPlan.documents[doc].title) + '">' + esc(name) + "</small>" +
+    (bin && sheetPlan.blank.has(doc + "-" + number) ? '<small class="sheetBlank">Vermutlich leer</small>' : "") +
     '<div class="inline">' + (many
       ? '<button type="button" data-step="-1" aria-label="' + esc(name) + ' nach vorn"' + (index ? "" : " disabled") + '>←</button>' +
         '<button type="button" data-step="1" aria-label="' + esc(name) + ' nach hinten"' + (index < group.pages.length - 1 ? "" : " disabled") + '>→</button>' : "") +
     '<select aria-label="' + esc(name) + ' verschieben"><option value="">Verschieben</option>' + targets +
-    (many ? '<option value="new">Eigenes Dokument</option>' : "") + "</select></div></div>";
+    (many || bin ? '<option value="new">Eigenes Dokument</option>' : "") + "</select>" +
+    (bin ? '<button type="button" data-back aria-label="' + esc(name) + ' zurückholen">Zurückholen</button>'
+      : '<button type="button" class="danger" data-remove aria-label="' + esc(name) + ' löschen">Löschen</button>') + "</div></div>";
 }
 function drawSheets() {
-  const {groups, documents, skipped} = sheetPlan, body = $("modalBody"), top = body.scrollTop;
+  const {groups, documents, removed, skipped} = sheetPlan, body = $("modalBody"), top = body.scrollTop;
   let count = 0;
   // Single sheets can be a target too and are named after their scan.
   const names = groups.map(group => group.pages.length > 1 ? "Dokument " + ++count
@@ -92,35 +105,44 @@ function drawSheets() {
     (group.missing.length ? '<small class="warn">' + esc("Seite " + group.missing.join(", ") + " fehlt vermutlich") + "</small>" : "") +
     '<div class="sheetRow">' + tiles(group, g) + "</div></section>").join("");
   const single = groups.map((group, g) => group.pages.length < 2 ? tiles(group, g) : "").join("");
+  const gone = removed.map((_, i) => sheetTile({pages: removed}, "bin", i, names)).join("");
   const {groups: changed, docs} = sheetChanges(sheetPlan);
+  const parts = [];
+  if (changed.length) parts.push(changed.length === 1 ? "Es entsteht 1 neues Dokument." : "Es entstehen " + changed.length + " neue Dokumente.");
+  if (removed.length) parts.push(plural(removed.length, "Blatt wird", "Blätter werden") + " gelöscht.");
+  if (docs.length) parts.push(docs.length === 1 ? "Der bisherige Scan bleibt vollständig im Papierkorb."
+    : "Die " + docs.length + " bisherigen Scans bleiben vollständig im Papierkorb.");
   body.innerHTML =
     '<p>Papermind hat Seitenzahlen, Datum, Nummern, Absender, Inhalt und Schriftbild verglichen. Ziehe ein Blatt an die richtige Stelle oder wähle „Verschieben“.</p>' +
     '<div class="inline sheetOptions"><label class="check"><input type="checkbox" id="sheetDuplex"' + (sheetPlan.duplex ? " checked" : "") +
     '>Beidseitig gescannt, Vorder- und Rückseite zusammenlassen</label><label class="check"><input type="checkbox" id="sheetFiled"' + (sheetOptions.filed ? " checked" : "") +
     '>Auch automatisch abgelegte Scans der letzten 7 Tage</label></div>' +
     (skipped ? '<p class="warning">' + plural(skipped, "weiteres Blatt passt", "weitere Blätter passen") + " nicht in diesen Durchgang. Es werden höchstens 200 verglichen.</p>" : "") +
-    (groups.length ? "" : empty("Keine gescannten Blätter im Eingang", "Neue Scans erscheinen hier nach der Texterkennung.")) +
+    (groups.length || removed.length ? "" : empty("Keine gescannten Blätter im Eingang", "Neue Scans erscheinen hier nach der Texterkennung.")) +
     joined + (single ? '<section><h3>Einzelne Blätter</h3><div class="sheetRow">' + single + "</div></section>" : "") +
-    '<div class="row sheetFooter"><small aria-live="polite">' + (changed.length
-      ? (changed.length === 1 ? "Es entsteht 1 neues Dokument. " : "Es entstehen " + changed.length + " neue Dokumente. ") +
-        (docs.length === 1 ? "Der bisherige Scan kommt" : "Die " + docs.length + " bisherigen Scans kommen") + " in den Papierkorb und " +
-        (docs.length === 1 ? "bleibt" : "bleiben") + " dort erhalten."
-      : "Alles bleibt, wie es ist.") + '</small><button type="button" class="primary" id="applySheets"' + (changed.length ? "" : " disabled") + ">Zuordnung übernehmen</button></div>";
+    (gone ? '<section class="sheetGroup sheetBin" data-group="bin" aria-label="Werden gelöscht"><div class="row"><h3>Werden gelöscht · ' + plural(removed.length, "Blatt", "Blätter") +
+      "</h3></div><small>Diese Blätter kommen in kein neues Dokument. Im bisherigen Scan im Papierkorb bleiben sie erhalten.</small>" +
+      '<div class="sheetRow">' + gone + "</div></section>" : "") +
+    '<div class="row sheetFooter"><small aria-live="polite">' + (parts.join(" ") || "Alles bleibt, wie es ist.") + '</small><button type="button" class="primary" id="applySheets"' + (docs.length ? "" : " disabled") + ">Zuordnung übernehmen</button></div>";
   body.scrollTop = top;
   bindSheets(body, changed, docs);
 }
 function bindSheets(body, changed, docs) {
-  const {groups, documents} = sheetPlan;
+  const {groups, documents, removed} = sheetPlan;
+  const place = value => value === "bin" ? value : Number(value);
+  const pages = value => value === "bin" ? removed : groups[value]?.pages;
   const again = () => {
     if (sheetPlan.touched && !confirm("Deine Änderungen an der Zuordnung gehen verloren. Trotzdem neu vergleichen?")) return drawSheets();
     openSheets(sheetOptions.first, {filed: $("sheetFiled").checked, duplex: $("sheetDuplex").checked ? "yes" : "no"});
   };
   $("sheetDuplex").onchange = $("sheetFiled").onchange = again;
   for (const tile of body.querySelectorAll(".sheet")) {
-    const g = Number(tile.dataset.group), index = Number(tile.dataset.index), [doc, number] = groups[g].pages[index];
+    const g = place(tile.dataset.group), index = Number(tile.dataset.index), [doc, number] = pages(g)[index];
     tile.querySelector("select").onchange = e => moveSheet(g, index, e.target.value === "new" ? "new" : Number(e.target.value));
     for (const button of tile.querySelectorAll("[data-step]"))
       button.onclick = () => moveSheet(g, index, g, button.dataset.step < 0 ? index - 1 : index + 2);
+    tile.querySelector("[data-remove]")?.addEventListener("click", () => moveSheet(g, index, "bin"));
+    tile.querySelector("[data-back]")?.addEventListener("click", () => moveSheet(g, index, "new"));
     tile.querySelector(".sheetImage").onclick = e => zoomSheet(e.currentTarget, doc, number);
     tile.ondragstart = e => {
       e.dataTransfer.setData("text/plain", g + "-" + index);
@@ -134,12 +156,12 @@ function bindSheets(body, changed, docs) {
       e.preventDefault();
       e.stopPropagation();
       area.classList.remove("over");
-      const match = /^(\d+)-(\d+)$/.exec(e.dataTransfer.getData("text/plain"));
+      const match = /^(\d+|bin)-(\d+)$/.exec(e.dataTransfer.getData("text/plain"));
       if (!match) return;
-      const from = Number(match[1]), index = Number(match[2]), to = Number(area.dataset.group);
-      if (!groups[from]?.pages[index] || (from === to && index === Number(area.dataset.index))) return;
+      const from = place(match[1]), index = Number(match[2]), to = place(area.dataset.group);
+      if (!pages(from)?.[index] || (from === "bin" && to === "bin") || (from === to && index === Number(area.dataset.index))) return;
       // A sheet dropped on a single one follows it. Inside a document it takes that place.
-      moveSheet(from, index, to, area.dataset.index === undefined || groups[to].pages.length < 2 ? Infinity : Number(area.dataset.index));
+      moveSheet(from, index, to, area.dataset.index === undefined || pages(to).length < 2 ? Infinity : Number(area.dataset.index));
     };
   }
   $("applySheets").onclick = async e => {
@@ -150,12 +172,14 @@ function bindSheets(body, changed, docs) {
     try {
       const result = await api("/api/sheets", "POST", {
         revisions: Object.fromEntries(docs.map(doc => [doc, documents[doc].revision])),
-        groups: changed.map(group => group.pages),
+        groups: changed.map(group => group.pages), removed,
       });
       if (modal.open && button.isConnected) modal.close();
       sheetStand = "";
       await refresh(0, 1);
-      notice(plural(result.created.length, "neues Dokument", "neue Dokumente") + " im Eingang. Die Texterkennung läuft.");
+      notice(result.created.length
+        ? plural(result.created.length, "neues Dokument", "neue Dokumente") + " im Eingang. Die Texterkennung läuft."
+        : "Gelöscht. " + (docs.length === 1 ? "Der bisherige Scan liegt" : "Die bisherigen Scans liegen") + " im Papierkorb.");
     } finally {
       body.inert = false;
       if (button.isConnected) {

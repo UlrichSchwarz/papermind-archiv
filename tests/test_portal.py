@@ -1004,6 +1004,32 @@ def test_name_is_set_by_the_owner_only(store):
     assert 'id="nameForm"' not in reader.get("/portal").text
 
 
+def test_blank_pages_setting(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    admin = login(app, "archiv", ADMIN_PASSWORD)
+    url = "/portal/blank-pages"
+    page = admin.get("/portal").text
+    assert 'name="scanner" checked' in page and 'name="upload" checked' in page
+    off = {"scanner": True, "upload": False}
+    assert TestClient(app).put(url, json=off).status_code == 401
+    for _ in range(2):
+        assert admin.put(url, json=off).json() == off
+    page = admin.get("/portal").text
+    assert 'name="scanner" checked' in page and 'name="upload" checked' not in page
+    assert admin.put(url, json={"scanner": "nein"}).status_code == 422
+    with store.connect() as db:
+        saved = db.execute(
+            "SELECT detail FROM events WHERE action='Leerseiten-Erkennung geändert'"
+        ).fetchall()
+    assert [r[0] for r in saved] == ["Scannereingang ein, Import aus"]
+    data = {"login": "leser", "role": "reader", "active": True, "password": PASSWORD}
+    admin.put("/portal/account", json=data | {"create": True})
+    reader = login(app, "leser", PASSWORD)
+    assert reader.put(url, json=off).status_code == 403
+    assert 'id="blankForm"' not in reader.get("/portal").text
+
+
 def test_guided_agent_access(store):
     set_password(store, ADMIN_PASSWORD)
     app = make_app(store, False)

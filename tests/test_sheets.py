@@ -3,9 +3,11 @@ from io import BytesIO
 import pymupdf as pdf
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
 from test_archive import document
 
 from archiv import sheets
+from archiv.contracts import BlankPages
 from archiv.core import checksum
 from archiv.processing import process_one
 from archiv.web import make_app, set_password
@@ -171,6 +173,92 @@ def test_duplex_keeps_front_and_back(store):
     assert texts == [["Praxis"], ["Falken", "Zahlungsbedingungen"]]
 
 
+def test_blank_and_deleted_sheets(store):
+    doc, _ = store.ingest(BytesIO(scan([*POWER[:1], "", DOCTOR[0], ""])), "Stapel.pdf")
+    empty, _ = store.ingest(BytesIO(scan([""])), "Leer.pdf")
+    while process_one(store):
+        pass
+    with store.connect(True) as db:
+        # An uploaded scan keeps its blank pages, unlike one from the scanner inbox.
+        db.execute("UPDATE pages SET source='OCR'")
+    d = store.detail(doc)
+    assert len(d["pages"]) == 4
+    proposal = sheets.propose(store)
+    assert proposal["removed"] == [[doc, 2], [doc, 4], [empty, 1]] and proposal["duplex"]
+    assert together(proposal) == [[(doc, 1)], [(doc, 3)]]
+    revisions = {k: v["revision"] for k, v in proposal["documents"].items()}
+    with store.connect() as db:
+        path = store.original(db, doc)
+    before = checksum(path)
+    with pytest.raises(ValueError, match="genau einmal"):
+        sheets.rearrange(store, sheets.Arrangement(revisions=revisions, groups=[[[doc, 1]]]))
+    plan = sheets.Arrangement(
+        revisions=revisions,
+        groups=[[[doc, 1], [doc, 4]]],
+        removed=[[doc, 3], [doc, 2], [empty, 1]],
+    )
+    result = sheets.rearrange(store, plan)
+    assert result["replaced"] == [doc, empty] and len(result["created"]) == 1
+    with store.connect() as db:
+        with pdf.open(store.original(db, result["created"][0])) as copy:
+            assert len(copy) == 2 and "Stadtwerke" in copy[0].get_text()
+        assert {r[0] for r in db.execute("SELECT doc FROM trash")} == {doc, empty}
+        details = " ".join(r[0] for r in db.execute("SELECT detail FROM events WHERE detail!=''"))
+    assert "gelöscht: S. 2, 3" in details and checksum(path) == before
+
+
+def test_blank_detection_is_switched_per_source(store):
+    def switch(**setting):
+        with store.connect(True) as db:
+            value = BlankPages(**setting).model_dump_json()
+            db.execute("INSERT OR REPLACE INTO settings VALUES ('blank_pages',?)", (value,))
+
+    switch(scanner=False)
+    # Without the detection, the scanner inbox keeps the blank page.
+    first = stack(store, [DOCTOR[0], ""], "a.pdf")["id"]
+    second, _ = store.ingest(BytesIO(scan([LETTER[0], ""])), "b.pdf")
+    process_one(store)
+    with store.connect(True) as db:
+        db.execute("UPDATE pages SET source='OCR'")
+    assert sheets.propose(store)["removed"] == [[second, 2]]
+    switch(upload=False)
+    assert sheets.propose(store)["removed"] == [[first, 2]]
+    switch(scanner=False, upload=False)
+    proposal = sheets.propose(store)
+    assert proposal["removed"] == [] and len(proposal["groups"]) == 4
+    switch()
+    assert sheets.propose(store)["removed"] == [[first, 2], [second, 2]]
+    # A blank sheet that the owner has kept is not questioned again.
+    plan = sheets.Arrangement(
+        revisions={k: v["revision"] for k, v in proposal["documents"].items() if k == first},
+        groups=[[[first, 2], [first, 1]]],
+    )
+    (new,) = sheets.rearrange(store, plan)["created"]
+    process_one(store)
+    proposal = sheets.propose(store)
+    assert new in proposal["documents"] and proposal["removed"] == [[second, 2]]
+
+
+def test_only_deleting_creates_nothing(store):
+    d = stack(store, DOCTOR)
+    plan = sheets.Arrangement(revisions={d["id"]: d["revision"]}, groups=[], removed=[[d["id"], 1]])
+    assert sheets.rearrange(store, plan) == {"created": [], "replaced": [d["id"]]}
+
+
+def test_looks_blank(tmp_path):
+    def blank(name, paper, ink=None):
+        image = Image.effect_noise((1131, 1600), 4).point([paper + v - 128 for v in range(256)])
+        if ink:
+            ImageDraw.Draw(image).line([(500, 700), (540, 760), (600, 690)], fill=ink, width=4)
+        image.save(tmp_path / name, quality=84)
+        return sheets.looks_blank(tmp_path / name)
+
+    # Noise, paper that is not quite white, and a thin pencil mark on it.
+    assert blank("a.jpg", 245) and blank("b.jpg", 222)
+    assert not blank("c.jpg", 245, 190) and not blank("d.jpg", 222, 175)
+    assert not blank("dark.jpg", 120)
+
+
 def test_ordinary_documents_are_left_alone(store):
     assert "mehrere" not in stack(store, POWER)["warning"]
     assert "mehrere" not in stack(store, LETTER, "Brief.pdf")["warning"]
@@ -183,7 +271,7 @@ def test_no_sheet_gets_lost(store):
     d = stack(store, [POWER[0], DOCTOR[0]])
     i = d["id"]
     for groups in ([[[i, 1]]], [[[i, 1]], [[i, 1], [i, 2]]], [[[i, 1], [i, 2], [i, 3]]]):
-        with pytest.raises(ValueError, match="genau einem"):
+        with pytest.raises(ValueError, match="genau einmal"):
             sheets.rearrange(store, sheets.Arrangement(revisions={i: d["revision"]}, groups=groups))
     with store.connect() as db:
         assert db.execute("SELECT count(*) FROM documents").fetchone()[0] == 1
