@@ -12,7 +12,7 @@ from test_portal import ADMIN_PASSWORD, login
 from archiv import dashboard
 from archiv.processing import process_one, suggestions
 from archiv.search import search
-from archiv.web import make_app, set_password
+from archiv.web import ai_reviews, make_app, set_password
 
 
 @pytest.fixture
@@ -189,3 +189,34 @@ def test_named_pipe_from_the_sandbox_is_refused(store, monkeypatch):
     )
     assert process_one(store)
     assert store.detail(doc)["job"] == "error"
+
+
+def test_deleting_one_of_two_duplicates_settles_the_other(store, admin):
+    def move(doc, restore):
+        revision = store.detail(doc)["revision"]
+        url = f"/portal/trash/{doc}?restore={str(restore).lower()}&revision={revision}"
+        assert admin.put(url).status_code == 200
+
+    def reasons(doc):
+        review = admin.get(f"/api/documents/{doc}").json()["review"]
+        return [r["target"] for r in review["reasons"]]
+
+    first = add(store)["id"]
+    second = add(store, document(more="Rechnungsdatum: 01.02.2025"))["id"]
+    third = add(store, document(more="Gesamtbetrag 98,00 EUR"))["id"]
+    assert reasons(second) == ["similar", "proof"] and reasons(third) == ["similar"]
+    move(first, False)
+    assert reasons(second) == ["similar", "proof"]
+    move(third, False)
+    assert reasons(second) == ["proof"] and "Dublette" not in store.detail(second)["warning"]
+    move(first, True)
+    assert "similar" in reasons(first) and store.detail(first)["similar"] == [second]
+    with store.connect(True) as db:
+        db.execute(
+            "INSERT INTO events(at,doc,action,detail,actor) SELECT at,?,'KI-Prüfung erforderlich','duplicate',actor FROM events LIMIT 1",
+            (second,),
+        )
+        assert ai_reviews(db, [second]) == {second: "duplicate"}
+    move(first, False)
+    with store.connect() as db:
+        assert ai_reviews(db, [second]) == {second: ""}

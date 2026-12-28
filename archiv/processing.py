@@ -132,6 +132,26 @@ def duplicate(db, doc, party, reference):
     )
 
 
+TWIN = "Mögliche Dublette"
+
+
+def twins_changed(db, doc):
+    """After a move to or from the trash, only documents with a counterpart carry the notice."""
+    party, key = db.execute("SELECT party,refkey FROM documents WHERE id=?", (doc,)).fetchone()
+    if not party or not key:
+        return
+    rows = db.execute(
+        """SELECT id,warning FROM documents WHERE party=? AND refkey=?
+        AND id NOT IN (SELECT doc FROM trash)""",
+        (party, key),
+    ).fetchall()
+    for other, warning in rows:
+        notes = [note for note in warning.split(" · ") if note and note != TWIN]
+        if len(rows) > 1 and (other == doc or TWIN in warning):
+            notes.append(TWIN)
+        db.execute("UPDATE documents SET warning=? WHERE id=?", (" · ".join(notes), other))
+
+
 CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
 
 
@@ -151,7 +171,7 @@ def version_warning(db, doc, version):
         notes.append(CONFLICT)
     row = db.execute("SELECT party,reference FROM documents WHERE id=?", (doc,)).fetchone()
     if duplicate(db, doc, *row):
-        notes.append("Mögliche Dublette")
+        notes.append(TWIN)
     return " · ".join(filter(None, notes))
 
 
@@ -203,7 +223,7 @@ def finish(db, doc, version, pages, warning):
     if conflicts:
         warning = (warning + " · " if warning else "") + CONFLICT
     if duplicate(db, doc, meta.get("party"), meta.get("reference")):
-        warning = (warning + " · " if warning else "") + "Mögliche Dublette"
+        warning = (warning + " · " if warning else "") + TWIN
     if warning and d["confirmed"] and not d["version"]:
         db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
     if not d["confirmed"]:

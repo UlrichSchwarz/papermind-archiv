@@ -529,14 +529,15 @@ function reviewPanel(d){
     form:["Zu den Angaben","fields"],
     integrity:["Original prüfen","checkIntegrity"],
     original:["Original laden","originalLink"],
-    similar:d.similar.length?["Vergleichen","similar"]:null,
+    similar:d.similar.length?["Beide vergleichen","similar"]:null,
     proof:d.suggestions.length?["Fundstellen vergleichen","proof"]:["Zu den Angaben","fields"],
     sheets:["Blätter zuordnen","sheets"],
     page:d.pages.length?[pages.length?"Seiten prüfen ("+pages.length+")":"Seiten ansehen","page"]:null
   }[target];
   const jump=action?'<button type="button" data-jump="'+action[1]+'"'+
-    (["integrity","sheets"].includes(target)?' class="primary"':'')+'>'+action[0]+'</button>':"";
-  const retry=target==="integrity"?"":retryButton(d,target!=="sheets");
+    (["integrity","sheets","similar"].includes(target)?' class="primary"':'')+'>'+action[0]+'</button>':"";
+  const other=["sheets","similar"].includes(target);
+  const retry=target==="integrity"?"":retryButton(d,!other);
   const details=others.map(r=>'<p><b>'+esc(r.title)+'</b> '+esc(r.step)+'</p>').join("")+
     (pages.length>1?'<div class="inline">'+pages.map(p=>
       '<button type="button" data-review-page="'+Number(p.number)+'">Seite '+Number(p.number)+'</button>').join("")+'</div>':"")+
@@ -545,7 +546,7 @@ function reviewPanel(d){
     '<strong>'+esc(main.title)+'</strong>'+
     (d.note?'<p class="reviewNote">'+esc(d.note)+'</p>':"")+
     '<p>'+esc(main.step)+'</p>'+
-    (retry||jump?'<div class="inline">'+(target==="sheets"?jump+retry:retry+jump)+'</div>':"")+
+    (retry||jump?'<div class="inline">'+(other?jump+retry:retry+jump)+'</div>':"")+
     (details?'<details><summary>Weitere Hinweise</summary>'+details+'</details>':"")+'</section>';
 }
 function bindReview(panel,d){
@@ -558,10 +559,10 @@ function bindReview(panel,d){
     if(reviewPage)return viewPage(d.id,Number(reviewPage));
     if(jump==="page")return viewPage(d.id,d.pages.find(p=>p.warning)?.number||1);
     if(jump==="sheets")return openSheets(d.id);
+    if(jump==="similar"){if(mayLeave())openCompare(d.id,d.similar[0]);return;}
     if(jump==="originalLink")return $("originalLink").click();
     let target;
     if(jump==="fields"||jump==="kind")target=$("editForm").elements.namedItem(jump==="kind"?"kind":"title");
-    else if(jump==="similar")target=panel.querySelector(".similar");
     else if(jump==="proof"){
       target=panel.querySelector(".proof");
       if(target)target.closest("details").open=true;
@@ -660,9 +661,9 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         (v) =>
           '<button class="link similar" data-ref="' +
           v +
-          '">Ähnliches Dokument D-' +
+          '">Mit ähnlichem Dokument D-' +
           v +
-          " öffnen</button>",
+          " vergleichen</button>",
       )
       .join("") +
     (showForm
@@ -780,7 +781,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   }
   panel
     .querySelectorAll(".similar")
-    .forEach((b) => (b.onclick = () => { if (mayLeave()) openDoc(Number(b.dataset.ref)); }));
+    .forEach((b) => (b.onclick = () => { if (mayLeave()) openCompare(id, Number(b.dataset.ref)); }));
   catalog.clients.forEach((c, i) => {
     const select = $("grant" + i);
     select.value = Object.hasOwn(d.grants, c)
@@ -1342,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.10":"Doppelte Dokumente stehen zum Vergleich nebeneinander. Eins davon lässt sich direkt löschen.",
   "0.19.9":"Neue Anleitungen für automatische Prüfung, Notfallpaket und Langzeitformat unter „Sicherheit“.",
   "0.19.8":"„Sicherheit“ erklärt in einfachen Worten, wie du deine Dokumente selbst prüfst.",
   "0.19.7":"Unter „Sicherungen“ gibt es jetzt eigene Anleitungen für Proxmox, Raspberry Pi und Docker.",

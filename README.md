@@ -37,6 +37,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
 | Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
 | Galerie | Vorschaubilder filtern, durch Dokumente und Seiten blättern, im Fenster vergrößern, einpassen und drehen. Titel bearbeiten oder mehreren Dokumenten gemeinsam Tags hinzufügen und entfernen. |
+| Dubletten | Dokumente mit gleichem Absender und gleicher Nummer nebeneinander vergleichen und eins davon in den Papierkorb legen. |
 | Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
 | Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. Notizen, eigene Felder und Speicherpfade aus Paperless werden nicht übernommen. Der Prüflauf nennt ihre Anzahl und alle Dokumente, die ausgelassen werden. |
 

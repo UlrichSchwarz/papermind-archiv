@@ -436,6 +436,18 @@ def ai_reviews(db, ids):
             if action == "KI-Prüfung erforderlich" and detail in AI_REVIEW
             else ""
         )
+    for doc, decision in reviews.items():
+        # The other document may be in the trash by now.
+        if (
+            decision == "duplicate"
+            and not db.execute(
+                """SELECT 1 FROM documents d JOIN documents o ON o.party=d.party COLLATE NOCASE
+                AND o.refkey=d.refkey AND o.id!=d.id WHERE d.id=? AND d.party!='' AND d.refkey!=''
+                AND o.id NOT IN (SELECT doc FROM trash)""",
+                (doc,),
+            ).fetchone()
+        ):
+            reviews[doc] = ""
     return reviews
 
 

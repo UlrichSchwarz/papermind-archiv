@@ -1138,3 +1138,20 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .sheetBlank {color:var(--amber)}
 .sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:#090a0df2;cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
 .sheetZoom img {max-width:100%;max-height:calc(100dvh - 60px);object-fit:contain}
+
+#modal:has(.compare) {width:min(1300px,96vw)}
+.compare {display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:14px 0}
+.compare section {min-width:0;padding:16px;border:1px solid var(--stroke);border-radius:14px}
+#modalBody .compare h3 {margin:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type);overflow-wrap:anywhere}
+.compare dl {margin:12px 0}
+.compare dl div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:6px 0;border-bottom:1px solid var(--stroke)}
+.compare dt {color:var(--muted)}
+.compare dd {margin:0}
+.compare .differs dd {color:var(--amber);font-weight:600}
+.compare .danger {width:100%;min-height:46px;border-color:var(--amber)}
+.comparePreview {margin-top:14px}
+.comparePreview img {display:block;width:100%;height:auto;border-radius:8px;background:#fff}
+.comparePreview p {padding:60px 10px;text-align:center;color:var(--muted)}
+.compareTools {align-items:center;margin-top:12px}
+.compareOther {display:block;max-width:220px;margin-top:10px}
+@media(max-width:600px){.compare {gap:8px}.compare section {padding:9px}#modalBody .compare h3 {font-size:15px}.compare dl {font-size:13px}}

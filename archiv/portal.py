@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from . import mail, scanner
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
 from .core import event
+from .processing import twins_changed
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
 
 
@@ -571,6 +572,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 db.execute("delete from permissions where doc=?", (doc,))
                 db.execute("delete from grants where doc=?", (doc,))
             db.execute("update documents set revision=revision+1 where id=?", (doc,))
+            twins_changed(db, doc)
             event(
                 db,
                 doc,
