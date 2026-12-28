@@ -502,23 +502,32 @@ def heif_photo(src):
     return Path("photo.jpg")
 
 
+# The owner has turned these pages. The recognition must not turn them back.
+UPRIGHT = "Papermind-Ausrichtung: "
+
+
 def compose(plan):
     """Copy whole pages into new files. Refuse the result if a page looks different."""
     groups = json.loads(plan.read_text())
     sources = {}
-    for doc in {doc for group in groups for doc, _ in group}:
+    for doc in {sheet[0] for group in groups for sheet in group}:
         sources[doc] = pdf.open(f"in-{doc}.pdf")
         if sources[doc].needs_pass:
             raise ValueError("Passwortgeschütztes PDF. Entsperrte Kopie erforderlich.")
     for k, group in enumerate(groups, 1):
         with pdf.open() as new:
-            for doc, number in group:
+            for doc, number, turn in group:
                 new.insert_pdf(sources[doc], from_page=number - 1, to_page=number - 1)
+                for page in (new[-1], sources[doc][number - 1]):
+                    page.set_rotation((page.rotation + (turn or 0)) % 360)
+            upright = [str(n) for n, (*_, turn) in enumerate(group, 1) if turn is not None]
+            if upright:
+                new.set_metadata({"keywords": UPRIGHT + ",".join(upright)})
             new.save(f"out-{k}.pdf", garbage=3, deflate=True)
         with pdf.open(f"out-{k}.pdf") as check:
             if len(check) != len(group) or any(
                 page.get_pixmap(dpi=50).digest != sources[doc][number - 1].get_pixmap(dpi=50).digest
-                for page, (doc, number) in zip(check, group)
+                for page, (doc, number, _) in zip(check, group)
             ):
                 raise ValueError("Die Blätter ließen sich nicht unverändert übernehmen.")
 
@@ -616,6 +625,8 @@ def run():
             # Hidden text (type 3) comes from an earlier recognition, which a new one would discard.
             mixed.append(page.number + 1)
     current = src
+    keywords = (original.metadata or {}).get("keywords") or ""
+    upright = set(keywords[len(UPRIGHT) :].split(",")) if keywords.startswith(UPRIGHT) else set()
     rotations = {}
     turned = set()
     if scans or mixed:
@@ -628,7 +639,7 @@ def run():
                 changed = True
             for number in scans + mixed:
                 page = aligned[number - 1]
-                turn, sure = orientation(page)
+                turn, sure = (0, False) if str(number) in upright else orientation(page)
                 if turn and not sure:
                     turned.add(number)
                 elif turn:

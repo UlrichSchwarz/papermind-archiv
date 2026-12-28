@@ -307,6 +307,31 @@ def test_arranged_sheets_stay_together(store):
     assert sheets.propose(store)["documents"][new]["name"] == "Mein Titel"
 
 
+def test_turned_sheets_stay_turned(store):
+    first, second = (
+        stack(store, [text], f"{n}.pdf") for n, text in enumerate((DOCTOR[0], POWER[0]))
+    )
+    with store.connect(True) as db:
+        # As if the recognition had turned the second sheet the wrong way before.
+        db.execute(
+            "UPDATE pages SET source='OCR · automatisch um 180° gedreht' WHERE doc=?",
+            (second["id"],),
+        )
+        for d, angle in ((first, 90), (second, 270)):
+            key = f"rotation:{d['id']}:{d['version']}:preview-1"
+            db.execute("INSERT INTO settings VALUES (?,?)", (key, str(angle)))
+    plan = sheets.Arrangement(
+        revisions={d["id"]: d["revision"] for d in (first, second)},
+        groups=[[(first["id"], 1), (second["id"], 1)]],
+    )
+    (new,) = sheets.rearrange(store, plan)["created"]
+    with store.connect() as db, pdf.open(store.original(db, new)) as made:
+        assert [page.rotation for page in made] == [90, 90]
+        assert made.metadata["keywords"].endswith(": 1,2")
+    assert process_one(store)
+    assert store.detail(new)["job"] == "done" and len(store.detail(new)["pages"]) == 2
+
+
 def test_ordinary_documents_are_left_alone(store):
     assert "mehrere" not in stack(store, POWER)["warning"]
     assert "mehrere" not in stack(store, LETTER, "Brief.pdf")["warning"]
