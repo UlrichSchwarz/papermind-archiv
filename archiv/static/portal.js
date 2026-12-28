@@ -329,6 +329,8 @@ async function loadScanner(initial=false){
       [root.value,folder.value]=s.active;
       selectFolder();
       scanRevision=s.revision;
+      byId("scannerRoots").textContent=(s.roots.length===1?"Eingerichtet ist bisher nur „"+s.roots[0]+"“. ":"")+
+        "Zur Auswahl stehen nur Freigaben, die am Scannerverteiler eingetragen sind. Papermind legt keine Freigaben oder Ordner an.";
     }
     const match=s.target?.[0]===root.value && s.target?.[1]===folder.value;
     const valid=match && s.result==="checked" && s.until>=now;
@@ -336,7 +338,7 @@ async function loadScanner(initial=false){
     for(const input of scannerForm.elements)input.disabled=!!waiting;
     scannerForm.querySelector(".primary").disabled=!!waiting || !valid || s.active.every((v,i)=>v===s.target[i]);
     const messages={
-      checked:valid?"Ordner erreichbar · "+s.count+" PDF-Dateien. "+(s.active.every((v,i)=>v===s.target[i])?"Dieser Eingang ist bereits aktiv.":"Du kannst den Pfad jetzt übernehmen."):"Prüfung abgelaufen. Bitte erneut prüfen.",
+      checked:valid?"Ordner erreichbar · "+s.count+" PDF-Dateien. "+(s.active.every((v,i)=>v===s.target[i])?"Dieser Eingang ist bereits aktiv. Zum Ändern einen Unterordner eintragen"+(s.roots.length>1?" oder eine andere Freigabe wählen.":"."):"Du kannst den Pfad jetzt übernehmen."):"Prüfung abgelaufen. Bitte erneut prüfen.",
       applied:"Der neue Eingang ist aktiv.", busy:"Im bisherigen Eingang warten noch PDFs oder Bestätigungen. Bitte später erneut prüfen.",
       invalid:"Ordner nicht erreichbar oder unzulässig. Pfad und Zugriffsrechte prüfen.",
       stale:"Einstellung oder Prüfstand geändert. Bitte erneut prüfen."
