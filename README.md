@@ -302,6 +302,15 @@ Mindestens doppelte Sicherungsgröße plus Reserve einplanen. Ziel darf noch nic
 
 Für ein leeres Archiv den Befehl new mit neuem Zielverzeichnis nutzen. Bei Gerätewechsel mit weiterlaufendem Server genügt die Anmeldung im Browser. Für einen kompletten Umzug auch bisheriges Archivpasswort bereithalten und Dienste separat einrichten. Erst nach bestandener Wiederanlaufprobe die bisherige Abholung deaktivieren und die neue starten.
 
+## Raspberry Pi
+
+Nötig ist ein 64-Bit-System. Wie Papermind aktualisiert wird, hängt von der Installation ab:
+
+- **Mit `install.sh`** auf Raspberry Pi OS (64 Bit) auf Basis von Debian 13: Update-Knopf und `papermind-update` wie im [LXC](#aktualisieren-und-entfernen).
+- **Mit Docker Compose:** Das Dashboard zeigt neue Versionen und die [Befehle zum Installieren](#installation-mit-docker-compose).
+
+Auf einem echten Raspberry Pi ist Papermind bisher nicht getestet.
+
 ## Installation mit Docker Compose
 
 Für Linux-Rechner mit Docker Engine und Docker Compose. Das Image enthält Texterkennung, HEIC-Umwandlung, LibreOffice und age mit PQ-Unterstützung. Nur aus einem frischen, geprüften Checkout bauen.
@@ -332,7 +341,8 @@ echo "PAPERMIND_APPARMOR=papermind" > .env
   docker compose run --rm -v /pfad/sicherung:/sicherung papermind .venv/bin/python -m archiv backup /sicherung/kopie.age age1pq1…
   ```
 
-- **Aktualisieren:** Der Knopf im Dashboard steht mit Docker nicht zur Verfügung, weil der Container dafür Zugriff auf den ganzen Rechner bräuchte. Zuerst sichern, dann `git pull`, `docker compose build --pull` und `docker compose up -d` ausführen. [Schritt für Schritt mit Sicherung und Rückweg](Aktualisieren.md#docker). Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Aktualisieren:** Das Dashboard zeigt unter **Updates**, ob es eine neue Version gibt, und dazu die Befehle zum Sichern und Installieren. Einen Knopf zum Installieren gibt es mit Docker nicht, weil der Container dafür Zugriff auf den ganzen Rechner bräuchte. [Schritt für Schritt mit Sicherung und Rückweg](Aktualisieren.md#docker). Das Image regelmäßig neu bauen, auch ohne neue Version, damit Sicherheitsupdates des Basissystems ankommen. Das Archiv liegt im Datenträger `archive` und bleibt erhalten.
+- **Suche nach neuen Versionen:** Ist das Dashboard geöffnet, fragt Papermind höchstens einmal am Tag bei GitHub nach, nach einem Neustart oder Fehler auch früher. Dabei werden keine Angaben aus dem Archiv übertragen, GitHub sieht die IP-Adresse des Anschlusses. Abschalten mit der Zeile `PAPERMIND_UPDATE_CHECK=aus` in der Datei `.env` und `docker compose up -d`. **Jetzt suchen** funktioniert dann weiterhin.
 - **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
 - **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
 

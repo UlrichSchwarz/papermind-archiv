@@ -197,3 +197,59 @@ function securityGuide() {
   target.querySelector("[data-done]").onclick = () => { hideTodo("check", !done); securityStatus(); };
   chooseHost(target, host => { checkHost = host === checkHost ? "" : host; securityGuide(); });
 }
+
+const dockerSteps = (current, latest) => [
+  ["Sichere das Archiv. Papermind hält dafür an.",
+    "docker compose stop &&\n" +
+    "(umask 077; docker compose run --rm -T papermind tar -C /data -cf - . > ../papermind-sicherung-" + current + ".tar) &&\n" +
+    "tar -tf ../papermind-sicherung-" + current + ".tar ./archiv.sqlite",
+    "Mach nur weiter, wenn am Ende <code>./archiv.sqlite</code> erscheint."],
+  ["Installiere die neue Version. Das dauert einige Minuten.",
+    "git pull --ff-only origin v" + latest + " &&\ndocker compose build --pull &&\ndocker compose up -d",
+    "Lade danach diese Seite neu. Oben muss <b>v" + latest + "</b> stehen."],
+];
+// A container cannot replace itself. It shows what the owner enters on the host.
+function dockerUpdates(u, current, version, stamp, line) {
+  updateWish = null;
+  const available = u.latest && newer(u.latest, current) ? u.latest : "", busy = u.requested;
+  $("updateBox").dataset.state = available ? "pending" : u.error || !u.checked ? "stale" : "ok";
+  $("updateNote").textContent = available ? "v" + available + " ist verfügbar" : busy ? "Suche läuft" :
+    u.error ? "Suche prüfen" : u.checked ? "Aktuell" : "Noch nicht gesucht";
+  updateTodos([], available);
+  clearTimeout(updateTimer);
+  if (busy) updateTimer = setTimeout(operationsStatus, 3000);
+  const target = $("updateDetails"), stand = JSON.stringify([available, busy, u.checked, u.error]);
+  // Drawn only after a change, so that a selection and opened details stay.
+  if (target.firstElementChild?.dataset.guide === stand) return;
+  const open = target.querySelector("details")?.open, steps = available ? dockerSteps(current, available) : [];
+  const failed = !busy && u.error;
+  target.innerHTML = '<div class="guide">' +
+    (failed ? helpBox({title: "Suche nach neuer Version hat nicht geklappt", what: u.error,
+      step: "Prüfe die Internetverbindung und such später noch einmal. Papermind läuft normal weiter."}) : "") +
+    "<p><strong>" + (available ? "Version " + available + " ist verfügbar." : busy ? "Papermind sucht nach einer neuen Version." :
+      u.checked ? "Papermind ist aktuell." : "Noch nicht nach einer neuen Version gesucht.") + "</strong></p>" +
+    (available ? "<p>Mit Docker installierst du sie selbst.</p>" +
+      "<ol><li>Öffne auf dem Host ein Terminal im Ordner <code>Papermind</code>. Dort liegt die Datei <code>compose.yaml</code>.</li>" +
+      steps.map(([title, command, after], i) => "<li>" + title + "<pre>" + esc(command) + "</pre>" +
+        '<button type="button" data-copy="' + i + '">Kopieren</button><p>' + after + "</p></li>").join("") + "</ol>"
+      : "<p>Gibt es eine neue Version, stehen hier die Befehle zum Installieren.</p>") +
+    '<button type="button" data-search' + (busy ? " disabled" : "") + ">Jetzt suchen</button>" +
+    "<details" + (open ? " open" : "") + "><summary>Details</summary>" + version +
+      line("Letzte Suche", u.checked ? stamp(u.checked) : "Noch nicht gesucht") +
+      (available ? "<p><b>Etwas bricht ab?</b> So startet die bisherige Version wieder:</p><pre>docker compose up -d --no-build</pre>" +
+        "<p><b>Schutz:</b> Die Sicherung enthält alle Dokumente unverschlüsselt. Lösche sie, wenn du sie nicht mehr brauchst.</p>" : "") +
+      "<p><b>Kein Knopf zum Installieren:</b> Dafür bräuchte Papermind Zugriff auf den ganzen Rechner.</p>" +
+      guideLink("https://github.com/UlrichSchwarz/papermind-archiv/blob/main/Aktualisieren.md#docker", "Ausführliche Anleitung für Docker, auch für den Weg zurück") +
+    "</details></div>";
+  target.firstElementChild.dataset.guide = stand;
+  target.querySelector("[data-search]").onclick = () => askForUpdate("check");
+  for (const button of target.querySelectorAll("[data-copy]")) button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(steps[button.dataset.copy][1]);
+      button.textContent = "Kopiert";
+    } catch {
+      getSelection().selectAllChildren(button.previousElementSibling);
+      button.textContent = "Markiert. Drücke ⌘C oder Strg+C.";
+    }
+  };
+}

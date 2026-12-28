@@ -3,6 +3,8 @@
 !pyproject.toml
 !uv.lock
 !papermind.py
+!portable/
+!portable/update.py
 !archiv/
 !archiv/**/*.py
 !archiv/schema.sql

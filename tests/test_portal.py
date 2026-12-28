@@ -242,6 +242,48 @@ def test_update_request(store, tmp_path, monkeypatch):
     assert [p.name for p in (tmp_path / "request").iterdir()] == ["install"]
 
 
+def test_container_update_search(store, tmp_path, monkeypatch):
+    """A container only searches. It never offers to install by itself."""
+    from archiv import dashboard, releases
+    from portable import update
+
+    answers = [("99.0.0", "0" * 40), None, update.Stop("GitHub ist nicht erreichbar.")]
+    asked = []
+
+    def newest(current):
+        asked.append(current)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    class Direct:
+        def __init__(self, target, daemon):
+            self.start = target
+
+    monkeypatch.setattr(update, "newest", newest)
+    monkeypatch.setattr(releases.threading, "Thread", Direct)
+    found = releases.Releases()
+    monkeypatch.setattr(releases, "container", found)
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    report = admin.get("/api/operations").json()["updates"]
+    assert report["docker"] and report["latest"] == "99.0.0" and not report["requested"]
+    assert admin.get("/api/operations").json()["updates"] == report
+    assert asked == [found.installed]
+    assert admin.post("/api/update/install").status_code == 400
+    assert admin.post("/api/update/check").status_code == 200
+    assert found.report()["latest"] == found.installed
+    assert admin.post("/api/update/check").status_code == 200
+    report = found.report()
+    assert report["error"] == "GitHub ist nicht erreichbar." and report["checked"]
+    assert len(asked) == 3
+    # Switched off, only the button searches.
+    assert releases.Releases(automatic=False).report()["checked"] == 0 and len(asked) == 3
+    monkeypatch.setattr(releases, "container", None)
+    assert dashboard.operations(store, tmp_path / "x", tmp_path)["updates"] is None
+
+
 def test_operations_report(store, tmp_path):
     import json
     import time

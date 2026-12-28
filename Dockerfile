@@ -11,7 +11,9 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv uv sync --compile-bytecode --no-cache --no-dev --frozen --python /usr/local/bin/python
 COPY archiv archiv
 COPY papermind.py .
-ENV ARCHIV_HOME=/data PYTHONDONTWRITEBYTECODE=1
+# The dashboard searches for new versions with the same rules as an installation in an LXC.
+COPY portable/update.py portable/
+ENV ARCHIV_HOME=/data PAPERMIND_DOCKER=1 PYTHONDONTWRITEBYTECODE=1
 RUN .venv/bin/python -m compileall -q archiv && install -d -m 700 -o app -g app /data
 USER app
 HEALTHCHECK --start-period=30s CMD [".venv/bin/python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8741/login', timeout=5)"]
