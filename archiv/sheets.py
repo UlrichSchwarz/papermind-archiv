@@ -20,6 +20,7 @@ from unicodedata import combining, normalize
 from PIL import Image, ImageChops
 from pydantic import Field
 
+from . import twins
 from .contracts import BlankPages, Contract
 from .core import LIMIT, apply_tag_delta, checksum, event, index_metadata, nfkc, refkey
 from .isolation import read_file, sandbox
@@ -740,4 +741,5 @@ def _rearrange(store, plan):
             if gone:
                 detail.append("Beim Zuordnen gelöscht: S. " + ", ".join(gone))
             event(db, source, "Papierkorb · Freigaben entzogen", " · ".join(detail), "Nutzer")
+        twins.settle(db, created)
     return {"created": created, "replaced": used}

@@ -1155,3 +1155,10 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .compareTools {align-items:center;margin-top:12px}
 .compareOther {display:block;max-width:220px;margin-top:10px}
 @media(max-width:600px){.compare {gap:8px}.compare section {padding:9px}#modalBody .compare h3 {font-size:15px}.compare dl {font-size:13px}}
+
+.twinBox {margin:0}
+.twinBox .row {gap:16px;flex-wrap:wrap}
+.twinBox p {margin:0;font-size:18px}
+.twinBox p strong {font-size:32px;line-height:1.2;letter-spacing:-.03em;margin-right:6px}
+.twinBox[data-state=open] p strong {color:var(--amber)}
+.twinBox small {display:block;margin-top:2px;font-size:14px}

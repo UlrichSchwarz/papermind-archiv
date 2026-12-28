@@ -8,6 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import twins
 from .contracts import BlankPages
 from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
@@ -120,36 +121,24 @@ def suggestions(db, pages):
     return found
 
 
-def duplicate(db, doc, party, reference):
+def invoice_known(db, doc, meta):
+    """The values just read are not stored yet. twins.PAIRS applies the same rule afterwards."""
     return bool(
-        party
-        and reference
+        meta.get("party")
+        and meta.get("reference")
         and db.execute(
             """SELECT 1 FROM documents WHERE party=? AND refkey=? AND id!=?
+            AND (?='' OR kind='' OR kind=?) AND (?='' OR day='' OR day=?)
             AND id NOT IN (SELECT doc FROM trash)""",
-            (party, refkey(reference), doc),
+            (
+                meta["party"],
+                refkey(meta["reference"]),
+                doc,
+                *[meta.get("kind") or ""] * 2,
+                *[meta.get("day") or ""] * 2,
+            ),
         ).fetchone()
     )
-
-
-TWIN = "Mögliche Dublette"
-
-
-def twins_changed(db, doc):
-    """After a move to or from the trash, only documents with a counterpart carry the notice."""
-    party, key = db.execute("SELECT party,refkey FROM documents WHERE id=?", (doc,)).fetchone()
-    if not party or not key:
-        return
-    rows = db.execute(
-        """SELECT id,warning FROM documents WHERE party=? AND refkey=?
-        AND id NOT IN (SELECT doc FROM trash)""",
-        (party, key),
-    ).fetchall()
-    for other, warning in rows:
-        notes = [note for note in warning.split(" · ") if note and note != TWIN]
-        if len(rows) > 1 and (other == doc or TWIN in warning):
-            notes.append(TWIN)
-        db.execute("UPDATE documents SET warning=? WHERE id=?", (" · ".join(notes), other))
 
 
 CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
@@ -169,9 +158,8 @@ def version_warning(db, doc, version):
         (doc, version),
     ).fetchone():
         notes.append(CONFLICT)
-    row = db.execute("SELECT party,reference FROM documents WHERE id=?", (doc,)).fetchone()
-    if duplicate(db, doc, *row):
-        notes.append(TWIN)
+    if twins.partners(db, doc):
+        notes.append(twins.NOTICE)
     return " · ".join(filter(None, notes))
 
 
@@ -222,8 +210,9 @@ def finish(db, doc, version, pages, warning):
             )
     if conflicts:
         warning = (warning + " · " if warning else "") + CONFLICT
-    if duplicate(db, doc, meta.get("party"), meta.get("reference")):
-        warning = (warning + " · " if warning else "") + TWIN
+    twins.check(db, doc, version, [p["text"] for p in pages])
+    if twins.partners(db, doc) or invoice_known(db, doc, meta):
+        warning = (warning + " · " if warning else "") + twins.NOTICE
     if warning and d["confirmed"] and not d["version"]:
         db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
     if not d["confirmed"]:
@@ -412,7 +401,7 @@ def worker(archive, stop):
             if time.monotonic() >= cleanup:
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
-            if not process_one(archive):
+            if not process_one(archive) and not twins.check_next(archive):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")
@@ -528,15 +517,7 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
     text = " ".join(" ".join(t.split()) for t, _ in pages).strip()
     if result.get("zeichen") != len(text) or len(text) > 4400:
         return "changed"
-    if (
-        d["party"]
-        and d["refkey"]
-        and db.execute(
-            """SELECT 1 FROM documents WHERE party=? COLLATE NOCASE AND refkey=? AND id!=?
-            AND id NOT IN (SELECT doc FROM trash)""",
-            (d["party"], d["refkey"], i),
-        ).fetchone()
-    ):
+    if twins.partners(db, i):
         return "duplicate"
     prior = [previous_kind, result["result"]["typ"]]
     prior.extend(

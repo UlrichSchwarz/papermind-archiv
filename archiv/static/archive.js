@@ -1343,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.20.0":"Papermind sucht im ganzen Archiv nach Dubletten, auch wenn ein Dokument später noch einmal gescannt wird.",
   "0.19.10":"Doppelte Dokumente stehen zum Vergleich nebeneinander. Eins davon lässt sich direkt löschen.",
   "0.19.9":"Neue Anleitungen für automatische Prüfung, Notfallpaket und Langzeitformat unter „Sicherheit“.",
   "0.19.8":"„Sicherheit“ erklärt in einfachen Worten, wie du deine Dokumente selbst prüfst.",
@@ -1759,6 +1760,7 @@ async function dashboard(){
   const {stats:s,load:m}=r;
   const b=r.batch?.applied ? null : r.batch;
   documentTodos(s,m);
+  drawTwins(s);
   trendData=s.arrivals;
   drawTrend();
   for(const button of workButtons){

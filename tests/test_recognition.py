@@ -9,7 +9,7 @@ import pytest
 from test_archive import add, document
 from test_portal import ADMIN_PASSWORD, login
 
-from archiv import dashboard
+from archiv import dashboard, twins
 from archiv.processing import process_one, suggestions
 from archiv.search import search
 from archiv.web import ai_reviews, make_app, set_password
@@ -220,3 +220,75 @@ def test_deleting_one_of_two_duplicates_settles_the_other(store, admin):
     move(first, False)
     with store.connect() as db:
         assert ai_reviews(db, [second]) == {second: ""}
+
+
+LETTER = """Turnverein Nord e.V.
+Kiel, den {day}
+
+Einladung zur Versammlung
+Liebe Mitglieder, wir laden euch herzlich ins Vereinsheim ein.
+Auf der Tagesordnung stehen Kassenbericht und Wahl des Vorstands.
+Der Beitrag steigt auf {amount} Euro."""
+
+
+def test_second_scan_is_found_by_its_text(store, admin):
+    letter = LETTER.format(day="03.01.2026", amount="48,00")
+    first = add(store, document(letter, "", mode="scan"))["id"]
+    # The next letter of the series differs only in its date.
+    other = add(store, document(LETTER.format(day="03.02.2026", amount="48,00"), ""))
+    assert not other["warning"] and not other["similar"]
+    second = add(store, document(letter, "", mode="mixed"))
+    assert second["similar"] == [first] and second["warning"] == twins.NOTICE
+    assert admin.get("/api/dashboard").json()["stats"]["twins"] == 1
+    assert admin.get("/api/twins").json() == {
+        "count": 1,
+        "pairs": [[first, second["id"]]],
+        "waiting": 0,
+    }
+    assert admin.put(f"/api/twins/{first}/{other['id']}").status_code == 404
+    assert admin.put(f"/api/twins/{second['id']}/{first}").status_code == 200
+    # The decision outlasts a new recognition.
+    assert not again(store, second["id"])["warning"]
+    assert admin.get("/api/twins").json()["count"] == 0
+
+
+def test_archive_is_compared_in_the_background(store):
+    letter = LETTER.format(day="03.01.2026", amount="48,00")
+    first = add(store, document(letter, ""))["id"]
+    second = add(store, document(letter, "", mode="scan"))["id"]
+    with store.connect(True) as db:
+        # As after the update from a version without this comparison.
+        db.execute("DELETE FROM twins")
+        db.execute("DELETE FROM twin_checks")
+        db.execute("UPDATE documents SET state='filed',warning=''")
+        assert twins.overview(db) == {"count": 0, "pairs": [], "waiting": 2}
+    assert twins.check_next(store) and twins.check_next(store) and not twins.check_next(store)
+    with store.connect() as db:
+        assert twins.overview(db) == {"count": 1, "pairs": [(first, second)], "waiting": 0}
+    assert store.detail(first)["state"] == "filed" and not store.detail(first)["warning"]
+
+
+def test_what_counts_as_the_same_text():
+    base = LETTER.format(day="03.01.2026", amount="1.248,00")
+
+    def same(text, other=base):
+        return twins.same(twins.facts(other), twins.facts(text))
+
+    assert (
+        same(base) and same(base.replace("1.248", "1.243")) and same(base.replace("Wahl", "Wahi"))
+    )
+    assert not same(base.replace("03.01.2026", "03.02.2026"))
+    assert not same(base.replace("1.248,00", "977,50"))
+    assert not same("Danke", "Danke")
+    month = base.replace("den 03.01.2026", "Januar 2026")
+    assert same(month, month) and not same(month.replace("Januar", "Mai"), month)
+
+
+def test_reminder_with_the_invoice_number_is_no_duplicate(store):
+    first = add(store)
+    second = add(store, document(more="Gesamtbetrag 98,00 EUR"))
+    assert second["similar"] == [first["id"]]
+    with store.connect(True) as db:
+        db.execute("DELETE FROM twins")
+        db.execute("UPDATE documents SET kind='Mahnung' WHERE id=?", (second["id"],))
+        assert not twins.partners(db, second["id"])

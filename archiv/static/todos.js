@@ -50,7 +50,7 @@ function drawTodos() {
 }
 // Where a click leads.
 const todoPlaces = {
-  inbox: "Im Eingang", errors: "In der Fehlerliste", sheets: "Im Eingang", disk: "Bei Auslastung",
+  inbox: "Im Eingang", errors: "In der Fehlerliste", sheets: "Im Eingang", twins: "Bei Dubletten", disk: "Bei Auslastung",
   updates: "Bei Updates", backup: "Bei Sicherungen", security: "Bei Sicherheit",
 };
 const todoActions = {
@@ -60,6 +60,7 @@ const todoActions = {
   updates: () => openMonitor("updateBox"),
   backup: () => openMonitor("backupBox"),
   security: () => openMonitor("integrityBox"),
+  twins: () => openTwins(),
 };
 function documentTodos(s, load) {
   const list = [], add = (when, title, action, alarm) => { if (when) list.push({title, action, alarm}); };
@@ -68,6 +69,7 @@ function documentTodos(s, load) {
   add(s.import_errors, plural(s.import_errors, "Datei", "Dateien") + " nicht übernommen", "inbox", true);
   add(load.disk && load.free < load.disk * 0.1, "Speicherplatz wird knapp", "disk", true);
   add(review, plural(review, "Dokument", "Dokumente") + " prüfen", "inbox");
+  add(s.twins, plural(s.twins, "Dublette", "Dubletten") + " vergleichen", "twins");
   setTodos("documents", list);
   sheetTodos(s);
 }

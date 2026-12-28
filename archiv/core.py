@@ -193,6 +193,14 @@ class Archive:
                 for name in ("Wohnen", "Mobilität", "Gesundheit", "Steuer"):
                     label(db, "tag", name)
                 db.execute("UPDATE labels SET favorite=1 WHERE category='tag'")
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS twins (a INTEGER, b INTEGER,
+                kept INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b))"""
+            )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS twin_checks (doc INTEGER PRIMARY KEY,
+                version INTEGER NOT NULL, method INTEGER NOT NULL)"""
+            )
             # A restored database arrives without the journal mode from the schema.
             db.commit()
             db.execute("PRAGMA journal_mode=WAL")
@@ -371,6 +379,8 @@ class Archive:
                     )
 
     def detail(self, doc):
+        from .twins import partners
+
         with self.connect() as db:
             row = db.execute(
                 """SELECT d.*,j.state job,j.error FROM documents d JOIN jobs j ON d.id=j.doc WHERE d.id=?""",
@@ -415,14 +425,7 @@ class Archive:
                     (doc, row["version"]),
                 )
             ]
-            data["similar"] = [
-                r[0]
-                for r in db.execute(
-                    """SELECT id FROM documents WHERE id!=? AND party=? AND party!=''
-             AND refkey=? AND refkey!='' AND id NOT IN (SELECT doc FROM trash)""",
-                    (doc, row["party"], row["refkey"]),
-                )
-            ]
+            data["similar"] = partners(db, doc)
             return data
 
     def gallery_tags(self, ids=(), *, revisions=None, add=(), remove=()):
