@@ -14,6 +14,7 @@ function hideTodo(id, hide) {
   todoHidden[hide ? "add" : "delete"](id);
   try { localStorage.setItem("papermind-todos-hidden", JSON.stringify([...todoHidden])); } catch { /* Only for this visit. */ }
   drawTodos();
+  operationsStatus();
 }
 function openMonitor(id) {
   const box = $(id);
@@ -36,11 +37,11 @@ function drawTodos() {
   $("todoList").innerHTML = open.map((todo, i) =>
     '<li' + (todo.alarm ? ' class="alarm"' : "") + '><button type="button" class="todo" data-todo="' + i + '"><strong>' + esc(todo.title) + "</strong><small>" +
     esc(todoPlaces[todo.action]) + "</small></button>" +
-    (todo.hide ? '<button type="button" data-hide="' + i + '" aria-label="' + esc(todo.title) + ' ausblenden">Ausblenden</button>' : "") + "</li>").join("");
+    (todo.hide ? '<button type="button" data-hide="' + i + '" aria-label="' + esc(todo.title) + ' als erledigt markieren">Erledigt</button>' : "") + "</li>").join("");
   $("todoEmpty").hidden = !!open.length;
   $("todoEmpty").textContent = waiting ? "Wird geprüft …" : "Alles erledigt. Nichts zu tun.";
   $("todoHidden").hidden = !hidden.length;
-  $("todoHidden").textContent = hidden.length + " ausgeblendet · anzeigen";
+  $("todoHidden").textContent = hidden.length + " erledigt · wieder anzeigen";
   $("todoHidden").onclick = () => hidden.forEach(todo => hideTodo(todo.hide, false));
   for (const button of $("todoList").querySelectorAll("[data-todo]"))
     button.onclick = () => todoActions[open[button.dataset.todo].action]();
@@ -90,3 +91,33 @@ function backupTodos(issues) {
   setTodos("backup", issues.map(({title}) => ({title, action: "backup", alarm: true})));
 }
 const backupSetup = {title: "Sicherung einrichten", action: "backup", hide: "backup"};
+
+// Without a report from the server, the owner alone knows whether a backup exists.
+function backupGuide(box) {
+  const done = todoHidden.has(backupSetup.hide), target = $("backupDetails");
+  if (done) {
+    box.dataset.state = "";
+    $("backupTitle").textContent = "Selbst eingerichtet";
+    $("backupNote").textContent = "Von Papermind nicht geprüft";
+  }
+  const stand = done ? "done" : "guide";
+  // Drawn once, so that opened details stay open.
+  if (target.firstElementChild?.dataset.guide === stand) return;
+  target.innerHTML = done
+    ? '<div class="guide" data-guide="done"><p>Du kümmerst dich selbst um die Sicherung. Schau ab und zu in Proxmox nach, ob sie läuft.</p><button type="button">Anleitung zeigen</button></div>'
+    : '<div class="guide" data-guide="guide"><h3>Warum?</h3><p>Geht der Server kaputt, sind sonst alle Dokumente weg.</p>' +
+      "<h3>Wo?</h3><p>In Proxmox, nicht hier in Papermind.</p><h3>Wie?</h3><ol>" +
+      "<li>Öffne Proxmox. Klicke links auf <b>Datacenter</b> (Rechenzentrum), dann auf <b>Backup</b>.</li>" +
+      "<li>Klicke auf <b>Add</b> (Hinzufügen).</li>" +
+      "<li>Wähle bei <b>Storage</b> einen Speicher auf einem anderen Gerät, zum Beispiel dein NAS.</li>" +
+      "<li>Kreuze den Container mit Papermind an und wähle eine Uhrzeit.</li>" +
+      "<li>Klicke auf <b>Create</b> (Erstellen).</li></ol>" +
+      '<button type="button" class="primary">Erledigt</button><details><summary>Details</summary>' +
+      "<p><b>NAS fehlt in der Liste?</b> Füge es unter Datacenter → Storage → Add als NFS oder SMB/CIFS hinzu. Wähle dort bei „Content“ auch „Backup“.</p>" +
+      "<p><b>Gleich testen:</b> Klicke links auf den Container, dann auf Backup und „Backup now“. Am Ende muss „TASK OK“ stehen.</p>" +
+      "<p><b>Zusätzliche Laufwerke:</b> Proxmox sichert normalerweise nur die Hauptplatte des Containers. Liegen Dokumente auf einem eigenen Laufwerk, sichere es extra.</p>" +
+      "<p><b>Schutz:</b> Die Sicherung enthält alle Dokumente. Auf einem NAS ist sie nicht verschlüsselt, also sollten nur wenige Zugriff haben.</p>" +
+      "<p><b>Anzeige:</b> Papermind kann eine Sicherung durch Proxmox nicht sehen. Klicke deshalb selbst auf „Erledigt“.</p>" +
+      '<p><b>Papermind läuft in Docker?</b> Dann hilft die <a href="https://github.com/UlrichSchwarz/papermind-archiv#installation-mit-docker-compose" target="_blank" rel="noopener noreferrer">Anleitung auf GitHub</a>.</p></details></div>';
+  target.querySelector("button").onclick = () => hideTodo(backupSetup.hide, !done);
+}

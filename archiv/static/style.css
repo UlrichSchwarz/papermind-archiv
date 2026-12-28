@@ -1089,6 +1089,13 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 @media(max-width:1350px){#operations {grid-template-columns:repeat(2,minmax(0,1fr))}#operations .monitorPanel {grid-row:3}}
 @media(max-width:1000px){#operations {grid-template-columns:1fr}#operations .monitorPanel {grid-row:auto}}
 @media(max-width:480px){#todoList li {flex-wrap:wrap;padding-bottom:0}#todoList .todo {flex-basis:100%}#todoList [data-hide] {margin:0 0 14px 29px}}
+.guide h3 {margin:16px 0 2px}
+.guide p,.guide li {font-size:17px;line-height:1.5}
+.guide ol {margin:6px 0 16px;padding-left:24px}
+.guide li {padding:4px 0}
+.guide details {margin-top:16px}
+.guide details p {font-size:15px;margin:10px 0}
+.guide a {color:var(--cyan)}
 .sheetWhy summary {cursor:pointer;color:var(--muted);font-size:13px}
 
 /* Blätter zuordnen */

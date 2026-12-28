@@ -1342,6 +1342,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.6":"Unter „Sicherungen“ steht jetzt Schritt für Schritt, wie du eine Sicherung einrichtest.",
   "0.19.5":"Die Kachel „Aufgaben“ zeigt, was zu tun ist. Ein Klick führt zur richtigen Stelle.",
   "0.19.4":"Der Info-Knopf sitzt bei jeder Kachel oben rechts.",
   "0.19.3":"Das Dashboard zeigt, was zu erledigen ist. Berichte sind kürzer, Genaues steht in den Details. Das kleine i erklärt jede Kachel.",
@@ -1418,8 +1419,6 @@ function renderOperations(result){
   const noReport={title:"Kein aktueller Bericht vom Server",
     what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
     step:"Warte einige Minuten. Prüfe dann, ob der Server läuft."};
-  const noBackup={title:"Sicherung einrichten",step:"Lege auf dem Server ein Ziel auf einem anderen Gerät fest.",
-    what:"Papermind erhält keinen Bericht über Sicherungen. Entweder ist keine eingerichtet oder der Statusbericht des Servers fehlt."};
   const own=result?.updates;
   if(own)renderUpdates(own,current,version,stamp,line);
   const care=[];
@@ -1432,8 +1431,9 @@ function renderOperations(result){
     if(!own)update.dataset.state="stale";
     backup.dataset.state="stale";
     $("backupTitle").textContent=absent;
-    $("backupNote").textContent="Sicherung einrichten";
-    explainPanel($("backupDetails"),[result?noBackup:noReport],"");
+    $("backupNote").textContent=result?"Sicherung einrichten":"Server nicht erreichbar";
+    if(result)backupGuide(backup);
+    else explainPanel($("backupDetails"),[noReport],"");
     if(own)return;
     $("updateNote").textContent=absent;
     explainPanel($("updateDetails"),[noReport],version);
