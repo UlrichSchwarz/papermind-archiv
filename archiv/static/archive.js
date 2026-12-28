@@ -1342,6 +1342,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.4":"Der Info-Knopf sitzt bei jeder Kachel oben rechts.",
   "0.19.3":"Das Dashboard zeigt, was zu erledigen ist. Berichte sind kürzer, Genaues steht in den Details. Das kleine i erklärt jede Kachel.",
   "0.19.2":"Beim Zuordnen zeigt jedes Blatt einen kurzen Text aus dem Inhalt.",
   "0.19.1":"Beim Zuordnen erkennt Papermind leere Blätter. Einzelne Blätter lassen sich löschen.",

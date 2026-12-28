@@ -1060,12 +1060,14 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .technical {margin-top:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .technical summary,.monitorPanel details summary {cursor:pointer;color:var(--cyan);font-weight:500}
 
-/* Erklärung je Kachel */
-.infoButton {display:inline-grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;margin-left:10px;border-radius:50%;border:1px solid var(--stroke);background:none;color:var(--muted);font:600 13px/1 Georgia,serif;letter-spacing:0;vertical-align:middle;position:relative}
+/* Erklärung je Kachel, immer in der rechten oberen Ecke */
+#metrics .box,.tile {position:relative}
+.tile {display:grid;min-width:0}
+.infoButton {position:absolute;z-index:1;top:clamp(14px,1.5vw,24px);right:clamp(14px,1.5vw,24px);display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1.5px solid var(--violet);background:none;color:var(--violet);font:700 14px/1 Georgia,serif;letter-spacing:0}
 .infoButton::after {content:"";position:absolute;inset:-9px}
-.infoButton:hover {color:var(--violet);border-color:var(--violet)}
-.tile {position:relative;display:grid;min-width:0}
-.tile>.infoButton {position:absolute;right:16px;bottom:16px}
+.infoButton:is(:hover,:focus-visible,:active) {background:var(--violet);border-color:var(--violet);color:#111218}
+#metrics [data-tile]:not(.tile),#metrics .box:has(>.infoButton,>h2>.infoButton,>small>.infoButton)>:is(h2,small:first-child) {padding-right:36px}
+.tile .monitorLabel::after {margin-right:40px}
 
 /* Zu erledigen */
 .todoCount:not(:empty) {display:inline-block;min-width:24px;padding:2px 8px;border-radius:12px;background:var(--violet);color:#111218;font-size:13px;text-align:center;letter-spacing:0}
