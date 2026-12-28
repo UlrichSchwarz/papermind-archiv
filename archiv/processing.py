@@ -8,8 +8,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import twins
+from .contracts import BlankPages
 from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
+from .sheets import several_warning
 
 # A document that takes the whole service down must not do so after every restart.
 MAX_ATTEMPTS = 3
@@ -118,14 +121,22 @@ def suggestions(db, pages):
     return found
 
 
-def duplicate(db, doc, party, reference):
+def invoice_known(db, doc, meta):
+    """The values just read are not stored yet. twins.PAIRS applies the same rule afterwards."""
     return bool(
-        party
-        and reference
+        meta.get("party")
+        and meta.get("reference")
         and db.execute(
             """SELECT 1 FROM documents WHERE party=? AND refkey=? AND id!=?
+            AND (?='' OR kind='' OR kind=?) AND (?='' OR day='' OR day=?)
             AND id NOT IN (SELECT doc FROM trash)""",
-            (party, refkey(reference), doc),
+            (
+                meta["party"],
+                refkey(meta["reference"]),
+                doc,
+                *[meta.get("kind") or ""] * 2,
+                *[meta.get("day") or ""] * 2,
+            ),
         ).fetchone()
     )
 
@@ -136,19 +147,19 @@ CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
 def version_warning(db, doc, version):
     """What finish() reported for this version, as far as it still applies."""
     pages = db.execute(
-        "SELECT number,warning FROM pages WHERE doc=? AND version=? AND warning!='' ORDER BY number",
+        "SELECT number,text,source,warning FROM pages WHERE doc=? AND version=? ORDER BY number",
         (doc, version),
-    )
-    notes = [", ".join(f"S. {number} {warning}" for number, warning in pages)]
+    ).fetchall()
+    notes = [", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])]
+    notes.append(several_warning(db, doc, pages))
     if db.execute(
         """SELECT 1 FROM suggestions WHERE doc=? AND version=? AND decision!='rejected'
         AND field NOT IN ('tags','title') GROUP BY field HAVING count(DISTINCT value)>1""",
         (doc, version),
     ).fetchone():
         notes.append(CONFLICT)
-    row = db.execute("SELECT party,reference FROM documents WHERE id=?", (doc,)).fetchone()
-    if duplicate(db, doc, *row):
-        notes.append("Mögliche Dublette")
+    if twins.partners(db, doc):
+        notes.append(twins.NOTICE)
     return " · ".join(filter(None, notes))
 
 
@@ -199,8 +210,9 @@ def finish(db, doc, version, pages, warning):
             )
     if conflicts:
         warning = (warning + " · " if warning else "") + CONFLICT
-    if duplicate(db, doc, meta.get("party"), meta.get("reference")):
-        warning = (warning + " · " if warning else "") + "Mögliche Dublette"
+    twins.check(db, doc, version, [p["text"] for p in pages])
+    if twins.partners(db, doc) or invoice_known(db, doc, meta):
+        warning = (warning + " · " if warning else "") + twins.NOTICE
     if warning and d["confirmed"] and not d["version"]:
         db.execute("UPDATE documents SET state='inbox' WHERE id=?", (doc,))
     if not d["confirmed"]:
@@ -258,6 +270,7 @@ def process_one(archive):
                 (doc,),
             ).fetchone()
             is not None
+            and BlankPages.load(db).scanner
         )
         src = archive.original(db, doc)
         expected = row["sha"]
@@ -318,6 +331,9 @@ def process_one(archive):
                 p["warning"] not in ("", "Seite vermutlich gedreht") for p in pages
             ):
                 raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
+            with archive.connect() as db:
+                stack = several_warning(db, doc, pages)
+            warning = " · ".join(filter(None, [warning, stack]))
             folder = archive.home / "ableitungen" / str(doc) / str(version)
             folder.mkdir(parents=True, exist_ok=True)
             files = []
@@ -385,7 +401,7 @@ def worker(archive, stop):
             if time.monotonic() >= cleanup:
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
-            if not process_one(archive):
+            if not process_one(archive) and not twins.check_next(archive):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")
@@ -501,15 +517,7 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
     text = " ".join(" ".join(t.split()) for t, _ in pages).strip()
     if result.get("zeichen") != len(text) or len(text) > 4400:
         return "changed"
-    if (
-        d["party"]
-        and d["refkey"]
-        and db.execute(
-            """SELECT 1 FROM documents WHERE party=? COLLATE NOCASE AND refkey=? AND id!=?
-            AND id NOT IN (SELECT doc FROM trash)""",
-            (d["party"], d["refkey"], i),
-        ).fetchone()
-    ):
+    if twins.partners(db, i):
         return "duplicate"
     prior = [previous_kind, result["result"]["typ"]]
     prior.extend(

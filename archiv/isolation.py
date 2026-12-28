@@ -60,6 +60,7 @@ def sandbox(
     review=False,
     decisions=None,
     unpack=False,
+    compose=False,
     heartbeat=None,
 ):
     work = work.resolve()
@@ -80,6 +81,8 @@ def sandbox(
     cmd = [sys.executable, "-I", "-B", "extract.py", src.name]
     if unpack:
         cmd.append("unpack")
+    elif compose:
+        cmd.append("compose")
     elif check:
         cmd.append("check")
     elif decisions is not None:

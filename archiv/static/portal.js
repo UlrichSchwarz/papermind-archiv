@@ -699,10 +699,22 @@ if(nameForm)handle(nameForm,"submit",async()=>{
     location.reload();
   }finally{button.disabled=false}
 });
+const blankForm=byId("blankForm");
+if(blankForm)handle(blankForm,"submit",async()=>{
+  const button=blankForm.querySelector("button"),{scanner,upload}=blankForm.elements;
+  button.disabled=true;
+  byId("blankStatus").textContent="";
+  try{
+    const saved=await api("/portal/blank-pages","PUT",{scanner:scanner.checked,upload:upload.checked});
+    scanner.checked=scanner.defaultChecked=saved.scanner;
+    upload.checked=upload.defaultChecked=saved.upload;
+    byId("blankStatus").textContent="Gespeichert.";
+  }finally{button.disabled=false}
+});
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",blankForm&&"blankView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -710,7 +722,8 @@ async function navigate(){
     if(link.hash==="#"+target)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
-  userForm?.reset();nameForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  userForm?.reset();nameForm?.reset();blankForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  if(blankForm)byId("blankStatus").textContent="";
   if(target==="scanner")await loadScanner(true);
   if(target==="agents")await loadAgents();
   else clearKey();

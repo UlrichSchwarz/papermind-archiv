@@ -37,6 +37,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
 | Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
 | Galerie | Vorschaubilder filtern, durch Dokumente und Seiten blättern, im Fenster vergrößern, einpassen und drehen. Titel bearbeiten oder mehreren Dokumenten gemeinsam Tags hinzufügen und entfernen. |
+| Dubletten | Papermind vergleicht jedes neue Dokument mit dem ganzen Archiv und prüft den vorhandenen Bestand im Hintergrund. Es erkennt auch einen zweiten Scan desselben Blatts am Text, an Daten und Zahlen. Fotos und Blätter mit sehr wenig Text vergleicht es nicht. Beide Dokumente stehen nebeneinander, gelöscht wird nur nach Bestätigung in den Papierkorb. |
 | Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
 | Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. Notizen, eigene Felder und Speicherpfade aus Paperless werden nicht übernommen. Der Prüflauf nennt ihre Anzahl und alle Dokumente, die ausgelassen werden. |
 
@@ -52,6 +53,19 @@ Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfa
 - **Optionale Scannerverteilung.** Ein separater Dienst kann einen vorhandenen Scanordner abholen. Im Betrieb mit zweiter Originalablage wird die Quelldatei erst entfernt, wenn Archiv und Speicher den Empfang bestätigt haben. Diese doppelte Bestätigung setzt den Verteilerdienst voraus.
 
 Unter **Einstellungen → Scannereingang** zeigt ein verbundener Verteiler den aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen.
+
+### Lose Blätter zuordnen
+
+Nach einem Endlos-Scan liegen oft Blätter aus mehreren Briefen durcheinander, entweder in einer gemeinsamen PDF oder als einzelne Dateien. Papermind vergleicht die gescannten Blätter im Eingang und schlägt vor, welche zusammengehören.
+
+- **Woran es das erkennt:** Seitenzahlen, Datum, Rechnungs-, Kunden- und Aktennummern, Absender, Wortwahl, fortlaufende Paragrafen und das Schriftbild. Unter jedem Vorschlag stehen die Gründe und wie sicher er ist. Fehlt laut Seitenzahl ein Blatt, wird es genannt. Der Vergleich läuft lokal und ohne KI-Dienst.
+- **Prüfen und übernehmen:** Im **Eingang** auf **Blätter zuordnen** klicken. Neben jeder Nummer steht ein kurzer Text aus dem Inhalt, meist Absender und Betreff. Blätter lassen sich ziehen, verschieben und umordnen. Erst **Zuordnung übernehmen** legt die neuen Dokumente an. Danach läuft die Texterkennung für sie neu.
+- **Nichts geht verloren:** Die bisherigen Scans kommen unverändert in den Papierkorb. Freigaben gelten für die neuen Dokumente nicht weiter. Von Hand vergebene Tags werden übernommen. Leere und gelöschte Blätter bleiben nur im bisherigen Scan.
+- **Leere Blätter und Löschen:** Vermutlich leere Blätter stehen unten unter **Werden gelöscht** und kommen in kein neues Dokument. Jedes andere Blatt lässt sich mit **Löschen** ebenfalls dorthin legen. Bis zum Übernehmen holt **Zurückholen** es wieder. Schwache Notizen und Stempel gelten nicht als leer, durchscheinende Rückseiten manchmal auch nicht. Unter **Einstellungen → Leere Seiten** können Administratoren die Erkennung für den Scannereingang und für importierte Dateien einzeln abschalten. In bereits zugeordneten Dokumenten sucht Papermind nicht erneut nach leeren Blättern und lässt die Blätter zusammen.
+- **Beidseitige Scans:** Mit **Beidseitig gescannt** bleiben Vorder- und Rückseite eines Blatts zusammen. Papermind schaltet das für einen Scan selbst ein, wenn nur Rückseiten leer waren.
+- **Automatische Ablage:** Ein Scan, der erkennbar mehrere Dokumente enthält, wartet mit einem Hinweis im Eingang. Einzelne Blätter, die schon automatisch abgelegt wurden, lassen sich für die letzten 7 Tage einbeziehen.
+
+Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch sein, vor allem bei Folgeseiten ohne Seitenzahl, Nummer oder Absender.
 
 ### Eigener Name
 
@@ -205,6 +219,8 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 - **Entfernen:** Den LXC löschen. Damit verschwinden auch das Archiv und alle Originale darin. Vorher benötigte Dokumente exportieren und den Export prüfen.
 
 ## Dashboard
+
+Die Kachel **Aufgaben** sammelt, was auf dich wartet: Dokumente zur Prüfung, Blätter zum Zuordnen, Fehler, Updates und Hinweise zur Sicherung. Aufgeklappt führt ein Klick auf eine Aufgabe direkt dorthin. Die Berichte darunter zeigen das Wichtigste, alles Genaue steht unter **Details**. Das kleine **i** an jeder Kachel erklärt sie in einfachen Worten. Unter **Sicherheit** führen Links zu Anleitungen für die automatische Prüfung, das Notfallpaket und PDF/A.
 
 Die Übersicht zeigt Archivbestand, Verarbeitung, Systemlast, Speicher und ein nach Kategorien filterbares Ereignisprotokoll. Die Bereiche Sicherheit, Sicherungen und Updates öffnen die jeweiligen Prüfberichte, sofern die zugehörigen Dienste eingerichtet sind.
 

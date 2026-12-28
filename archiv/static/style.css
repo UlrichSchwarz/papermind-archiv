@@ -1059,3 +1059,106 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .helpBox p {margin:7px 0 0}
 .technical {margin-top:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .technical summary,.monitorPanel details summary {cursor:pointer;color:var(--cyan);font-weight:500}
+
+/* Erklärung je Kachel, immer in der rechten oberen Ecke */
+#metrics .box,.tile {position:relative}
+.tile {display:grid;min-width:0}
+.infoButton {position:absolute;z-index:1;top:clamp(14px,1.5vw,24px);right:clamp(14px,1.5vw,24px);display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1.5px solid var(--violet);background:none;color:var(--violet);font:700 14px/1 Georgia,serif;letter-spacing:0}
+.infoButton::after {content:"";position:absolute;inset:-9px}
+.infoButton:is(:hover,:focus-visible,:active) {background:var(--violet);border-color:var(--violet);color:#111218}
+#metrics [data-tile]:not(.tile),#metrics .box:has(>.infoButton,>h2>.infoButton,>small>.infoButton)>:is(h2,small:first-child) {padding-right:36px}
+.tile .monitorLabel::after {margin-right:40px}
+
+/* Aufgaben */
+.monitor[data-state=open] strong::before {background:var(--violet)}
+#operations {grid-template-columns:repeat(4,minmax(0,1fr))}
+#todoList {list-style:none;margin:8px 0 0;padding:0}
+#todoList li {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--stroke)}
+#todoList li:last-child {border:0}
+#todoList .todo {flex:1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 14px;min-width:0;padding:16px 4px;border:0;border-radius:0;background:none;text-align:left;white-space:normal}
+#todoList .todo::before {content:"";width:11px;height:11px;border-radius:50%;background:var(--violet)}
+#todoList .alarm .todo::before {background:var(--amber)}
+#todoList .todo::after {content:"›";grid-column:3;grid-row:1/3;color:var(--violet);font-size:28px;line-height:1}
+#todoList .todo strong {grid-column:2;font-size:clamp(19px,1.5vw,23px);line-height:1.3;letter-spacing:-.02em;overflow-wrap:anywhere}
+#todoList .todo small {grid-column:2;margin:0;font-size:15px}
+#todoList .todo:hover strong {color:var(--cyan)}
+#todoList [data-hide] {flex:none;min-height:36px;padding:6px 12px;font-size:14px}
+#todoEmpty {margin:12px 0 0;font-size:19px}
+#todoHidden {display:block;margin-top:10px;padding:4px 0;background:none;border:0;color:var(--muted);font-size:13px}
+#todoHidden[hidden] {display:none}
+@media(max-width:1350px){#operations {grid-template-columns:repeat(2,minmax(0,1fr))}#operations .monitorPanel {grid-row:3}}
+@media(max-width:1000px){#operations {grid-template-columns:1fr}#operations .monitorPanel {grid-row:auto}}
+@media(max-width:480px){#todoList li {flex-wrap:wrap;padding-bottom:0}#todoList .todo {flex-basis:100%}#todoList [data-hide] {margin:0 0 14px 29px}}
+.guide h3 {margin:16px 0 2px}
+.guide p,.guide li {font-size:17px;line-height:1.5}
+.guide ol {margin:6px 0 16px;padding-left:24px}
+.guide li {padding:4px 0}
+.guide details {margin-top:16px}
+.guide details p {font-size:15px;margin:10px 0}
+.guide a {color:var(--cyan)}
+.guide pre {margin:8px 0;padding:10px 12px;border:1px solid var(--stroke);border-radius:8px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.guidePage {padding:32px 20px 80px}
+.guidePage .guide {max-width:820px;margin:auto}
+.guidePage h1 {font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.03em;margin:22px 0}
+.guidePage h2 {font-size:22px;margin:40px 0 8px}
+.guidePage p {margin:0 0 12px}
+.guidePage ul {margin:6px 0 16px;padding-left:24px}
+.topic a,.pdfStatus a {color:var(--cyan)}
+.guide .hosts {display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}
+.guide .hosts button {min-height:46px;padding:10px 20px;font-size:17px}
+.guide details {margin-bottom:18px}
+.sheetWhy summary {cursor:pointer;color:var(--muted);font-size:13px}
+
+/* Blätter zuordnen */
+#sheetHint {padding:14px 16px;margin:16px 0;gap:12px;flex-wrap:wrap}
+#sheetHint[hidden] {display:none}
+#sheetHint small {display:block;margin-top:3px}
+.sheetOptions {flex-wrap:wrap;gap:8px 20px;margin:12px 0}
+.sheetGroup {border:1px solid var(--stroke);border-radius:12px;padding:12px 14px;margin-top:14px;background:#1b1c23}
+.sheetGroup small,.sheet small {display:block}
+#modalBody section>h3 {margin:20px 0 0}
+#modalBody .sheetGroup h3 {margin:0}
+.sheetLevel {font-size:13px;color:var(--green)}
+.sheetLevel[data-level="likely"],.sheetLevel[data-level="changed"] {color:var(--cyan)}
+.sheetLevel[data-level="unsure"] {color:var(--amber)}
+.sheetRow {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+.sheet {display:flex;flex-direction:column;gap:7px;padding:8px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);cursor:grab;min-width:0}
+.sheet .inline {gap:5px;margin-top:auto;flex-wrap:wrap}
+.sheet .inline button {padding:5px 9px;min-height:34px}
+.sheet select {flex:1 1 100%;min-width:0;padding:5px 7px;min-height:34px;font-size:13px}
+.sheetImage {display:block;padding:0;aspect-ratio:1/1.3;overflow:hidden;background:var(--base);cursor:zoom-in}
+.sheetImage img {width:100%;height:100%;object-fit:contain;display:block}
+.sheet.over,.sheetGroup.over {border-color:var(--violet)}
+.sheetFooter {position:sticky;bottom:-24px;margin:18px 0 -24px;padding:12px 0;background:var(--panel);border-top:1px solid var(--stroke);gap:12px;z-index:1}
+.sheetFooter button {flex:none}
+.sheetBin {border-style:dashed}
+.sheetBin img {opacity:.55}
+.sheetName {display:block;margin:6px 0 4px;font-size:16px;overflow-wrap:anywhere}
+.sheetText {font-size:13px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.sheetBlank {color:var(--amber)}
+.sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:#090a0df2;cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
+.sheetZoom img {max-width:100%;max-height:calc(100dvh - 60px);object-fit:contain}
+
+#modal:has(.compare) {width:min(1300px,96vw)}
+.compare {display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:14px 0}
+.compare section {min-width:0;padding:16px;border:1px solid var(--stroke);border-radius:14px}
+#modalBody .compare h3 {margin:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type);overflow-wrap:anywhere}
+.compare dl {margin:12px 0}
+.compare dl div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:6px 0;border-bottom:1px solid var(--stroke)}
+.compare dt {color:var(--muted)}
+.compare dd {margin:0}
+.compare .differs dd {color:var(--amber);font-weight:600}
+.compare .danger {width:100%;min-height:46px;border-color:var(--amber)}
+.comparePreview {margin-top:14px}
+.comparePreview img {display:block;width:100%;height:auto;border-radius:8px;background:#fff}
+.comparePreview p {padding:60px 10px;text-align:center;color:var(--muted)}
+.compareTools {align-items:center;margin-top:12px}
+.compareOther {display:block;max-width:220px;margin-top:10px}
+@media(max-width:600px){.compare {gap:8px}.compare section {padding:9px}#modalBody .compare h3 {font-size:15px}.compare dl {font-size:13px}}
+
+.twinBox {margin:0}
+.twinBox .row {gap:16px;flex-wrap:wrap}
+.twinBox p {margin:0;font-size:18px}
+.twinBox p strong {font-size:32px;line-height:1.2;letter-spacing:-.03em;margin-right:6px}
+.twinBox[data-state=open] p strong {color:var(--amber)}
+.twinBox small {display:block;margin-top:2px;font-size:14px}

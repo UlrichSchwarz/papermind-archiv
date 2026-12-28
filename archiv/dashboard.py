@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import twins
 from .filters import ONE, ZONE
 from .scanner import waiting_scans
 from .search import WORK
@@ -85,6 +86,8 @@ def dashboard(store, probe, category, before):
             """).fetchone()
         )
         stats["import_errors"] += len(waiting_scans(store.db.parent))
+        found = twins.overview(db)
+        stats["twins"], stats["twins_waiting"] = found["count"], found["waiting"]
         stats["arrivals"] = arrivals(db, datetime.now(ZONE).date())
         stats["types"] = [
             tuple(r)

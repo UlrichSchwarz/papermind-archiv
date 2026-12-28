@@ -1,0 +1,46 @@
+<p><strong>Das Notfallpaket ist eine Datei mit dem Schlüssel, der deine verschlüsselten Sicherungen öffnet.</strong></p>
+<p>Du brauchst es nur für verschlüsselte Sicherungen von Papermind. Sicherst du mit Proxmox oder kopierst die SD-Karte, brauchst du es nicht.</p>
+<h2>1. Eigenen Rechner vorbereiten</h2>
+<p>Mach das auf deinem eigenen Rechner, nicht auf dem Server. So liegt der Schlüssel nie dort, wo die Dokumente liegen.</p>
+<p><b>Mac</b> mit <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">Homebrew</a>:</p>
+<pre>brew install age uv tesseract ghostscript
+git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git Papermind
+cd Papermind
+bash scripts/setup-mac.sh</pre>
+<p><b>Linux:</b> Folge der <a href="https://github.com/UlrichSchwarz/papermind-archiv#weitere-installationsarten" target="_blank" rel="noopener noreferrer">Installation auf GitHub</a>. Du brauchst außerdem <a href="https://github.com/FiloSottile/age/releases" target="_blank" rel="noopener noreferrer">age ab Version 1.3</a>.</p>
+<h2>2. Schlüssel und Paket erstellen</h2>
+<ol>
+<li>Erstelle den Schlüssel im Ordner <code>Papermind</code>:
+<pre>mkdir -m 700 ~/papermind-schluessel
+.venv/bin/python -m archiv keygen ~/papermind-schluessel/archive.agekey | tee ~/papermind-empfaenger.txt</pre>
+Der lange Text mit <code>age1pq1</code> am Anfang ist der Empfänger. Er ist nicht geheim.</li>
+<li>Erstelle das Paket. Denk dir dafür ein neues Passwort mit mindestens 20 Zeichen aus:
+<pre>.venv/bin/python papermind.py export ~/papermind-schluessel ~/notfallpaket.age</pre></li>
+<li>Prüfe das Paket. Es muss „Prüfung bestanden“ erscheinen:
+<pre>.venv/bin/python papermind.py check ~/notfallpaket.age</pre></li>
+</ol>
+<h2>3. Verschlüsselt sichern</h2>
+<p>Kopiere <code>papermind-empfaenger.txt</code> auf den Server. Das Ziel sollte auf einem anderen Gerät liegen, zum Beispiel auf einem eingebundenen NAS.</p>
+<p><b>Proxmox</b>, als root im Container. Die ersten vier Zeilen brauchst du nur einmal:</p>
+<pre>apt-get install -y curl
+curl -fL https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz -o /tmp/age.tar.gz
+mkdir -p /usr/local/lib/papermind-pq
+tar -xzf /tmp/age.tar.gz -C /usr/local/lib/papermind-pq --strip-components=1 --no-same-owner
+cd /opt/papermind-lxc
+runuser -u papermind-app -- env ARCHIV_HOME=/var/lib/papermind-lxc/data .venv/bin/python -B -m archiv backup "/pfad/zum/ziel/kopie-$(date +%F).age" "$(cat /root/papermind-empfaenger.txt)"</pre>
+<p>Der Benutzer <code>papermind-app</code> muss im Ziel schreiben dürfen.</p>
+<p><b>Docker oder Raspberry Pi</b>, im Ordner <code>Papermind</code>. Der Benutzer mit der Nummer 1000 muss im Ziel schreiben dürfen:</p>
+<pre>docker compose run --rm -v /pfad/zum/ziel:/sicherung papermind .venv/bin/python -m archiv backup "/sicherung/kopie-$(date +%F).age" "$(cat ~/papermind-empfaenger.txt)"</pre>
+<p>Neben jeder Sicherung entsteht eine kleine Datei mit der Endung <code>.sha256</code>. Bewahre beide zusammen auf.</p>
+<h2>4. Den Ernstfall üben</h2>
+<p>Kopiere eine Sicherung mit ihrer <code>.sha256</code>-Datei auf deinen Rechner. Stelle sie in einen neuen Ordner wieder her:</p>
+<pre>.venv/bin/python papermind.py restore ~/notfallpaket.age ~/kopie-DATUM.age ~/papermind-probe</pre>
+<p>Es müssen die Zahl der Dokumente und „Prüfung bestanden“ erscheinen. Lösche danach den Ordner <code>papermind-probe</code>. Er enthält alle Dokumente unverschlüsselt.</p>
+<h2>5. Sicher aufbewahren</h2>
+<ul>
+<li>Lege das Paket auf zwei USB-Sticks an verschiedenen Orten.</li>
+<li>Bewahre das Passwort getrennt davon auf, zum Beispiel in einem Passwortmanager.</li>
+<li>Lösche danach den Ordner <code>papermind-schluessel</code>. Der Schlüssel steckt im Paket.</li>
+<li><b>Ohne Paket oder Passwort lässt sich keine dieser Sicherungen mehr öffnen.</b></li>
+</ul>
+<p>Das Dashboard zeigt den Prüfstand des Pakets nur mit einem eigenen Berichtsdienst. Er gehört nicht zur normalen Installation.</p>

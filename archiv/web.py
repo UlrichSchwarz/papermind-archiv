@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import filters
+from . import filters, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .processing import AI_REVIEW, version_warning, worker
@@ -246,9 +246,16 @@ def review_info(d, ai=False, decision=""):
         if "dublette" in text:
             add(
                 "Vielleicht doppelt vorhanden",
-                "Ein anderes Dokument hat denselben Absender und dieselbe Nummer.",
+                "Ein anderes Dokument hat fast denselben Text oder dieselbe Rechnungsnummer.",
                 "Vergleiche beide Dokumente. Lege nur einen eigenständigen Beleg ab.",
                 "similar",
+            )
+        if "mehrere dokumente in einem scan" in text:
+            add(
+                "Vermutlich mehrere Dokumente",
+                "Die Blätter dieses Scans gehören wahrscheinlich nicht alle zusammen.",
+                "Ordne die Blätter zu. Gehören sie doch zusammen, bestätige die Ablage.",
+                "sheets",
             )
         if "widersprüch" in text:
             add(
@@ -429,6 +436,10 @@ def ai_reviews(db, ids):
             if action == "KI-Prüfung erforderlich" and detail in AI_REVIEW
             else ""
         )
+    for doc, decision in reviews.items():
+        # The other document may be in the trash by now.
+        if decision == "duplicate" and not twins.partners(db, doc):
+            reviews[doc] = ""
     return reviews
 
 
@@ -734,6 +745,23 @@ def make_app(archive=None, start=True):
             {"csrf": request.state.csrf, "demo": demo, "archive_name": name},
         )
 
+    @app.get("/anleitung/{topic}")
+    def guide(request: Request, topic: str):
+        titles = {
+            "pruefung": "Automatische Prüfung einrichten",
+            "notfallpaket": "Notfallpaket erstellen",
+            "langzeitformat": "Dokumente als PDF/A aufheben",
+        }
+        if topic not in titles:
+            raise HTTPException(404)
+        with store.connect() as db:
+            name = ArchiveName.load(db)
+        return templates.TemplateResponse(
+            request,
+            "guide.html",
+            {"title": titles[topic], "page": f"guide_{topic}.html", "archive_name": name},
+        )
+
     @app.get("/api/status")
     def status():
         with store.connect() as db:
@@ -961,6 +989,31 @@ def make_app(archive=None, start=True):
                 filename=row[1] if role == "original" else f"{doc}-{role}.pdf",
                 media_type="application/octet-stream",
             )
+
+    @app.get("/api/twins")
+    def twin_pairs():
+        with store.connect() as db:
+            return twins.overview(db)
+
+    @app.put("/api/twins/{a}/{b}")
+    def keep_twins(a: int, b: int):
+        with store.connect(True) as db:
+            if b not in twins.partners(db, a):
+                raise LookupError
+            twins.keep(db, a, b)
+            event(db, b, "Dublette · beide behalten", f"D-{a}", "Nutzer")
+        return {"ok": True}
+
+    @app.get("/api/sheets")
+    def sheet_proposal(
+        filed: bool = False, first: int = 0, duplex: Literal["auto", "yes", "no"] = "auto"
+    ):
+        both = {"auto": None, "yes": True, "no": False}[duplex]
+        return sheets.propose(store, filed=filed, first=first, duplex=both)
+
+    @app.post("/api/sheets")
+    def sheet_arrangement(item: sheets.Arrangement):
+        return sheets.rearrange(store, item)
 
     @app.post("/api/gallery/selection")
     def gallery_selection(item: GallerySelection):

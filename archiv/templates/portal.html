@@ -11,6 +11,7 @@
 <div class="subnav" id="settingsMenu">
 <a href="/portal#users">Benutzer</a>
 <a href="/portal#scanner">Scannereingang</a>
+<a href="/portal#blankView">Leere Seiten</a>
 <a href="/portal#localAI">Lokale KI</a>
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
@@ -40,6 +41,17 @@
 <form method="post" class="box editor" id="nameForm">
 <label>Angezeigter Name<input name="name" maxlength="40" placeholder="Papermind" autocomplete="off" value="{{ archive_name or '' }}"></label>
 <small>Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.</small>
+<footer><button class="primary">Speichern</button></footer></form></section>
+<section id="blankView" hidden>
+<h1>Leere Seiten</h1><p>Leere Seiten erkennen und weglassen</p>
+<form method="post" class="box editor" id="blankForm">
+<label class="check"><input type="checkbox" name="scanner"{% if blank_pages.scanner %} checked{% endif %}> Scannereingang</label>
+<label class="check"><input type="checkbox" name="upload"{% if blank_pages.upload %} checked{% endif %}> Importierte Dateien</label>
+<details><summary>Details</summary>
+<p>Scannereingang: Leere Seiten fehlen in der Arbeitskopie neuer Scans.</p>
+<p>Importierte Dateien: Leere Seiten bleiben im Dokument. Unter „Blätter zuordnen“ sind sie zum Löschen vorgemerkt.</p>
+<p>Das Original bleibt immer vollständig. Vorhandene Dokumente ändern sich durch das Umschalten nicht.</p></details>
+<p role="status" id="blankStatus"></p>
 <footer><button class="primary">Speichern</button></footer></form></section>
 <section id="users" hidden>
 <header><h1>Benutzer</h1><button class="primary" id="newUser">＋ Benutzer anlegen</button></header>

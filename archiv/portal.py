@@ -10,8 +10,8 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import mail, scanner
-from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, LocalAI
+from . import mail, scanner, twins
+from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
 
@@ -120,6 +120,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 [r[0] for r in db.execute("select name from clients")] if login == account else []
             )
             name = ArchiveName.load(db)
+            blank_pages = BlankPages.load(db)
         return templates.TemplateResponse(
             request,
             "portal.html",
@@ -130,6 +131,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 "users": users,
                 "clients": clients,
                 "archive_name": name,
+                "blank_pages": blank_pages,
             },
         )
 
@@ -300,6 +302,21 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
 
         await run_in_threadpool(save)
         return {"name": name}
+
+    @app.put("/portal/blank-pages")
+    def save_blank_pages(item: BlankPages):
+        with store.connect(True) as db:
+            if item != BlankPages.load(db):
+                db.execute(
+                    "INSERT OR REPLACE INTO settings(key,value) VALUES('blank_pages',?)",
+                    (item.model_dump_json(),),
+                )
+                state = [
+                    name + (" ein" if on else " aus")
+                    for name, on in (("Scannereingang", item.scanner), ("Import", item.upload))
+                ]
+                event(db, None, "Leerseiten-Erkennung geändert", ", ".join(state), "Nutzer")
+        return item
 
     @app.get("/portal/scanner")
     def scanner_status():
@@ -554,6 +571,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
                 db.execute("delete from permissions where doc=?", (doc,))
                 db.execute("delete from grants where doc=?", (doc,))
             db.execute("update documents set revision=revision+1 where id=?", (doc,))
+            twins.settle(db, [doc, *twins.partners(db, doc, trash=True)])
             event(
                 db,
                 doc,
