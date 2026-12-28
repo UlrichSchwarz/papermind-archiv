@@ -23,7 +23,7 @@ body.portal{overflow:auto;height:auto}
 .portal .editor .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 10px}
 .portal .editor label:not(.check){display:grid;gap:6px}
 .portal .editor .check{display:flex;align-items:center}
-.portal .editor input[type=checkbox]{width:18px;height:18px;min-height:0}
+.portal .editor input[type=checkbox],.portal .editor input[type=radio]{width:18px;height:18px;min-height:0}
 .portal #boxes .account{grid-template-columns:1fr auto auto}
 .portal #boxes small{display:block}
 .portal #mailNote:not(:empty){color:var(--cyan)}

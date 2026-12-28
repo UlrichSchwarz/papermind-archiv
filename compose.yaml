@@ -10,6 +10,9 @@ services:
       PAPERMIND_UPDATE_CHECK: ${PAPERMIND_UPDATE_CHECK:-an}
     volumes:
       - archive:/data
+      # Scanner inbox. PAPERMIND_SCANORDNER=/srv/scans in .env uses a folder of this computer.
+      # The folder must belong to user 1000, see README.
+      - ${PAPERMIND_SCANORDNER:-scans}:/scans
     read_only: true
     tmpfs: ["/tmp:size=512m,mode=1777"]
     mem_limit: 4g
@@ -29,3 +32,4 @@ services:
       - systempaths=unconfined
 volumes:
   archive:
+  scans:

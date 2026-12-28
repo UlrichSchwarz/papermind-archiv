@@ -62,6 +62,15 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8741/login
           docker compose exec -T papermind .venv/bin/python -c "import portable.update; from archiv.releases import container; assert container.automatic"
           docker compose exec -T papermind grep -q '^papermind (enforce)' /proc/1/attr/current
+      - name: Scannereingang mit eigenem Datenträger und mit einem Ordner des Rechners
+        run: |
+          check="from archiv.core import Archive; from archiv.inbox import Inbox; print(*Inbox(Archive()).inspect())"
+          test "$(docker compose exec -T papermind .venv/bin/python -c "$check")" = "/scans 0"
+          sudo install -d -o 1000 -g 1000 -m 2770 /srv/scans
+          sudo touch /srv/scans/a.pdf
+          echo "PAPERMIND_SCANORDNER=/srv/scans" >> .env
+          docker compose up --detach --wait --wait-timeout 90
+          test "$(docker compose exec -T papermind .venv/bin/python -c "$check")" = "/scans 1"
 
   aktualisierung:
     runs-on: ubuntu-24.04
@@ -78,6 +87,8 @@ jobs:
           git archive HEAD | tar -x -C neu
       - name: Debian 13 mit systemd starten
         run: |
+          # As above. The container shares the kernel, and the last check processes a document.
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           docker build -q -t debian-systemd tests/aktualisierung
           docker run -d --name lxc --privileged --cgroupns=host --tmpfs /run --tmpfs /tmp \
             -v /sys/fs/cgroup:/sys/fs/cgroup debian-systemd

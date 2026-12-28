@@ -1343,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.22.0":"Papermind holt Scans jetzt selbst aus einem Ordner ab. Unter „Einstellungen → Scannereingang“ nimmst du den Standardordner oder gibst einen eigenen Pfad an.",
   "0.21.0":"Mit Docker zeigt „Updates“ jetzt, ob es eine neue Version gibt, samt den Befehlen zum Kopieren.",
   "0.20.1":"Dubletten werden strenger geprüft: Papermind vergleicht jetzt auch das Bild jeder Seite. Rechnungen mit anderer Nummer gelten nicht mehr als doppelt.",
   "0.20.0":"Papermind sucht im ganzen Archiv nach Dubletten, auch wenn ein Dokument später noch einmal gescannt wird.",

@@ -91,6 +91,38 @@ def documents():
     return int(out)
 
 
+def small_pdf():
+    text = b"BT /F1 24 Tf 72 700 Td (Rechnung vom Scanner) Tj ET"
+    parts = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        (
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+            b"/Resources<</Font<</F1 5 0 R>>>>>>"
+        ),
+        b"<</Length %d>>stream\n%s\nendstream" % (len(text), text),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    data, places = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        places.append(len(data))
+        data += b"%d 0 obj\n%s\nendobj\n" % (number, part)
+    table = b"".join(b"%010d 00000 n \n" % place for place in places)
+    return data + b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (table, len(data))  # fmt: skip
+
+
+def choose_folder(csrf, path):
+    """Returns the answer of the settings page, also when it refuses the folder."""
+    headers = {"Origin": WEB, "X-CSRF": csrf, "Content-Type": "application/json"}
+    body = json.dumps({"path": path, "apply": True}).encode()
+    request = urllib.request.Request(WEB + "/portal/scanner/folder", body, headers, method="PUT")
+    try:
+        with session.open(request, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def running(v):
     return f"v{v}<" in urllib.request.urlopen(WEB + "/login", timeout=5).read().decode()
 
@@ -183,6 +215,28 @@ def main(old, new):
     wait(lambda: not any((STATE / "request").iterdir()), "Anfrage aus dem Dashboard angekommen")
     wait(lambda: not active("papermind-update.service"), "Suche beendet", 90)
     need(running(after), "Papermind läuft")
+
+    # Last, because the checks above count the documents.
+    standard = Path(DB).parent / "scannereingang"
+    wait(standard.is_dir, "Standardordner für Scans angelegt")
+    scans = Path("/srv/scans")
+    for folder in (scans, Path("/opt/scans")):
+        folder.mkdir()
+    need(choose_folder(csrf, str(scans)) == 400, "Ordner ohne Schreibrecht abgelehnt")
+    for folder in (scans, Path("/opt/scans")):
+        shutil.chown(folder, "papermind-app", "papermind-app")
+    need(choose_folder(csrf, "/opt/scans") == 400, "Ordner außerhalb der erlaubten Orte abgelehnt")
+    need(choose_folder(csrf, str(scans)) == 200, "Eigener Ordner übernommen")
+    (scans / "Scan.pdf").write_bytes(small_pdf())
+    shutil.chown(scans / "Scan.pdf", "papermind-app", "papermind-app")
+
+    def collected():
+        problems = json.loads(ask("/api/catalog"))["problems"]
+        if problems:
+            need(False, f"Scannereingang meldet {problems}")
+        return documents() == 2 and not any(scans.iterdir())
+
+    wait(collected, "Scan abgeholt und entfernt", 300)
 
 
 if __name__ == "__main__":
