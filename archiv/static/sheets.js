@@ -4,7 +4,6 @@ const sheetLevels = {
   sure: "Passt sehr wahrscheinlich", likely: "Passt wahrscheinlich", unsure: "Bitte prüfen",
   changed: "Von dir geändert", single: ""
 };
-const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 let sheetStand = "", sheetPlan = null, sheetOptions = {}, sheetTurn = 0;
 
 function sheetChanges(plan) {
@@ -23,6 +22,22 @@ function groupText(group) {
   const complete = group.pages.length === pages && group.pages.every(([d]) => d === doc);
   return (complete && name) || sheetText(group.pages[0]);
 }
+// What the comparison found, in words. Without a title there is nothing to arrange.
+function sheetFindings(plan) {
+  const blank = plan.removed.length;
+  const amount = plan.groups.reduce((n, group) => n + group.pages.length, blank);
+  // A document that only loses its blank sheets is neither joined nor divided.
+  const groups = sheetChanges(plan).groups.filter(group => {
+    const [doc] = group.pages[0];
+    return group.pages.some(([d, n], i) => d !== doc || (i && n < group.pages[i - 1][1])) ||
+      group.pages.length + plan.removed.filter(([d]) => d === doc).length !== plan.documents[doc].pages;
+  });
+  const joined = groups.filter(group => group.pages.length > 1).length;
+  const title = joined ? plural(joined, "Vorschlag", "Vorschläge") + " für zusammengehörige Blätter"
+    : groups.length ? "Ein Scan enthält vermutlich mehrere Dokumente"
+    : blank ? plural(blank, "vermutlich leeres Blatt", "vermutlich leere Blätter") : "";
+  return {amount, title, blank: groups.length ? blank : 0};
+}
 async function sheetHint(c) {
   const stand = [view, c.total, c.inbox, c.busy].join();
   if (view !== "inbox" || c.busy) {
@@ -34,23 +49,12 @@ async function sheetHint(c) {
   sheetStand = stand;
   const plan = await api("/api/sheets");
   if (sheetStand !== stand) return;
-  const blank = plan.removed.length;
-  const amount = plan.groups.reduce((n, group) => n + group.pages.length, blank);
-  // A document that only loses its blank sheets is neither joined nor divided.
-  const groups = sheetChanges(plan).groups.filter(group => {
-    const [doc] = group.pages[0];
-    return group.pages.some(([d, n], i) => d !== doc || (i && n < group.pages[i - 1][1])) ||
-      group.pages.length + plan.removed.filter(([d]) => d === doc).length !== plan.documents[doc].pages;
-  });
-  const joined = groups.filter(group => group.pages.length > 1).length;
-  $("sheetHint").hidden = amount < 2;
-  $("sheetTitle").textContent = joined
-    ? plural(joined, "Vorschlag", "Vorschläge") + " für zusammengehörige Blätter"
-    : groups.length ? "Ein Scan enthält vermutlich mehrere Dokumente"
-    : blank ? plural(blank, "vermutlich leeres Blatt", "vermutlich leere Blätter") : "Keine losen Blätter erkannt";
+  const {amount, title, blank} = sheetFindings(plan);
+  $("sheetHint").hidden = amount < 2 && !title;
+  $("sheetTitle").textContent = title || "Keine losen Blätter erkannt";
   $("sheetInfo").textContent = plural(amount, "gescanntes Blatt", "gescannte Blätter") + " im Eingang verglichen" +
-    (blank && groups.length ? ", " + blank + " vermutlich leer" : "");
-  $("sheetOpen").classList.toggle("primary", !!(groups.length || blank));
+    (blank ? ", " + blank + " vermutlich leer" : "");
+  $("sheetOpen").classList.toggle("primary", !!title);
 }
 $("sheetOpen").onclick = () => { if (mayLeave()) openSheets(); };
 
@@ -110,29 +114,28 @@ function drawSheets() {
     '<section class="sheetGroup" data-group="' + g + '" aria-label="' + names[g] + '"><div class="row"><h3>' + names[g] +
     " · " + group.pages.length + ' Blätter</h3><span class="sheetLevel" data-level="' + group.level + '">' + sheetLevels[group.level] + "</span></div>" +
     (groupText(group) ? '<strong class="sheetName">' + esc(groupText(group)) + "</strong>" : "") +
-    (group.reasons.length ? "<small>" + esc("Erkannt an: " + group.reasons.join(", ")) + "</small>" : "") +
+    (group.reasons.length ? '<details class="sheetWhy"><summary>Warum?</summary><small>' + esc("Erkannt an: " + group.reasons.join(", ")) + "</small></details>" : "") +
     (group.missing.length ? '<small class="warn">' + esc("Seite " + group.missing.join(", ") + " fehlt vermutlich") + "</small>" : "") +
     '<div class="sheetRow">' + tiles(group, g) + "</div></section>").join("");
   const single = groups.map((group, g) => group.pages.length < 2 ? tiles(group, g) : "").join("");
   const gone = removed.map((_, i) => sheetTile({pages: removed}, "bin", i, names)).join("");
   const {groups: changed, docs} = sheetChanges(sheetPlan);
   const parts = [];
-  if (changed.length) parts.push(changed.length === 1 ? "Es entsteht 1 neues Dokument." : "Es entstehen " + changed.length + " neue Dokumente.");
-  if (removed.length) parts.push(plural(removed.length, "Blatt wird", "Blätter werden") + " gelöscht.");
-  if (docs.length) parts.push(docs.length === 1 ? "Der bisherige Scan bleibt vollständig im Papierkorb."
-    : "Die " + docs.length + " bisherigen Scans bleiben vollständig im Papierkorb.");
+  if (changed.length) parts.push(plural(changed.length, "neues Dokument", "neue Dokumente"));
+  if (removed.length) parts.push(plural(removed.length, "Blatt", "Blätter") + " gelöscht");
+  if (docs.length) parts.push(docs.length === 1 ? "alter Scan im Papierkorb" : "alte Scans im Papierkorb");
   body.innerHTML =
-    '<p>Papermind hat Seitenzahlen, Datum, Nummern, Absender, Inhalt und Schriftbild verglichen. Ziehe ein Blatt an die richtige Stelle oder wähle „Verschieben“.</p>' +
+    '<p>Stimmt der Vorschlag? Ziehe Blätter an die richtige Stelle oder wähle „Verschieben“.</p>' +
     '<div class="inline sheetOptions"><label class="check"><input type="checkbox" id="sheetDuplex"' + (sheetPlan.duplex ? " checked" : "") +
-    '>Beidseitig gescannt, Vorder- und Rückseite zusammenlassen</label><label class="check"><input type="checkbox" id="sheetFiled"' + (sheetOptions.filed ? " checked" : "") +
-    '>Auch automatisch abgelegte Scans der letzten 7 Tage</label></div>' +
+    '>Beidseitig gescannt</label><label class="check"><input type="checkbox" id="sheetFiled"' + (sheetOptions.filed ? " checked" : "") +
+    '>Auch automatisch Abgelegtes (7 Tage)</label></div>' +
     (skipped ? '<p class="warning">' + plural(skipped, "weiteres Blatt passt", "weitere Blätter passen") + " nicht in diesen Durchgang. Es werden höchstens 200 verglichen.</p>" : "") +
     (groups.length || removed.length ? "" : empty("Keine gescannten Blätter im Eingang", "Neue Scans erscheinen hier nach der Texterkennung.")) +
     joined + (single ? '<section><h3>Einzelne Blätter</h3><div class="sheetRow">' + single + "</div></section>" : "") +
     (gone ? '<section class="sheetGroup sheetBin" data-group="bin" aria-label="Werden gelöscht"><div class="row"><h3>Werden gelöscht · ' + plural(removed.length, "Blatt", "Blätter") +
-      "</h3></div><small>Diese Blätter kommen in kein neues Dokument. Im bisherigen Scan im Papierkorb bleiben sie erhalten.</small>" +
+      "</h3></div><small>Im alten Scan im Papierkorb bleiben sie erhalten.</small>" +
       '<div class="sheetRow">' + gone + "</div></section>" : "") +
-    '<div class="row sheetFooter"><small aria-live="polite">' + (parts.join(" ") || "Alles bleibt, wie es ist.") + '</small><button type="button" class="primary" id="applySheets"' + (docs.length ? "" : " disabled") + ">Zuordnung übernehmen</button></div>";
+    '<div class="row sheetFooter"><small aria-live="polite">' + (parts.join(" · ") || "Keine Änderung") + '</small><button type="button" class="primary" id="applySheets"' + (docs.length ? "" : " disabled") + ">Zuordnung übernehmen</button></div>";
   body.scrollTop = top;
   bindSheets(body, changed, docs);
 }

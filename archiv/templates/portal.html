@@ -43,13 +43,14 @@
 <small>Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.</small>
 <footer><button class="primary">Speichern</button></footer></form></section>
 <section id="blankView" hidden>
-<h1>Leere Seiten</h1><p>Beim beidseitigen Scannen entstehen oft leere Rückseiten. Papermind kann sie erkennen und weglassen.</p>
+<h1>Leere Seiten</h1><p>Leere Seiten erkennen und weglassen</p>
 <form method="post" class="box editor" id="blankForm">
-<label class="check"><input type="checkbox" name="scanner"{% if blank_pages.scanner %} checked{% endif %}> Bei Scans aus dem Scannereingang</label>
-<small>Leere Seiten fehlen dann in der Arbeitskopie neuer Scans.</small>
-<label class="check"><input type="checkbox" name="upload"{% if blank_pages.upload %} checked{% endif %}> Bei importierten Dateien</label>
-<small>Leere Seiten bleiben zunächst im Dokument. Unter „Blätter zuordnen“ sind sie zum Löschen vorgemerkt.</small>
-<small>Das Original bleibt immer vollständig. Ausgeschaltet bleibt jede Seite erhalten. Bereits verarbeitete Dokumente ändern sich durch das Umschalten nicht.</small>
+<label class="check"><input type="checkbox" name="scanner"{% if blank_pages.scanner %} checked{% endif %}> Scannereingang</label>
+<label class="check"><input type="checkbox" name="upload"{% if blank_pages.upload %} checked{% endif %}> Importierte Dateien</label>
+<details><summary>Details</summary>
+<p>Scannereingang: Leere Seiten fehlen in der Arbeitskopie neuer Scans.</p>
+<p>Importierte Dateien: Leere Seiten bleiben im Dokument. Unter „Blätter zuordnen“ sind sie zum Löschen vorgemerkt.</p>
+<p>Das Original bleibt immer vollständig. Vorhandene Dokumente ändern sich durch das Umschalten nicht.</p></details>
 <p role="status" id="blankStatus"></p>
 <footer><button class="primary">Speichern</button></footer></form></section>
 <section id="users" hidden>

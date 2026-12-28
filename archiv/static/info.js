@@ -1,0 +1,28 @@
+"use strict";
+// One plain explanation for each tile of the dashboard.
+const tileInfo = {
+  todo: ["Zu erledigen", "Hier steht, was auf dich wartet.", "„Öffnen“ bringt dich direkt an die richtige Stelle. Gelbe Punkte sind wichtiger als violette."],
+  security: ["Sicherheit", "Papermind prüft, ob deine Dokumente unverändert sind.", "Grün heißt: alles in Ordnung. Grau heißt: Die Prüfung ist noch nicht eingerichtet."],
+  backup: ["Sicherungen", "Eine Sicherung ist eine zweite Kopie deines Archivs auf einem anderen Gerät.", "Geht der Server kaputt, kannst du damit alles wiederherstellen."],
+  updates: ["Updates", "Hier siehst du, welche Version läuft und ob es eine neue gibt.", "Vor jedem Update sichert Papermind den alten Stand."],
+  work: ["Arbeitslisten", "Dokumente, bei denen noch etwas fehlt.", "Klicke auf eine Zeile, um sie zu sehen. Ein Dokument kann in mehreren Listen stehen."],
+  arrivals: ["Eingänge", "So viele Dokumente kamen an jedem Tag dazu.", "Klicke auf einen Balken, um die Dokumente dieses Tages zu sehen."],
+  load: ["Auslastung", "So stark ist der Server gerade beschäftigt.", "Kurze Spitzen sind normal, zum Beispiel beim Lesen neuer Scans. Der Speicherplatz sollte nie ganz voll sein."],
+  processing: ["Verarbeitung", "Papermind liest den Text neuer Dokumente.", "Hier siehst du, wie viele noch in Arbeit sind und ob es Fehler gab."],
+  documents: ["Dokumente", "Alle Dokumente im Archiv.", "Der Papierkorb zählt nicht mit. Darunter steht, wie viel Platz die Originale brauchen."],
+  filed: ["Abgelegt", "Diese Dokumente sind fertig geprüft und einsortiert.", "Die übrigen warten im Eingang."],
+  summaries: ["Kurzfassungen", "So viele Dokumente haben eine kurze Zusammenfassung.", "Sie kommt von der lokalen KI. Ohne KI bleibt die Zahl bei 0."],
+  tags: ["Verwendete Tags", "Tags sind Stichwörter wie „Steuer“ oder „Auto“.", "Ein Dokument kann mehrere haben. Damit findest du es schneller."],
+  types: ["Häufigste Dokumenttypen", "Welche Arten von Dokumenten du am meisten hast.", "Klicke auf einen Typ, um die Dokumente zu sehen."],
+  log: ["Ereignisprotokoll", "Was zuletzt im Archiv passiert ist.", "Zum Beispiel ein neuer Import oder eine Änderung. Mit dem Filter siehst du nur bestimmte Einträge."],
+};
+const infoButton = key => '<button type="button" class="infoButton" data-info="' + key + '" aria-label="' + esc(tileInfo[key][0]) + ' erklären" title="Was ist das?">i</button>';
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-info]");
+  if (!button) return;
+  const [title, ...text] = tileInfo[button.dataset.info];
+  show(title, text.map(part => "<p>" + esc(part) + "</p>").join(""));
+});
+document.addEventListener("DOMContentLoaded", () => {
+  for (const place of document.querySelectorAll("[data-tile]")) place.insertAdjacentHTML("beforeend", infoButton(place.dataset.tile));
+});

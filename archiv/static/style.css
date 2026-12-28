@@ -1060,6 +1060,28 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .technical {margin-top:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .technical summary,.monitorPanel details summary {cursor:pointer;color:var(--cyan);font-weight:500}
 
+/* Erklärung je Kachel */
+.infoButton {display:inline-grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;margin-left:10px;border-radius:50%;border:1px solid var(--stroke);background:none;color:var(--muted);font:600 13px/1 Georgia,serif;letter-spacing:0;vertical-align:middle;position:relative}
+.infoButton::after {content:"";position:absolute;inset:-9px}
+.infoButton:hover {color:var(--violet);border-color:var(--violet)}
+.tile {position:relative;display:grid;min-width:0}
+.tile>.infoButton {position:absolute;right:16px;bottom:16px}
+
+/* Zu erledigen */
+.todoCount:not(:empty) {display:inline-block;min-width:24px;padding:2px 8px;border-radius:12px;background:var(--violet);color:#111218;font-size:13px;text-align:center;letter-spacing:0}
+#todoList {list-style:none;margin:8px 0 0;padding:0}
+#todoList li {display:flex;align-items:center;justify-content:space-between;gap:8px 20px;padding:12px 0;border-bottom:1px solid var(--stroke)}
+#todoList li:last-child {border:0;padding-bottom:0}
+#todoList strong {min-width:0;overflow-wrap:anywhere}
+#todoList strong::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-right:10px}
+#todoList .alarm strong::before {background:var(--amber)}
+#todoList .inline {flex:none;gap:8px}
+#todoList button {min-height:36px;padding:6px 12px;white-space:nowrap}
+#todoEmpty {margin:12px 0 0}
+#todoHidden {margin-top:10px;padding:4px 0;background:none;border:0;color:var(--muted);font-size:13px}
+@media(max-width:480px){#todoList li {flex-wrap:wrap}}
+.sheetWhy summary {cursor:pointer;color:var(--muted);font-size:13px}
+
 /* Blätter zuordnen */
 #sheetHint {padding:14px 16px;margin:16px 0;gap:12px;flex-wrap:wrap}
 #sheetHint[hidden] {display:none}

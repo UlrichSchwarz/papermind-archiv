@@ -53,6 +53,7 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   selection = 0,
   messageTimer,
   debounce;
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 function mayLeave() {
   if (unsaved && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
   unsaved = false;
@@ -74,15 +75,15 @@ function describe(target, message, technical) {
   target.append(box);
 }
 function helpBox({title, what, step}) {
-  return '<div class="helpBox"><strong>'+esc(title)+'</strong><p>'+esc(what)+'</p>'+
+  return '<div class="helpBox"><strong>'+esc(title)+'</strong>'+(what ? '<p>'+esc(what)+'</p>' : "")+
     (step ? '<p><b>Was du tun kannst</b> '+esc(step)+'</p>' : "")+'</div>';
 }
-// Problems first in plain language. Keep opened details open across refreshes.
-function explainPanel(target, problems, technical) {
+// Few plain words first. The explanation is in the details, which stay open across refreshes.
+function explainPanel(target, problems, technical, brief = "") {
   const open = target.querySelector(":scope > details")?.open;
-  target.innerHTML = problems.length
-    ? problems.map(helpBox).join("")+'<details'+(open?" open":"")+'><summary>Technische Details</summary>'+technical+'</details>'
-    : technical;
+  target.innerHTML = problems.map(({title, step}) => helpBox({title, step})).join("")+brief+
+    '<details'+(open?" open":"")+'><summary>Details</summary>'+
+    problems.map(({what}) => '<p>'+esc(what)+'</p>').join("")+technical+'</details>';
 }
 function notice(message, technical) {
   clearTimeout(messageTimer);
@@ -1341,8 +1342,9 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
-  "0.19.2":"Beim Zuordnen loser Blätter steht neben jeder Nummer ein kurzer Text aus dem Inhalt, zum Beispiel Absender und Betreff. Bereits zugeordnete Blätter bleiben zusammen.",
-  "0.19.1":"Beim Zuordnen loser Blätter erkennt Papermind leere Seiten und lässt sie weg. Einzelne Blätter kannst du dort löschen und bis zum Übernehmen zurückholen. Unter „Einstellungen → Leere Seiten“ lässt sich die Erkennung für Scannereingang und Import einzeln abschalten.",
+  "0.19.3":"Das Dashboard zeigt, was zu erledigen ist. Berichte sind kürzer, Genaues steht in den Details. Das kleine i erklärt jede Kachel.",
+  "0.19.2":"Beim Zuordnen zeigt jedes Blatt einen kurzen Text aus dem Inhalt.",
+  "0.19.1":"Beim Zuordnen erkennt Papermind leere Blätter. Einzelne Blätter lassen sich löschen.",
   "0.19.0":"Papermind erkennt, welche lose eingescannten Blätter zusammengehören. Im Eingang prüfst du den Vorschlag unter „Blätter zuordnen“ und machst daraus einzelne Dokumente.",
   "0.18.1":"Das Dashboard zeigt die letzte Bestätigung der Schlüsselkopien auch nach einem späteren Fehler an. Ein angebundener Prüfdienst kann die Bestätigung über Neustarts hinweg speichern.",
   "0.18.0":"Unter „Einstellungen → Name“ lässt sich ein eigener Name für dieses Papermind festlegen, zum Beispiel um mehrere Installationen zu unterscheiden.",
@@ -1389,7 +1391,7 @@ function renderOperations(result){
   const backup=$("backupBox"),update=$("updateBox");
   const current=$("updateTitle").textContent.trim().slice(1);
   const known=host && !host.stale;
-  const absent=host?"Bericht veraltet":"Kein Statusbericht";
+  const absent=host?"Bericht veraltet":"Keine Meldung";
   const notes=releaseNotes[current];
   const version=line("Installierte Version","v"+current)+(notes?'<p>'+esc(notes)+'</p>':"");
   const kit=host?.keykit;
@@ -1399,6 +1401,9 @@ function renderOperations(result){
     line("Archiv aus Paket wiederhergestellt",stamp(kit.tested),!kit.tested):
     line("Prüfnachweis",known?"Ausstehend":absent,true))+
     "<small>Offline-Kopie nicht bestätigt. Paket und Passwort getrennt aufbewahren. Erstellung und Prüfung im lokalen Einrichtungsassistenten. Hier werden keine Schlüssel hochgeladen.</small>";
+  const kitText=kit && known?(kit.tested?"Getestet":"Noch nicht getestet"):"Keine Meldung";
+  $("kitShort").innerHTML=line("Notfallpaket",kitText,!!(kit && known && !kit.tested));
+  $("pdfShort").innerHTML=pdf?line("Langzeitformat PDF/A",pdf.failed?decimal(pdf.failed)+" fehlgeschlagen":decimal(pdf.passed)+" von "+decimal(pdf.total)+" geprüft",!!pdf.failed):"";
   $("pdfStatus").innerHTML=pdf?
     line("Geprüfte Fassungen",decimal(pdf.passed)+" von "+decimal(pdf.total))+
     line("Passwortgeschützt",decimal(pdf.protected))+
@@ -1410,18 +1415,26 @@ function renderOperations(result){
     "Prüfdaten nicht verfügbar";
   const noReport={title:"Kein aktueller Bericht vom Server",
     what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
-    step:"Warte einige Minuten. Bleibt der Hinweis bestehen, prüfe, ob der Server läuft."};
+    step:"Warte einige Minuten. Prüfe dann, ob der Server läuft."};
+  const noBackup={title:"Sicherung einrichten",step:"Lege auf dem Server ein Ziel auf einem anderen Gerät fest.",
+    what:"Papermind erhält keinen Bericht über Sicherungen. Entweder ist keine eingerichtet oder der Statusbericht des Servers fehlt."};
   const own=result?.updates;
   if(own)renderUpdates(own,current,version,stamp,line);
+  const care=[];
+  if(known && !kit?.tested)care.push({title:"Notfallpaket testen",action:"security"});
+  if(pdf?.failed)care.push({title:plural(pdf.failed,"PDF/A-Prüfung","PDF/A-Prüfungen")+" fehlgeschlagen",action:"security",alarm:true});
+  setTodos("care",result?care:null);
   if(!host){
+    setTodos("backup",result?[backupSetup]:null);
+    if(!own)setTodos("updates",result?[]:null);
     if(!own)update.dataset.state="stale";
     backup.dataset.state="stale";
     $("backupTitle").textContent=absent;
-    $("backupNote").textContent="Sicherung nicht bestätigt";
-    explainPanel($("backupDetails"),[noReport],"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
+    $("backupNote").textContent="Sicherung einrichten";
+    explainPanel($("backupDetails"),[result?noBackup:noReport],"");
     if(own)return;
     $("updateNote").textContent=absent;
-    explainPanel($("updateDetails"),[noReport],version+"<small>Der lokale Statusbericht fehlt oder ist nicht lesbar.</small>");
+    explainPanel($("updateDetails"),[noReport],version);
     return;
   }
   const daily=host.daily, safety=host.safety, now=Date.now()/1000;
@@ -1469,6 +1482,7 @@ function renderOperations(result){
     issue(!drillFailed&&drillLate,"Probelauf der Wiederherstellung ist überfällig","Seit mehr als acht Tagen wurde nicht bestätigt, dass sich das Archiv aus einer Sicherung wiederherstellen lässt.","Prüfe, ob der Server am Sonntagmorgen läuft. Verpasste Tests holt er nach.");
     issue(disabled,"Automatik ist ausgeschaltet","Mindestens eine automatische Sicherung oder Prüfung läuft nicht mehr von selbst.","Welche es ist, steht in den technischen Details. Sie muss auf dem Server wieder eingeschaltet werden.");
   }
+  backupTodos(issues);
   explainPanel($("backupDetails"),issues,(!known?'<p class="attention">Veralteter Bericht. Angaben beziehen sich auf den letzten Stand.</p>':"")+
     (host.storage_error?'<p class="attention">Sicherungsziel nicht erreichbar.</p>':"")+
     line("Tägliche Sicherung · 02:15 Uhr",on(host.daily_timer),!host.daily_timer)+
@@ -1494,7 +1508,9 @@ function renderOperations(result){
     line("Letzte erfolgreiche Probe",lastGood?stamp(lastGood):"Kein Nachweis",drillLate)+
     (drillLate?'<p class="attention">Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.</p>':"")+
     (drill?.state==="ok"?'<small>Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.</small>':"")+
-    '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf);
+    '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf,
+    line("Letzte Sicherung",daily?stamp(daily.at):"Keine",overdue)+
+    line("Wiederherstellung getestet",lastGood?stamp(lastGood):"Noch nie",drillLate));
   if(own)return;
   update.dataset.state=!known?"stale":failed?"alarm":!host.update_timer?"stale":host.queued?"pending":"ok";
   $("updateNote").textContent=!known?absent:failed?(last && last.state!=="installed"?label:"Updatefehler"):
@@ -1511,6 +1527,7 @@ function renderOperations(result){
       what:"Neue Versionen werden nicht mehr von selbst installiert. Papermind läuft normal weiter.",
       step:"Die Automatik muss auf dem Server wieder eingeschaltet werden."});
   }
+  updateTodos(known?updateIssues:[]);
   explainPanel($("updateDetails"),updateIssues,version+
     (!known?'<p class="attention">Der letzte Bericht ist veraltet.</p>':"")+
     line("Automatische Installation",on(host.update_timer),!host.update_timer)+
@@ -1519,7 +1536,8 @@ function renderOperations(result){
     '<h3>Installationsverlauf</h3>'+
     (history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state],
       ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>Noch keine automatischen Installationen.</small>")+
-    "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf);
+    "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf,
+    line("Automatische Updates",on(host.update_timer),!host.update_timer));
 }
 // Installations made with install.sh. A click only leaves a request, the server does the rest.
 let updateWish=null;
@@ -1545,6 +1563,7 @@ function renderUpdates(u,current,version,stamp,line){
     step:last.state==="rolled-back"?"Du kannst normal weiterarbeiten. Prüfe die zuletzt hochgeladenen Dokumente im Eingang.":"Prüfe den Dienst auf dem Server."});
   else if(!busy && u.error)problems.push({title:"Aktualisierung angehalten",what:u.error,
     step:"Versuche es später erneut. Papermind läuft in der bisherigen Version weiter."});
+  updateTodos(problems,!busy && available?u.latest:"");
   explainPanel($("updateDetails"),problems,version+
     line("Letzte Suche",u.checked?stamp(u.checked):"Noch nicht gesucht")+
     (u.kept.length?line("Von Hand angepasst, nicht ersetzt",u.kept.join(", "),true):"")+
@@ -1600,12 +1619,17 @@ async function securityStatus() {
   try {s=await api("/api/integrity");} catch {s={state:"invalid",help:{title:"Prüfergebnis nicht abrufbar",
     what:"Papermind konnte das Ergebnis der Sicherheitsprüfung gerade nicht laden.",
     step:"Prüfe deine Netzwerkverbindung und lade die Seite in einigen Minuten neu."}};}
+  setTodos("security",s.help?[{title:s.help.title,action:"security",alarm:true}]:[]);
   const warn=$("integrityAlert");
   warn.hidden=["ok","pending","unconfigured"].includes(s.state);
   const title=s.help?.title || securityLabels[s.state];
   warn.textContent=title+" · Erklärung im Dashboard unter Sicherheit";
   $("integrityHelp").hidden=!s.help;
-  $("integrityHelp").innerHTML=s.help ? helpBox(s.help) : "";
+  $("integrityHelp").innerHTML=s.help ? helpBox({title:s.help.title,step:s.help.step}) : "";
+  $("integrityWhy").textContent=s.help?.what || "";
+  const brief=(key,value)=>'<div class="row"><span>'+key+'</span><span>'+esc(value)+'</span></div>';
+  $("integrityShort").innerHTML=(s.help ? "" : brief("Dokumente",{ok:"Unverändert",pending:"Werden geprüft"}[s.state] || "Prüfung nicht eingerichtet"))+
+    (s.end ? brief("Zuletzt geprüft",securityTime(s.end)) : "");
   const box=$("integrityBox");
   box.hidden=false;
   $("integrityTitle").textContent=title;
@@ -1615,10 +1639,10 @@ async function securityStatus() {
   const metric=(label,n)=>'<div><small>'+label+'</small><strong>'+ (Number.isInteger(n)?decimal(n):"–")+'</strong></div>';
   $("integrityTotals").innerHTML=metric("Dokumente",s.total)+metric("Dateien im Prüflauf",s.files)+
     metric("Originale geschützt",s.locked)+metric("Verkettete Ereignisse",s.events);
-  $("dualStatus").textContent=s.help ? "Erklärung öffnen" : s.dual_verified ? "Ed25519 und ML-DSA-65 gültig" : "Bestätigung ausstehend";
+  $("dualStatus").textContent=s.help ? "Ansehen" : {ok:"Dokumente unverändert",pending:"Einen Moment"}[s.state] || "Prüfung der Dokumente";
   $("integrityDetail").textContent=s.end ? "Stand "+securityTime(s.end)+" · "+
     (s.anchored?"TrueNAS-Snapshot geschützt":s.ok?"TrueNAS-Bestätigung ausstehend":reasonLabel(s.reason)) : "Keine bestätigten Daten";
-  if(s.end && !s.dual_verified)$("integrityDetail").append(" · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");
+  if(s.end)$("integrityDetail").append(s.dual_verified ? " · Ed25519 und ML-DSA-65 gültig" : " · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");
   $("integrityReports").innerHTML=(s.reports||[]).map(r=>'<div class="row"><span>'+esc(securityTime(r.end))+
     ' · '+(r.full?"Vollprüfung":"Kurzprüfung")+'</span><span>'+esc(reasonLabel(r.reason))+(r.hybrid?" · Ed25519 + ML-DSA-65":" · Ed25519")+' · '+decimal(r.files)+' Dateien</span></div>').join("") || "Noch kein Prüfbericht";
 }
@@ -1721,6 +1745,7 @@ async function dashboard(){
   if(n!==dashRequest || view!=="dashboard")return;
   const {stats:s,load:m}=r;
   const b=r.batch?.applied ? null : r.batch;
+  documentTodos(s,m);
   trendData=s.arrivals;
   drawTrend();
   for(const button of workButtons){
@@ -1739,30 +1764,32 @@ async function dashboard(){
   if(sample && sample.cpu!=null && m.cpu!=null && m.clock>sample.clock && m.cpu>=sample.cpu)
     cpu=Math.min(100,100*(m.cpu-sample.cpu)/((m.clock-sample.clock)*m.cores));
   sample=m;
-  const metric=(label,value,info)=>'<div class="box stat"><small>'+esc(label)+'</small><strong>'+decimal(value)+'</strong><span>'+esc(info)+'</span></div>';
-  const title=x=>'<h2><span class="diamond">◇</span> '+esc(x)+'</h2>';
+  const metric=(key,label,value,info)=>'<div class="box stat"><small>'+esc(label)+infoButton(key)+'</small><strong>'+decimal(value)+'</strong><span>'+esc(info)+'</span></div>';
+  const title=(key,x)=>'<h2><span class="diamond">◇</span> '+esc(x)+infoButton(key)+'</h2>';
   const batchTitle=s.errors ? "Fehler prüfen" : s.busy ? "In Arbeit" : b ?
     (b.done===b.total ? "Analyse fertig" : b.age>180 ? "Analyse wartet" : "In Analyse") : "Bereit";
   const focusedKind=document.activeElement?.dataset.kind;
-  $("numbers").innerHTML='<div class="loadCards"><div class="box systemLoad">'+title("Auslastung · Papermind")+
+  const focusedInfo=$("numbers").contains(document.activeElement)?document.activeElement.dataset.info:null;
+  $("numbers").innerHTML='<div class="loadCards"><div class="box systemLoad">'+title("load","Auslastung · Papermind")+
     gauge("CPU"+(m.cores?" · "+m.cores+" Kerne":""),cpu,100,cpu==null?(m.cpu==null?"Nicht verfügbar":"Messung läuft"):decimal(cpu,1)+" %")+
     gauge("Arbeitsspeicher",m.used,m.memory,m.memory?sizeGiB(m.used)+" von "+sizeGiB(m.memory):"Nicht verfügbar")+
     gauge("Speicherplatz",m.disk-m.free,m.disk,sizeGiB(m.disk-m.free)+" von "+sizeGiB(m.disk))+
-    '</div><div class="box">'+title(b?"Lokale Analyse · KI-Mac":"Verarbeitung")+
+    '</div><div class="box">'+title("processing",b?"Lokale Analyse · KI-Mac":"Verarbeitung")+
     '<strong class="batchTitle'+(s.errors?' needsReview':'')+'">'+batchTitle+'</strong>'+
     '<p>'+decimal(s.busy)+' in Bearbeitung · '+decimal(s.errors)+' Fehler</p>'+
     (b ? gauge("Dokumente",b.done,b.total,decimal(b.done)+" von "+decimal(b.total))+
       '<small>'+(b.done===b.total?"Übernahme ausstehend":decimal(b.recent)+" Ergebnisse in den letzten 10 Min. · "+decimal(b.total-b.done)+" ausstehend")+'</small>':
       '<small>'+sizeGiB(m.free)+' freier Speicherplatz</small>')+
-    '</div></div><div class="quickStats">'+metric("Dokumente",s.total,sizeGiB(s.bytes)+" Originale")+
-    metric("Abgelegt",s.filed,decimal(s.total-s.filed)+" zur Prüfung")+
-    metric("Kurzfassungen",s.summaries,decimal(s.photos)+" Bildbeschreibungen")+
-    metric("Verwendete Tags",s.tags,decimal(s.assignments)+" Zuordnungen")+
-    '</div><div class="box">'+title("Häufigste Dokumenttypen")+'<div class="typeGrid">'+
+    '</div></div><div class="quickStats">'+metric("documents","Dokumente",s.total,sizeGiB(s.bytes)+" Originale")+
+    metric("filed","Abgelegt",s.filed,decimal(s.total-s.filed)+" zur Prüfung")+
+    metric("summaries","Kurzfassungen",s.summaries,decimal(s.photos)+" Bildbeschreibungen")+
+    metric("tags","Verwendete Tags",s.tags,decimal(s.assignments)+" Zuordnungen")+
+    '</div><div class="box">'+title("types","Häufigste Dokumenttypen")+'<div class="typeGrid">'+
     (s.types.map(([name,count])=>'<button class="kindLink" data-kind="'+esc(name)+'">'+gauge(name||"Ohne Typ",count,s.types[0][1],decimal(count))+'</button>').join("")||"Noch keine Dokumente")+'</div></div>';
   if(focusedKind!==undefined){
     [...$("numbers").querySelectorAll("[data-kind]")].find(b=>b.dataset.kind===focusedKind)?.focus({preventScroll:true});
   }
+  if(focusedInfo)$("numbers").querySelector('[data-info="'+focusedInfo+'"]')?.focus({preventScroll:true});
   $("events").innerHTML=r.events.map(e=>'<div class="logLine"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString("de-DE"))+'</time><strong>'+esc(e.action)+'</strong><span>'+esc(e.actor)+'</span><span>'+(e.doc?'D-'+e.doc:'')+'</span></div>').join("")||'<p class="muted">Keine passenden Ereignisse</p>';
   logNext=r.events.at(-1)?.id;
   $("newer").disabled=logPages.length===1;
