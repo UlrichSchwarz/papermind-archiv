@@ -78,6 +78,8 @@
 <p id="folderGuide" hidden><a href="/anleitung/scanner" target="_blank" rel="noopener">Anleitung: Scanner verbinden</a></p>
 <div class="box"><h2>Aktiver Eingang</h2><strong id="scannerCurrent">Wird abgerufen …</strong><small id="scannerHealth"></small></div>
 <form id="folderForm" class="box editor" hidden method="post">
+<div class="rulePreview"><strong>Freigabe zuerst anlegen</strong>
+<p>Dein Scanner erreicht einen Ordner nur über eine Netzwerkfreigabe. Papermind legt sie nicht an. Die Anleitung oben zeigt die Schritte. Auch einen eigenen Ordner musst du vorher anlegen.</p></div>
 <label class="check"><input type="radio" name="kind" value="standard"> Standardordner</label>
 <small id="folderStandard"></small>
 <label class="check"><input type="radio" name="kind" value="custom"> Eigener Ordner</label>
@@ -88,9 +90,15 @@
 <small>Die Prüfung importiert und löscht nichts. Papermind übernimmt nur PDF-Dateien direkt in diesem Ordner, keine Unterordner. Nach der Übernahme ins Archiv entfernt es sie aus dem Ordner.</small>
 </form>
 <form id="scannerForm" class="box editor" hidden method="post">
+<div class="rulePreview"><strong>Freigaben und Ordner zuerst anlegen</strong>
+<p id="scannerRoots"></p>
+<details><summary>So kommt ein neuer Ordner dazu</summary>
+<p><b>Ordner in einer vorhandenen Freigabe:</b> Lege ihn auf dem Speicher an, zum Beispiel auf dem NAS. Trage seinen Namen dann unten bei „Unterordner“ ein.</p>
+<p><b>Andere Freigabe:</b> Lege sie auf dem Speicher an und binde sie mit Schreibrecht auf dem Server ein, auf dem der Scannerverteiler läuft. Trage sie dort in seiner Konfiguration ein. Danach steht sie hier zur Auswahl.</p>
+<p>Nimm nur einen Ordner für neue Scans. Es ist immer nur ein Eingang aktiv. Stelle nach dem Wechsel auch den Scanner auf den neuen Ordner um.</p></details></div>
 <label>Freigabe<select name="root"></select></label>
 <label>Unterordner<input name="folder" maxlength="400" placeholder="Leer lassen für den Hauptordner" autocomplete="off" spellcheck="false"></label>
-<small>Beispiel „Büro/Eingang“. Der Ordner muss bereits existieren. Papermind liest nur PDFs direkt in diesem Ordner. Weitere Freigaben werden am Verteiler eingerichtet.</small>
+<small>Beispiel „Büro/Eingang“. Der Ordner muss bereits existieren. Papermind liest nur PDFs direkt in diesem Ordner.</small>
 <div class="rulePreview"><strong>Gewünschter Eingang</strong><p id="scannerTarget"></p></div>
 <p role="status" id="scannerNote"></p>
 <footer><button value="check">Pfad prüfen</button><button class="primary" value="apply" disabled>Übernehmen</button></footer>
