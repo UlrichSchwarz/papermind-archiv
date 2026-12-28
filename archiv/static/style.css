@@ -1096,6 +1096,10 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .guide details {margin-top:16px}
 .guide details p {font-size:15px;margin:10px 0}
 .guide a {color:var(--cyan)}
+.guide pre {margin:8px 0;padding:10px 12px;border:1px solid var(--stroke);border-radius:8px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.guide .hosts {display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}
+.guide .hosts button {min-height:46px;padding:10px 20px;font-size:17px}
+.guide details {margin-bottom:18px}
 .sheetWhy summary {cursor:pointer;color:var(--muted);font-size:13px}
 
 /* Blätter zuordnen */

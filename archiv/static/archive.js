@@ -1342,6 +1342,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.7":"Unter „Sicherungen“ gibt es jetzt eigene Anleitungen für Proxmox, Raspberry Pi und Docker.",
   "0.19.6":"Unter „Sicherungen“ steht jetzt Schritt für Schritt, wie du eine Sicherung einrichtest.",
   "0.19.5":"Die Kachel „Aufgaben“ zeigt, was zu tun ist. Ein Klick führt zur richtigen Stelle.",
   "0.19.4":"Der Info-Knopf sitzt bei jeder Kachel oben rechts.",

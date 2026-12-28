@@ -92,6 +92,40 @@ function backupTodos(issues) {
 }
 const backupSetup = {title: "Sicherung einrichten", action: "backup", hide: "backup"};
 
+const guideLink = (url, text) => '<p><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + text + "</a></p>";
+const backupHosts = {
+  proxmox: ["Proxmox",
+    "<ol><li>Öffne Proxmox. Klicke links auf <b>Datacenter</b> (Rechenzentrum), dann auf <b>Backup</b>.</li>" +
+    "<li>Klicke auf <b>Add</b> (Hinzufügen).</li>" +
+    "<li>Wähle bei <b>Storage</b> einen Speicher auf einem anderen Gerät, zum Beispiel dein NAS.</li>" +
+    "<li>Kreuze den Container mit Papermind an und wähle eine Uhrzeit.</li>" +
+    "<li>Klicke auf <b>Create</b> (Erstellen).</li></ol>" +
+    guideLink("https://pve.proxmox.com/pve-docs/chapter-vzdump.html", "Ausführliche Anleitung von Proxmox (englisch)"),
+    "<p><b>NAS fehlt in der Liste?</b> Füge es unter Datacenter → Storage → Add als NFS oder SMB/CIFS hinzu. Wähle dort bei „Content“ auch „Backup“.</p>" +
+    "<p><b>Gleich testen:</b> Klicke links auf den Container, dann auf Backup und „Backup now“. Am Ende muss „TASK OK“ stehen.</p>" +
+    "<p><b>Zusätzliche Laufwerke:</b> Proxmox sichert normalerweise nur die Hauptplatte des Containers. Liegen Dokumente auf einem eigenen Laufwerk, sichere es extra.</p>"],
+  pi: ["Raspberry Pi",
+    "<ol><li>Stecke eine leere SD-Karte oder SSD per USB an. <b>Alles darauf wird gelöscht.</b></li>" +
+    "<li>Halte Papermind an. Mit Docker im Ordner <code>Papermind</code>:<pre>docker compose stop</pre></li>" +
+    "<li>Öffne auf dem Pi im Menü <b>Zubehör → SD Card Copier</b>.</li>" +
+    "<li>Wähle oben die Karte des Pi, unten das neue Laufwerk. Kreuze <b>New Partition UUIDs</b> an und klicke auf <b>Start</b>.</li>" +
+    "<li>Starte Papermind wieder und ziehe die Kopie ab:<pre>docker compose start</pre></li></ol>" +
+    guideLink("https://raspberry.tips/raspberrypi-tutorials/raspberry-pi-datensicherung-erstellen", "Ausführliche Anleitung für den Raspberry Pi"),
+    "<p><b>Regelmäßig wiederholen:</b> Die Kopie enthält nur, was bis dahin im Archiv war.</p>" +
+    "<p><b>Ohne Bildschirmoberfläche:</b> Der SD Card Copier braucht den Desktop. Sonst nimm die Anleitung für Docker.</p>" +
+    "<p><b>Dokumente auf eigener Platte?</b> Kopiert wird nur das gewählte Laufwerk. Sichere die Platte extra.</p>"],
+  docker: ["Docker",
+    "<ol><li>Schließe ein anderes Laufwerk an, zum Beispiel dein NAS.</li>" +
+    "<li>Öffne auf dem Host ein Terminal im Ordner <code>Papermind</code>.</li>" +
+    "<li>Gib das ein. Ersetze <code>/pfad/zum/laufwerk</code> durch dein Laufwerk:" +
+    '<pre>docker compose stop\n(umask 077; docker compose run --rm -T papermind tar -C /data -cf - . > "/pfad/zum/laufwerk/papermind-$(date +%F).tar")\ndocker compose start</pre></li>' +
+    "<li>Prüfe die Kopie. Es muss <code>./archiv.sqlite</code> erscheinen:" +
+    '<pre>tar -tf "/pfad/zum/laufwerk/papermind-$(date +%F).tar" ./archiv.sqlite</pre></li></ol>' +
+    guideLink("https://github.com/UlrichSchwarz/papermind-archiv/blob/main/Aktualisieren.md#docker", "Ausführliche Anleitung für Docker, auch zum Zurückspielen"),
+    "<p><b>Regelmäßig wiederholen:</b> Jede Kopie bekommt das Datum im Namen. Alte Kopien löschst du selbst.</p>" +
+    "<p><b>Kurze Pause:</b> Während der Kopie ist Papermind nicht erreichbar.</p>"],
+};
+let backupHost = "";
 // Without a report from the server, the owner alone knows whether a backup exists.
 function backupGuide(box) {
   const done = todoHidden.has(backupSetup.hide), target = $("backupDetails");
@@ -100,24 +134,25 @@ function backupGuide(box) {
     $("backupTitle").textContent = "Selbst eingerichtet";
     $("backupNote").textContent = "Von Papermind nicht geprüft";
   }
-  const stand = done ? "done" : "guide";
+  const stand = done ? "done" : "guide" + backupHost;
   // Drawn once, so that opened details stay open.
   if (target.firstElementChild?.dataset.guide === stand) return;
-  target.innerHTML = done
-    ? '<div class="guide" data-guide="done"><p>Du kümmerst dich selbst um die Sicherung. Schau ab und zu in Proxmox nach, ob sie läuft.</p><button type="button">Anleitung zeigen</button></div>'
-    : '<div class="guide" data-guide="guide"><h3>Warum?</h3><p>Geht der Server kaputt, sind sonst alle Dokumente weg.</p>' +
-      "<h3>Wo?</h3><p>In Proxmox, nicht hier in Papermind.</p><h3>Wie?</h3><ol>" +
-      "<li>Öffne Proxmox. Klicke links auf <b>Datacenter</b> (Rechenzentrum), dann auf <b>Backup</b>.</li>" +
-      "<li>Klicke auf <b>Add</b> (Hinzufügen).</li>" +
-      "<li>Wähle bei <b>Storage</b> einen Speicher auf einem anderen Gerät, zum Beispiel dein NAS.</li>" +
-      "<li>Kreuze den Container mit Papermind an und wähle eine Uhrzeit.</li>" +
-      "<li>Klicke auf <b>Create</b> (Erstellen).</li></ol>" +
-      '<button type="button" class="primary">Erledigt</button><details><summary>Details</summary>' +
-      "<p><b>NAS fehlt in der Liste?</b> Füge es unter Datacenter → Storage → Add als NFS oder SMB/CIFS hinzu. Wähle dort bei „Content“ auch „Backup“.</p>" +
-      "<p><b>Gleich testen:</b> Klicke links auf den Container, dann auf Backup und „Backup now“. Am Ende muss „TASK OK“ stehen.</p>" +
-      "<p><b>Zusätzliche Laufwerke:</b> Proxmox sichert normalerweise nur die Hauptplatte des Containers. Liegen Dokumente auf einem eigenen Laufwerk, sichere es extra.</p>" +
-      "<p><b>Schutz:</b> Die Sicherung enthält alle Dokumente. Auf einem NAS ist sie nicht verschlüsselt, also sollten nur wenige Zugriff haben.</p>" +
-      "<p><b>Anzeige:</b> Papermind kann eine Sicherung durch Proxmox nicht sehen. Klicke deshalb selbst auf „Erledigt“.</p>" +
-      '<p><b>Papermind läuft in Docker?</b> Dann hilft die <a href="https://github.com/UlrichSchwarz/papermind-archiv#installation-mit-docker-compose" target="_blank" rel="noopener noreferrer">Anleitung auf GitHub</a>.</p></details></div>';
-  target.querySelector("button").onclick = () => hideTodo(backupSetup.hide, !done);
+  const [name, steps, more] = backupHosts[backupHost] || [];
+  target.innerHTML = '<div class="guide" data-guide="' + stand + '">' + (done
+    ? '<p>Du kümmerst dich selbst um die Sicherung. Schau ab und zu auf deinem Host nach, ob sie läuft.</p><button type="button" data-done>Anleitung zeigen</button>'
+    : "<p><strong>Für diese Papermind-Instanz ist noch keine Sicherung bestätigt.</strong></p>" +
+      "<p>Richte sie auf deinem Host ein, also auf dem Gerät, auf dem Papermind läuft. Geht es kaputt, sind sonst alle Dokumente weg.</p>" +
+      '<h3>Wo läuft Papermind?</h3><div class="hosts">' + Object.entries(backupHosts).map(([key, [label]]) =>
+        '<button type="button" data-host="' + key + '" aria-pressed="' + (key === backupHost) + '">' + label + "</button>").join("") + "</div>" +
+      (name ? "<h3>So geht es mit " + name + "</h3>" + steps +
+        "<details><summary>Details</summary>" + more +
+        "<p><b>Schutz:</b> Die Kopie enthält alle Dokumente und ist meist nicht verschlüsselt. Nur wenige sollten Zugriff haben.</p>" +
+        "<p><b>Anzeige:</b> Papermind kann Sicherungen auf dem Host nicht sehen. Bestätige sie deshalb selbst.</p></details>" : "") +
+      '<button type="button" class="primary" data-done>Sicherung ist eingerichtet</button>') + "</div>";
+  target.querySelector("[data-done]").onclick = () => hideTodo(backupSetup.hide, !done);
+  for (const button of target.querySelectorAll("[data-host]")) button.onclick = () => {
+    backupHost = button.dataset.host === backupHost ? "" : button.dataset.host;
+    backupGuide(box);
+    target.querySelector('[data-host="' + button.dataset.host + '"]').focus();
+  };
 }
