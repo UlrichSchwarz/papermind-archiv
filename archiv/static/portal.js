@@ -272,11 +272,48 @@ function selectFolder(){
   scanCheck="";
   scannerForm.querySelector(".primary").disabled=true;
 }
+const folderForm=byId("folderForm");
+let folderChecked=null, folderActive="", folderSerial=0;
+const pdfCount=n=>n===1?"1 PDF-Datei":n+" PDF-Dateien";
+function wantedFolder(){
+  const {kind,path}=folderForm.elements;
+  return kind.value==="custom"?path.value.trim():"";
+}
+function selectFolderKind(){
+  const custom=folderForm.elements.kind.value==="custom";
+  byId("folderCustom").hidden=byId("folderHint").hidden=!custom;
+  folderForm.elements.path.required=custom;
+  byId("folderNote").textContent="";
+  folderChecked=null;
+  folderSerial++;
+  folderForm.querySelector(".primary").disabled=true;
+}
+function drawFolder(box,initial){
+  byId("scannerCurrent").textContent=box.path;
+  byId("scannerHealth").textContent=box.available===undefined?"Wird geprüft …":!box.available?box.error:
+    (box.count?pdfCount(box.count)+" im Ordner. ":"Bereit. ")+"Neue Scans übernimmt Papermind nach etwa zwei bis drei Minuten.";
+  folderActive=box.custom?box.path:"";
+  if(!initial)return;
+  byId("folderStandard").textContent=box.standard;
+  byId("folderHint").textContent=box.docker?
+    "Papermind sieht nur Ordner, die für den Container freigegeben sind. Einen Ordner des Rechners trägst du in der Datei .env ein und lässt hier den Standardordner stehen. Die Anleitung zeigt die Befehle.":
+    "Der Ordner muss schon existieren und unter /srv, /mnt oder /media liegen.";
+  folderForm.elements.kind.value=box.custom?"custom":"standard";
+  folderForm.elements.path.value=box.custom?box.path:"";
+  selectFolderKind();
+}
 async function loadScanner(initial=false){
   clearTimeout(scannerTimer);
   const serial=++scanSerial;
-  const {status:s,pending}=await api("/portal/scanner");
+  const {status:s,pending,inbox}=await api("/portal/scanner");
   if(serial!==scanSerial || byId("scanner").hidden)return;
+  folderForm.hidden=byId("folderGuide").hidden=!inbox;
+  if(inbox){
+    scannerForm.hidden=true;
+    drawFolder(inbox,initial);
+    scannerTimer=setTimeout(()=>loadScanner().catch(()=>{byId("scannerHealth").textContent="Verbindung unterbrochen. Bitte neu laden."}),15000);
+    return;
+  }
   const now=Date.now()/1000;
   const online=s && now-s.at<180;
   const waiting=pending && pending.expires>=now;
@@ -316,6 +353,38 @@ if(scannerForm){
     if(apply && !confirm("Eingang auf „"+root.value+"/"+folder.value+"“ umstellen? Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht."))return;
     await api("/portal/scanner","PUT",{root:root.value,folder:folder.value,revision:scanRevision,apply,check:scanCheck});
     await loadScanner();
+  });
+}
+if(folderForm){
+  folderForm.oninput=selectFolderKind;
+  handle(folderForm,"submit",async e=>{
+    const apply=e.submitter?.value==="apply" && folderChecked;
+    const path=wantedFolder();
+    if(apply && !confirm("Scans ab jetzt aus „"+folderChecked.path+"“ holen?"+
+      (folderChecked.count?" Dort "+(folderChecked.count===1?"liegt":"liegen")+" schon "+pdfCount(folderChecked.count)+". Papermind übernimmt sie ins Archiv und entfernt sie danach aus dem Ordner.":
+        " Papermind entfernt übernommene Dateien aus dem Ordner.")))return;
+    const serial=++folderSerial;
+    byId("folderNote").textContent="Wird geprüft …";
+    let found;
+    try{found=await api("/portal/scanner/folder","PUT",{path,apply:!!apply})}
+    catch(err){
+      if(serial!==folderSerial)return;
+      folderChecked=null;
+      folderForm.querySelector(".primary").disabled=true;
+      byId("folderNote").textContent=err.message;
+      return;
+    }
+    if(apply){
+      await loadScanner(true);
+      byId("folderNote").textContent="Gespeichert. Papermind holt Scans jetzt aus diesem Ordner.";
+      return;
+    }
+    if(serial!==folderSerial)return;
+    const same=(path?found.path:"")===folderActive;
+    folderChecked=same?null:found;
+    folderForm.querySelector(".primary").disabled=same;
+    byId("folderNote").textContent="Ordner erreichbar · "+pdfCount(found.count)+". "+
+      (same?"Dieser Ordner ist bereits aktiv.":"Du kannst ihn jetzt übernehmen.");
   });
 }
 const agentEditor=byId("agentEditor"), agentCreate=byId("agentCreate");

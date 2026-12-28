@@ -27,6 +27,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import filters, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
+from .inbox import Inbox
 from .processing import AI_REVIEW, version_warning, worker
 from .scanner import waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
@@ -476,6 +477,7 @@ def make_app(archive=None, start=True):
     with store.connect() as db:
         demo = bool(db.execute("SELECT 1 FROM settings WHERE key='demo'").fetchone())
     stop = threading.Event()
+    inbox = Inbox(store)
     sessions = {}
     cookie = "archiv_" + digest(str(store.home))[:12]
     account = os.getenv("ARCHIV_USERNAME", "archiv").strip() or "archiv"
@@ -512,11 +514,13 @@ def make_app(archive=None, start=True):
             store.reconcile()
             thread = threading.Thread(target=worker, args=(store, stop), daemon=True)
             thread.start()
+            threading.Thread(target=inbox.run, args=(stop,), daemon=True).start()
         try:
             async with remote.session_manager.run():
                 yield
         finally:
             stop.set()
+            inbox.wake.set()
             if start:
                 thread.join(2)
 
@@ -594,7 +598,7 @@ def make_app(archive=None, start=True):
     )
     from .portal import register
 
-    register(app, store, templates, account, ph, sessions, digest, reserve)
+    register(app, store, templates, account, ph, sessions, digest, reserve, inbox)
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -757,6 +761,7 @@ def make_app(archive=None, start=True):
             "pruefung": "Automatische Prüfung einrichten",
             "notfallpaket": "Notfallpaket erstellen",
             "langzeitformat": "Dokumente als PDF/A aufheben",
+            "scanner": "Scanner verbinden",
         }
         if topic not in titles:
             raise HTTPException(404)
@@ -765,7 +770,8 @@ def make_app(archive=None, start=True):
         return templates.TemplateResponse(
             request,
             "guide.html",
-            {"title": titles[topic], "page": f"guide_{topic}.html", "archive_name": name},
+            {"title": titles[topic], "page": f"guide_{topic}.html", "archive_name": name}
+            | ({"folder": inbox.report()["installed"]} if topic == "scanner" else {}),
         )
 
     @app.get("/api/status")
@@ -841,7 +847,14 @@ def make_app(archive=None, start=True):
                         "SELECT DISTINCT substr(day,1,4) y FROM documents WHERE day!='' ORDER BY y DESC"
                     )
                 ],
-                "problems": waiting_scans(store.db.parent)
+                "problems": [
+                    {
+                        "help": import_help(p["reason"])
+                        + " Die Datei liegt weiterhin im Scannerordner."
+                    }
+                    | p
+                    for p in waiting_scans(store.db.parent)
+                ]
                 + [
                     {"name": Path(r[0]).name, "reason": r[1], "help": import_help(r[1])}
                     for r in db.execute("""

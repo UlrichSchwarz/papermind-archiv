@@ -13,8 +13,8 @@ COPY archiv archiv
 COPY papermind.py .
 # The dashboard searches for new versions with the same rules as an installation in an LXC.
 COPY portable/update.py portable/
-ENV ARCHIV_HOME=/data PAPERMIND_DOCKER=1 PYTHONDONTWRITEBYTECODE=1
-RUN .venv/bin/python -m compileall -q archiv && install -d -m 700 -o app -g app /data
+ENV ARCHIV_HOME=/data PAPERMIND_DOCKER=1 PAPERMIND_SCANS=/scans PYTHONDONTWRITEBYTECODE=1
+RUN .venv/bin/python -m compileall -q archiv && install -d -m 700 -o app -g app /data /scans
 USER app
 HEALTHCHECK --start-period=30s CMD [".venv/bin/python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8741/login', timeout=5)"]
 CMD [".venv/bin/python","-m","archiv","serve","--host","0.0.0.0"]

@@ -1,0 +1,68 @@
+<p><strong>Dein Scanner legt PDFs in einen Ordner. Papermind holt sie dort nach etwa zwei bis drei Minuten ab.</strong></p>
+<p>Der Scanner braucht dafür eine Netzwerkfreigabe (SMB). Hast du schon eine, zum Beispiel auf einem NAS, lies unten bei „Vorhandene Freigabe nutzen“ weiter.</p>
+<h2>Mit Proxmox oder Raspberry Pi ohne Docker</h2>
+<p>So gibst du den Standardordner im Heimnetz frei. In den Einstellungen musst du dafür nichts ändern.</p>
+<ol>
+<li>Öffne die <b>Console</b> (Konsole) des Containers oder ein Terminal auf dem Raspberry Pi. Melde dich als <b>root</b> an.</li>
+<li>Installiere Samba, das Programm für die Freigabe:
+<pre>apt-get update &amp;&amp; apt-get install -y samba</pre></li>
+<li>Kopiere alles auf einmal hinein:
+<pre>useradd --system --no-create-home --shell /usr/sbin/nologin scanner
+cat >> /etc/samba/smb.conf &lt;&lt;'ENDE'
+[scans]
+path = {{ folder }}
+valid users = scanner
+force user = papermind-app
+read only = no
+ENDE
+systemctl restart smbd</pre></li>
+<li>Vergib ein Passwort für den Scanner. Nimm nicht dein Papermind-Passwort:
+<pre>smbpasswd -a scanner</pre></li>
+</ol>
+<h2>Mit Docker</h2>
+<p>Hier legst du einen Ordner auf dem Rechner an, auf dem Docker läuft, und gibst ihn frei. Das gilt auch für den Raspberry Pi mit Docker.</p>
+<ol>
+<li>Öffne auf diesem Rechner ein Terminal als <b>root</b>, im Ordner <code>Papermind</code> mit der Datei <code>compose.yaml</code>.</li>
+<li>Installiere Samba, das Programm für die Freigabe:
+<pre>apt-get update &amp;&amp; apt-get install -y samba</pre></li>
+<li>Kopiere alles auf einmal hinein:
+<pre>useradd --system --user-group --no-create-home --shell /usr/sbin/nologin scanner
+install -d -o 1000 -g scanner -m 2770 /srv/scans
+cat >> /etc/samba/smb.conf &lt;&lt;'ENDE'
+[scans]
+path = /srv/scans
+valid users = scanner
+read only = no
+force create mode = 0644
+ENDE
+systemctl restart smbd
+echo "PAPERMIND_SCANORDNER=/srv/scans" >> .env
+docker compose up -d</pre></li>
+<li>Vergib ein Passwort für den Scanner. Nimm nicht dein Papermind-Passwort:
+<pre>smbpasswd -a scanner</pre></li>
+<li>Lass in Papermind den <b>Standardordner</b> ausgewählt. Er zeigt jetzt auf <code>/srv/scans</code>.</li>
+</ol>
+<h2>Am Scanner einstellen</h2>
+<ul>
+<li><b>Ziel:</b> Netzwerkordner (SMB)</li>
+<li><b>Server:</b> die IP-Adresse des Containers oder Rechners, auf dem du die Freigabe angelegt hast</li>
+<li><b>Ordner oder Freigabe:</b> <code>scans</code></li>
+<li><b>Benutzer:</b> <code>scanner</code> und das Passwort von oben</li>
+<li><b>Dateityp:</b> PDF. Andere Dateien lässt Papermind liegen.</li>
+</ul>
+<p>Scanne eine Testseite und warte drei Minuten. Danach steht sie im Eingang oder schon im Archiv.</p>
+<h2>Vorhandene Freigabe nutzen</h2>
+<p>Schreibt dein Scanner schon auf ein NAS, muss der Server mit Papermind diesen Ordner einbinden.</p>
+<ul>
+<li><b>Proxmox:</b> Binde die Freigabe auf dem Proxmox-Host ein und reiche den Ordner an den Container weiter. Ersetze <code>100</code> und den ersten Pfad:
+<pre>pct set 100 -mp0 /mnt/scans-vom-nas,mp=/mnt/scans</pre>
+Wähle dann in den Einstellungen <b>Eigener Ordner</b> und gib <code>/mnt/scans</code> ein.</li>
+<li><b>Docker:</b> Binde die Freigabe auf dem Rechner ein und trage ihren Pfad als <code>PAPERMIND_SCANORDNER</code> in die Datei <code>.env</code> ein. Führe danach <code>docker compose up -d</code> aus.</li>
+</ul>
+<p>Papermind muss dort Dateien löschen dürfen. Ohne Docker läuft es als <code>papermind-app</code>, mit Docker mit der Benutzerkennung 1000. Bei einem unprivilegierten Proxmox-Container gilt auf dem Host die Kennung plus 100000. Die Kennung zeigt im Container der Befehl <code>id -u papermind-app</code>.</p>
+<h2>Gut zu wissen</h2>
+<ul>
+<li><b>Nur für neue Scans:</b> Papermind entfernt jede PDF-Datei aus dem Ordner, sobald sie im Archiv ist. Nimm keinen Ordner, in dem du Dokumente aufhebst.</li>
+<li><b>Nichts kommt an?</b> Unter <b>Einstellungen → Scannereingang</b> steht, ob der Ordner erreichbar ist. Nicht lesbare Dateien nennt der Eingang mit Grund.</li>
+<li><b>Sehr alte Scanner</b> können nur SMB 1. Das ist unsicher und in Samba abgeschaltet. Lass den Scanner dann lieber per E-Mail senden und richte unter <b>E-Mail-Konten</b> eine Importregel ein.</li>
+</ul>

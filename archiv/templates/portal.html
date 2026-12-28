@@ -75,7 +75,18 @@
 <section id="scanner" hidden>
 <h1>Scannereingang</h1>
 <p>Hier legst du fest, wo Papermind neue PDF-Dateien abholt. Der Scanner muss in denselben Ordner schreiben.</p>
+<p id="folderGuide" hidden><a href="/anleitung/scanner" target="_blank" rel="noopener">Anleitung: Scanner verbinden</a></p>
 <div class="box"><h2>Aktiver Eingang</h2><strong id="scannerCurrent">Wird abgerufen …</strong><small id="scannerHealth"></small></div>
+<form id="folderForm" class="box editor" hidden method="post">
+<label class="check"><input type="radio" name="kind" value="standard"> Standardordner</label>
+<small id="folderStandard"></small>
+<label class="check"><input type="radio" name="kind" value="custom"> Eigener Ordner</label>
+<label id="folderCustom" hidden>Pfad auf dem Server<input name="path" maxlength="1000" placeholder="/mnt/scans" autocomplete="off" spellcheck="false"></label>
+<small id="folderHint" hidden></small>
+<p role="status" id="folderNote"></p>
+<footer><button value="check">Pfad prüfen</button><button class="primary" value="apply" disabled>Übernehmen</button></footer>
+<small>Die Prüfung importiert und löscht nichts. Papermind übernimmt nur PDF-Dateien direkt in diesem Ordner, keine Unterordner. Nach der Übernahme ins Archiv entfernt es sie aus dem Ordner.</small>
+</form>
 <form id="scannerForm" class="box editor" hidden method="post">
 <label>Freigabe<select name="root"></select></label>
 <label>Unterordner<input name="folder" maxlength="400" placeholder="Leer lassen für den Hauptordner" autocomplete="off" spellcheck="false"></label>

@@ -40,6 +40,12 @@ class ScannerPath(BaseModel):
     check: str = Field(default="", max_length=64)
 
 
+class ScannerFolder(BaseModel, extra="forbid", str_strip_whitespace=True):
+    # Empty stands for the standard folder.
+    path: str = Field(default="", max_length=1000)
+    apply: bool = False
+
+
 class Mailbox(BaseModel):
     id: str = Field(default="", max_length=40)
     revision: str = Field(default="", max_length=40)
@@ -98,7 +104,7 @@ class Change(BaseModel):
     tags: list[str] = Field(max_length=200)
 
 
-def register(app, store, templates, account, ph, sessions, digest, reserve):
+def register(app, store, templates, account, ph, sessions, digest, reserve, inbox):
     def expire(login):
         for sid, session in list(sessions.items()):
             if session[2] == login:
@@ -320,7 +326,12 @@ def register(app, store, templates, account, ph, sessions, digest, reserve):
 
     @app.get("/portal/scanner")
     def scanner_status():
-        return scanner.scanner_control(store.db.parent)
+        state = scanner.scanner_control(store.db.parent)
+        return state if "status" in state else state | {"inbox": inbox.report()}
+
+    @app.put("/portal/scanner/folder")
+    def scanner_folder(item: ScannerFolder):
+        return inbox.choose(item.path, item.apply)
 
     @app.put("/portal/scanner")
     def scanner_request(item: ScannerPath):

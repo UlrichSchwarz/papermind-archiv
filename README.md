@@ -50,9 +50,24 @@ Unter **Einstellungen → E-Mail-Konten → Importregeln** lassen sich je Postfa
 - Der eingerichtete IMAP-Dienst prüft aktive Konten alle fünf Minuten über TLS auf Port 993. Betreff, Zeitraum und Dateimuster bestimmen, welche Nachrichten oder Anhänge infrage kommen.
 - Jede Regel kann die Nachricht als EML, passende Anhänge oder beides übernehmen und Dokumenttyp sowie Tags vorgeben. Eine weitergeleitete Nachricht zählt als EML-Anhang. Auch ihre eigenen Anhänge werden berücksichtigt, bei mehrfacher Weiterleitung nur die der ersten Ebene. Erst nach erfolgreicher Verarbeitung aller ausgewählten Dateien setzt Papermind die Markierung dieser Regel.
 - „Als gelesen markieren“ berücksichtigt ungelesene Nachrichten. Ein IMAP-Kennzeichen kann auch bereits gelesene Nachrichten erfassen. Regeln laufen der Reihe nach. Eine frühere Markierung kann die Treffer späterer Regeln verändern.
+- **Scannereingang.** Papermind holt neue PDF-Dateien von selbst aus einem Ordner ab und entfernt sie dort, sobald das Original im Archiv geprüft ist. Mehr dazu [im nächsten Abschnitt](#scannereingang).
 - **Optionale Scannerverteilung.** Ein separater Dienst kann einen vorhandenen Scanordner abholen. Im Betrieb mit zweiter Originalablage wird die Quelldatei erst entfernt, wenn Archiv und Speicher den Empfang bestätigt haben. Diese doppelte Bestätigung setzt den Verteilerdienst voraus.
 
-Unter **Einstellungen → Scannereingang** zeigt ein verbundener Verteiler den aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen.
+#### Scannereingang
+
+Unter **Einstellungen → Scannereingang** gibt es zwei Möglichkeiten:
+
+- **Standardordner:** Er ist nach der Installation aktiv. Im LXC und auf dem Raspberry Pi mit `install.sh` ist das `/var/lib/papermind-lxc/data/scannereingang`, mit Docker `/scans` im Container.
+- **Eigener Ordner:** Pfad eingeben, **Pfad prüfen**, dann **Übernehmen**. Der Ordner muss existieren, für das Konto `papermind-app` beschreibbar sein und unter `/srv`, `/mnt` oder `/media` liegen. Mit Docker wird ein Ordner des Rechners stattdessen in `.env` eingetragen, siehe [Docker](#installation-mit-docker-compose).
+
+Der Scanner erreicht den Ordner nur über eine Netzwerkfreigabe. Der Installer richtet keine ein. Die Seite **Anleitung: Scanner verbinden** in den Einstellungen zeigt die Befehle dafür.
+
+- Übernommen werden nur PDF-Dateien direkt im Ordner, keine Unterordner und keine Bilder. Eine Datei muss zwei Minuten unverändert sein, damit kein halber Scan im Archiv landet.
+- **Nur einen Ordner für neue Scans angeben.** Papermind entfernt dort jede PDF-Datei nach der Übernahme. Die Prüfung nennt vorher die Anzahl.
+- Nicht lesbare Dateien bleiben liegen. Der Eingang nennt den Grund, und Papermind versucht es später erneut.
+- Der eigene Pfad steht nicht in Sicherungen. Nach einer Wiederherstellung gilt zuerst wieder der Standardordner, damit eine Testkopie keine Scans abholt.
+
+**Mit Scannerverteilung** bleibt der eingebaute Eingang aus. Sobald sich ein Verteiler einmal gemeldet hat, zeigt dieselbe Seite dessen aktiven Pfad. Freigabe auswählen und einen vorhandenen Unterordner angeben oder für den Hauptordner das Feld leer lassen. **Pfad prüfen** zählt PDFs ohne Import. Erst **Übernehmen** und die Bestätigung wechseln den Eingang. Dabei muss der alte Ordner frei von wartenden PDFs und offenen Löschvorgängen sein. Bei geänderter PDF-Anzahl im Ziel erneut prüfen. Der Scanner selbst muss auf denselben Pfad eingestellt werden. Weitere Freigaben werden am Verteiler zugelassen. Wird der Verteiler dauerhaft entfernt, im Datenordner die Datei `scanner-control.json` löschen, dann übernimmt der eingebaute Eingang.
 
 ### Lose Blätter zuordnen
 
@@ -198,7 +213,7 @@ Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeb
 - **Eigene Dateien importieren.** Mit dem Haken bei **Quelle ist bekannt. Jetzt verarbeiten.** beginnt die Texterkennung sofort. Ohne Haken wartet die Datei im Eingang, bis du sie öffnest und **Vertrauen und erkennen** wählst. Bis dahin findet die Suche ihren Text nicht.
 - Die Einrichtung schließt nach Erfolg dauerhaft. Der Dienst startet automatisch neu. Mit dem bisherigen Archivpasswort anmelden. Die Übernahme umfasst den vollständigen Bestand und führt keine Archive zusammen.
 
-Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerabholung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
+Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/papermind-lxc, Daten unter /var/lib/papermind-lxc/data. Externe Dienste wie Scannerverteilung, Signierung, Sicherung und KI separat einrichten. Der Installer ändert keine anderen Server. Für abgeschottete Installationen die geprüften Browserpakete mit `python3 portable/modules.py` vorbereiten, portable/packages mit übertragen und mit vorbereitetem uv-Cache, UV, UV_CACHE_DIR und installierten Systempaketen im LXC `bash install.sh --offline` ausführen.
 
 ### Aktualisieren und Entfernen
 
@@ -325,7 +340,7 @@ docker compose up -d
 
 Der Befehl `password` fragt zweimal nach dem Archivpasswort. Danach **http://127.0.0.1:8741** öffnen und als `archiv` anmelden. Der Port ist nur auf der Loopback-Adresse des Rechners erreichbar und darf nicht auf andere Adressen gelegt werden, die Verbindung ist unverschlüsselt. Von einem anderen Rechner aus einen SSH-Tunnel wie beim [LXC](#schnellstart-im-lxc) öffnen.
 
-**Isolierung.** Papermind verarbeitet jede Datei in einer eigenen Bubblewrap-Umgebung ohne Netzwerk. Die Standardprofile von Docker verhindern das. `compose.yaml` erlaubt deshalb die nötigen Systemaufrufe über `portable/seccomp.json`, das Standardprofil von Docker mit fünf Ergänzungen, und schaltet die Maskierung von `/proc` ab. Der Dienst läuft in einem eigenen Netz, ohne Root-Rechte, ohne Capabilities, mit schreibgeschütztem Dateisystem und begrenztem Speicher. Beschreibbar sind nur der Datenträger `archive` und `/tmp`. Keine privilegierten Container einsetzen.
+**Isolierung.** Papermind verarbeitet jede Datei in einer eigenen Bubblewrap-Umgebung ohne Netzwerk. Die Standardprofile von Docker verhindern das. `compose.yaml` erlaubt deshalb die nötigen Systemaufrufe über `portable/seccomp.json`, das Standardprofil von Docker mit fünf Ergänzungen, und schaltet die Maskierung von `/proc` ab. Der Dienst läuft in einem eigenen Netz, ohne Root-Rechte, ohne Capabilities, mit schreibgeschütztem Dateisystem und begrenztem Speicher. Beschreibbar sind nur der Datenträger `archive`, der Scannereingang und `/tmp`. Keine privilegierten Container einsetzen.
 
 **AppArmor-Profil laden.** Auf Rechnern mit AppArmor 4, etwa Debian 13 oder Ubuntu 24.04, ersetzt `portable/apparmor-papermind` das Standardprofil von Docker. Ohne das Profil läuft der Container ohne AppArmor-Schutz. Unter Ubuntu ab 24.04 ist es Pflicht, sonst schlägt die Verarbeitung jedes Dokuments fehl. Vor dem Start einmalig im Checkout ausführen, nach einer Änderung am Profil erneut:
 
@@ -334,6 +349,14 @@ sudo cp portable/apparmor-papermind /etc/apparmor.d/papermind
 sudo apparmor_parser -r /etc/apparmor.d/papermind
 echo "PAPERMIND_APPARMOR=papermind" > .env
 ```
+
+- **Scannereingang:** Ohne weitere Angabe liegt er in einem eigenen Docker-Datenträger, den ein Scanner nicht erreicht. Für einen Ordner des Rechners, hier `/srv/scans`, einmalig im Ordner mit `compose.yaml` ausführen. Er muss der Benutzerkennung 1000 gehören. Ihn danach im Netzwerk freigeben, die Befehle stehen in Papermind unter **Einstellungen → Scannereingang → Anleitung**.
+
+  ```sh
+  sudo install -d -o 1000 -g 1000 -m 2770 /srv/scans
+  echo "PAPERMIND_SCANORDNER=/srv/scans" >> .env
+  docker compose up -d
+  ```
 
 - **Sichern:** Das Zielverzeichnis muss für die Benutzerkennung 1000 beschreibbar sein. Den Empfänger `age1pq1…` erzeugt `python -m archiv keygen` auf einem vertrauenswürdigen Rechner. Der private Schlüssel gehört nicht auf den Server. Neben der Sicherung entsteht die Prüfdatei `kopie.age.sha256`. Beide zusammen aufbewahren.
 

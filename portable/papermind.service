@@ -22,6 +22,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 ReadWritePaths=/var/lib/papermind-lxc
+# Usual places for a scanner folder of the owner. Imported files are removed there.
+# File permissions still apply.
+ReadWritePaths=-/srv -/mnt -/media
 # The web application can only ask for an update here. The folder belongs to the update service.
 ReadWritePaths=-/var/lib/papermind-update/request
 PrivateTmp=yes

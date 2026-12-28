@@ -15,9 +15,18 @@ def identity(path):
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
 
 
-def scan(store, directory, *, consume=False, test_directory=False):
+# Files the built-in inbox could not take, by data folder. See inbox.py.
+PROBLEMS = {}
+
+
+def scan(store, directory, *, consume=False, test_directory=False, inbox=None):
+    """The built-in inbox decides itself when a file is ready, and it remembers failures."""
     source = Path(directory).absolute()
-    if source.is_symlink() or not source.is_dir() or (not test_directory and not source.is_mount()):
+    if (
+        source.is_symlink()
+        or not source.is_dir()
+        or (not test_directory and not inbox and not source.is_mount())
+    ):
         raise RuntimeError("Scannereingang ist nicht eingehängt.")
     if test_directory and not source.resolve().is_relative_to(store.home / "testeingang"):
         raise ValueError("Für Tests nur den separaten Testeingang im Datenverzeichnis verwenden.")
@@ -31,7 +40,10 @@ def scan(store, directory, *, consume=False, test_directory=False):
             label = Path(os.fsencode(path).decode("utf-8", "replace"))
             try:
                 before = identity(path)
-                if time.time() - before[3] / 1e9 < 180:
+                if inbox:
+                    if not inbox.ready(path, before):
+                        continue
+                elif time.time() - before[3] / 1e9 < 180:
                     continue
                 if before[2] == 0 or before[2] > LIMIT:
                     raise ValueError("Ungültige Dateigröße.")
@@ -78,6 +90,10 @@ def scan(store, directory, *, consume=False, test_directory=False):
                 msg = (
                     str(exc) if isinstance(exc, (ValueError, RuntimeError)) else type(exc).__name__
                 )
+                results.append((None, msg))
+                if inbox:
+                    inbox.failed(path, msg)
+                    continue
                 with store.connect(True) as db:
                     previous = db.execute(
                         "SELECT status FROM imports WHERE source=? ORDER BY id DESC LIMIT 1",
@@ -87,7 +103,6 @@ def scan(store, directory, *, consume=False, test_directory=False):
                         db.execute(
                             "INSERT INTO imports(source,status) VALUES (?,?)", (str(label), msg)
                         )
-                results.append((None, msg))
     return results
 
 
@@ -187,10 +202,22 @@ WAITING = {
 }
 
 
+def distributor(home):
+    """True once a separate distributor has reported. Then the built-in inbox stays off."""
+    import json
+
+    try:
+        return "status" in json.loads((Path(home) / "scanner-control.json").read_bytes())
+    except FileNotFoundError:
+        return False
+
+
 def waiting_scans(home):
     """Files still in the scanner folder. Shown only to the owner, never stored in the archive."""
     import json
 
+    if found := PROBLEMS.get(Path(home).resolve()):
+        return found
     try:
         rows = json.loads((Path(home) / "scanner-control.json").read_bytes())["status"]["waiting"]
         return [
