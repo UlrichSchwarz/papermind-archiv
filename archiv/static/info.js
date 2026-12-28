@@ -1,7 +1,7 @@
 "use strict";
 // One plain explanation for each tile of the dashboard.
 const tileInfo = {
-  todo: ["Zu erledigen", "Hier steht, was auf dich wartet.", "„Öffnen“ bringt dich direkt an die richtige Stelle. Gelbe Punkte sind wichtiger als violette."],
+  todo: ["Aufgaben", "Hier steht, was auf dich wartet.", "Klicke auf eine Aufgabe. Papermind bringt dich an die richtige Stelle. Gelb ist wichtiger als violett."],
   security: ["Sicherheit", "Papermind prüft, ob deine Dokumente unverändert sind.", "Grün heißt: alles in Ordnung. Grau heißt: Die Prüfung ist noch nicht eingerichtet."],
   backup: ["Sicherungen", "Eine Sicherung ist eine zweite Kopie deines Archivs auf einem anderen Gerät.", "Geht der Server kaputt, kannst du damit alles wiederherstellen."],
   updates: ["Updates", "Hier siehst du, welche Version läuft und ob es eine neue gibt.", "Vor jedem Update sichert Papermind den alten Stand."],

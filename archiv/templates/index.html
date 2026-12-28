@@ -54,12 +54,16 @@
 </header>
 <div id="integrityAlert" class="warning" role="alert" hidden></div>
 <section id="metrics" hidden>
-<section class="box" id="todoBox" aria-labelledby="todoHeading">
-<h2 data-tile="todo" id="todoHeading"><span class="diamond">◇</span> Zu erledigen <span id="todoCount" class="todoCount"></span></h2>
-<ul id="todoList"></ul><p id="todoEmpty" class="muted">Wird geprüft …</p>
+<div id="operations">
+<div class="tile" data-tile="todo"><button id="todoBox" class="box monitor" type="button" aria-controls="todoPanel" aria-expanded="false">
+<span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9"/></svg>Aufgaben</span>
+<strong id="todoTitle">Wird geprüft</strong><small id="todoNote">Einen Moment</small>
+</button></div>
+<section class="box monitorPanel" id="todoPanel" aria-label="Aufgaben" hidden>
+<h2>Aufgaben</h2>
+<ul id="todoList"></ul><p id="todoEmpty">Wird geprüft …</p>
 <button type="button" id="todoHidden" hidden></button>
 </section>
-<div id="operations">
 <div class="tile" data-tile="security"><button id="integrityBox" class="box monitor" type="button" aria-controls="securityPanel" aria-expanded="false">
 <span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/><path d="m8 12 3 3 5-6"/></svg>Sicherheit</span>
 <strong id="integrityTitle">Prüfung läuft</strong><small id="dualStatus">Einen Moment</small>

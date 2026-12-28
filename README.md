@@ -219,7 +219,7 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 
 ## Dashboard
 
-**Zu erledigen** sammelt oben, was auf dich wartet: Dokumente zur Prüfung, Blätter zum Zuordnen, Fehler, Updates und Hinweise zur Sicherung. **Öffnen** führt direkt dorthin. Die Berichte darunter zeigen das Wichtigste, alles Genaue steht unter **Details**. Das kleine **i** an jeder Kachel erklärt sie in einfachen Worten.
+Die Kachel **Aufgaben** sammelt, was auf dich wartet: Dokumente zur Prüfung, Blätter zum Zuordnen, Fehler, Updates und Hinweise zur Sicherung. Aufgeklappt führt ein Klick auf eine Aufgabe direkt dorthin. Die Berichte darunter zeigen das Wichtigste, alles Genaue steht unter **Details**. Das kleine **i** an jeder Kachel erklärt sie in einfachen Worten.
 
 Die Übersicht zeigt Archivbestand, Verarbeitung, Systemlast, Speicher und ein nach Kategorien filterbares Ereignisprotokoll. Die Bereiche Sicherheit, Sicherungen und Updates öffnen die jeweiligen Prüfberichte, sofern die zugehörigen Dienste eingerichtet sind.
 

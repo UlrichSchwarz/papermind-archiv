@@ -1069,19 +1069,26 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #metrics [data-tile]:not(.tile),#metrics .box:has(>.infoButton,>h2>.infoButton,>small>.infoButton)>:is(h2,small:first-child) {padding-right:36px}
 .tile .monitorLabel::after {margin-right:40px}
 
-/* Zu erledigen */
-.todoCount:not(:empty) {display:inline-block;min-width:24px;padding:2px 8px;border-radius:12px;background:var(--violet);color:#111218;font-size:13px;text-align:center;letter-spacing:0}
+/* Aufgaben */
+.monitor[data-state=open] strong::before {background:var(--violet)}
+#operations {grid-template-columns:repeat(4,minmax(0,1fr))}
 #todoList {list-style:none;margin:8px 0 0;padding:0}
-#todoList li {display:flex;align-items:center;justify-content:space-between;gap:8px 20px;padding:12px 0;border-bottom:1px solid var(--stroke)}
-#todoList li:last-child {border:0;padding-bottom:0}
-#todoList strong {min-width:0;overflow-wrap:anywhere}
-#todoList strong::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--violet);margin-right:10px}
-#todoList .alarm strong::before {background:var(--amber)}
-#todoList .inline {flex:none;gap:8px}
-#todoList button {min-height:36px;padding:6px 12px;white-space:nowrap}
-#todoEmpty {margin:12px 0 0}
-#todoHidden {margin-top:10px;padding:4px 0;background:none;border:0;color:var(--muted);font-size:13px}
-@media(max-width:480px){#todoList li {flex-wrap:wrap}}
+#todoList li {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--stroke)}
+#todoList li:last-child {border:0}
+#todoList .todo {flex:1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 14px;min-width:0;padding:16px 4px;border:0;border-radius:0;background:none;text-align:left;white-space:normal}
+#todoList .todo::before {content:"";width:11px;height:11px;border-radius:50%;background:var(--violet)}
+#todoList .alarm .todo::before {background:var(--amber)}
+#todoList .todo::after {content:"›";grid-column:3;grid-row:1/3;color:var(--violet);font-size:28px;line-height:1}
+#todoList .todo strong {grid-column:2;font-size:clamp(19px,1.5vw,23px);line-height:1.3;letter-spacing:-.02em;overflow-wrap:anywhere}
+#todoList .todo small {grid-column:2;margin:0;font-size:15px}
+#todoList .todo:hover strong {color:var(--cyan)}
+#todoList [data-hide] {flex:none;min-height:36px;padding:6px 12px;font-size:14px}
+#todoEmpty {margin:12px 0 0;font-size:19px}
+#todoHidden {display:block;margin-top:10px;padding:4px 0;background:none;border:0;color:var(--muted);font-size:13px}
+#todoHidden[hidden] {display:none}
+@media(max-width:1350px){#operations {grid-template-columns:repeat(2,minmax(0,1fr))}#operations .monitorPanel {grid-row:3}}
+@media(max-width:1000px){#operations {grid-template-columns:1fr}#operations .monitorPanel {grid-row:auto}}
+@media(max-width:480px){#todoList li {flex-wrap:wrap;padding-bottom:0}#todoList .todo {flex-basis:100%}#todoList [data-hide] {margin:0 0 14px 29px}}
 .sheetWhy summary {cursor:pointer;color:var(--muted);font-size:13px}
 
 /* Blätter zuordnen */

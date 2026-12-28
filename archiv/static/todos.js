@@ -30,13 +30,15 @@ function drawTodos() {
   // The dashboard refreshes every few seconds. Without a change, focus and selection stay.
   if (stand === todoShown) return;
   todoShown = stand;
-  $("todoCount").textContent = open.length || "";
+  $("todoBox").dataset.state = open.length ? open[0].alarm ? "stale" : "open" : waiting ? "" : "ok";
+  $("todoTitle").textContent = open.length ? open.length + " offen" : waiting ? "Wird geprüft" : "Alles erledigt";
+  $("todoNote").textContent = open.length ? open[0].title : waiting ? "Einen Moment" : "Nichts zu tun";
   $("todoList").innerHTML = open.map((todo, i) =>
-    '<li' + (todo.alarm ? ' class="alarm"' : "") + "><strong>" + esc(todo.title) + '</strong><div class="inline">' +
-    (todo.hide ? '<button type="button" data-hide="' + i + '" aria-label="' + esc(todo.title) + ' ausblenden">Ausblenden</button>' : "") +
-    '<button type="button" data-todo="' + i + '" aria-label="' + esc(todo.title) + ' öffnen">Öffnen</button></div></li>').join("");
+    '<li' + (todo.alarm ? ' class="alarm"' : "") + '><button type="button" class="todo" data-todo="' + i + '"><strong>' + esc(todo.title) + "</strong><small>" +
+    esc(todoPlaces[todo.action]) + "</small></button>" +
+    (todo.hide ? '<button type="button" data-hide="' + i + '" aria-label="' + esc(todo.title) + ' ausblenden">Ausblenden</button>' : "") + "</li>").join("");
   $("todoEmpty").hidden = !!open.length;
-  $("todoEmpty").textContent = waiting ? "Wird geprüft …" : "Alles erledigt";
+  $("todoEmpty").textContent = waiting ? "Wird geprüft …" : "Alles erledigt. Nichts zu tun.";
   $("todoHidden").hidden = !hidden.length;
   $("todoHidden").textContent = hidden.length + " ausgeblendet · anzeigen";
   $("todoHidden").onclick = () => hidden.forEach(todo => hideTodo(todo.hide, false));
@@ -45,6 +47,11 @@ function drawTodos() {
   for (const button of $("todoList").querySelectorAll("[data-hide]"))
     button.onclick = () => hideTodo(open[button.dataset.hide].hide, true);
 }
+// Where a click leads.
+const todoPlaces = {
+  inbox: "Im Eingang", errors: "In der Fehlerliste", sheets: "Im Eingang", disk: "Bei Auslastung",
+  updates: "Bei Updates", backup: "Bei Sicherungen", security: "Bei Sicherheit",
+};
 const todoActions = {
   inbox: () => reset("inbox"),
   errors: () => openList("Verarbeitungsfehler", {focus: "errors"}),
@@ -73,7 +80,7 @@ async function sheetTodos(s) {
   let found;
   try { found = sheetFindings(await api("/api/sheets")); } catch { todoSheets = ""; return; }
   if (todoSheets !== stand) return;
-  setTodos("sheets", found.title ? [{title: found.title, action: "sheets"}] : []);
+  setTodos("sheets", found.title ? [{title: "Blätter zuordnen", action: "sheets"}] : []);
 }
 function updateTodos(problems, latest) {
   setTodos("updates", (latest ? [{title: "Update auf " + latest + " installieren", action: "updates"}] : [])
