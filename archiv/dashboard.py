@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import twins
+from . import releases, twins
 from .filters import ONE, ZONE
 from .scanner import waiting_scans
 from .search import WORK
@@ -222,6 +222,9 @@ def updates(folder):
 
 def request_update(action, folder=UPDATES):
     """Leave a wish. The update program decides alone which version it installs."""
+    if releases.container and action == "check":
+        releases.container.search()
+        return
     if updates(folder) is None:
         raise ValueError(
             "Auf diesem Server ist die Aktualisierung im Dashboard nicht eingerichtet."
@@ -234,7 +237,8 @@ def operations(store, source=Path("/run/papermind-status/operations.json"), fold
     import json
     import re
 
-    result = {"pdfa": pdfa_summary(store), "host": None, "updates": updates(folder)}
+    own = releases.container.report() if releases.container else updates(folder)
+    result = {"pdfa": pdfa_summary(store), "host": None, "updates": own}
     try:
         if source.stat().st_size > 16384:
             return result

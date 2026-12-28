@@ -4,7 +4,7 @@ const tileInfo = {
   todo: ["Aufgaben", "Hier steht, was auf dich wartet.", "Klicke auf eine Aufgabe. Papermind bringt dich an die richtige Stelle. Gelb ist wichtiger als violett."],
   security: ["Sicherheit", "Papermind prüft, ob deine Dokumente unverändert sind.", "Grün heißt: alles in Ordnung. Grau heißt: Es gibt keine automatische Prüfung. Das ist kein Fehler."],
   backup: ["Sicherungen", "Eine Sicherung ist eine zweite Kopie deines Archivs auf einem anderen Gerät.", "Geht der Server kaputt, kannst du damit alles wiederherstellen."],
-  updates: ["Updates", "Hier siehst du, welche Version läuft und ob es eine neue gibt.", "Vor jedem Update sichert Papermind den alten Stand."],
+  updates: ["Updates", "Hier siehst du, welche Version läuft und ob es eine neue gibt.", "Mit dem Update-Knopf sichert Papermind vorher den alten Stand. Mit Docker sicherst und installierst du selbst, die Befehle stehen hier."],
   twins: ["Dubletten", "Papermind sucht im ganzen Archiv nach Dokumenten, die zweimal da sind.", "Verglichen werden Text, Zahlen und das Bild jeder Seite. Schon eine andere Ziffer reicht, dann ist es keine Dublette. Gelöscht wird nichts von selbst, du entscheidest."],
   work: ["Arbeitslisten", "Dokumente, bei denen noch etwas fehlt.", "Klicke auf eine Zeile, um sie zu sehen. Ein Dokument kann in mehreren Listen stehen."],
   arrivals: ["Eingänge", "So viele Dokumente kamen an jedem Tag dazu.", "Klicke auf einen Balken, um die Dokumente dieses Tages zu sehen."],

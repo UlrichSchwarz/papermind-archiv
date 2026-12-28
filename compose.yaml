@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     # Loopback only. Remote access goes through an SSH tunnel.
     ports: ["127.0.0.1:8741:8741"]
+    environment:
+      # Once a day the dashboard asks GitHub for a new version. "aus" in .env stops that.
+      PAPERMIND_UPDATE_CHECK: ${PAPERMIND_UPDATE_CHECK:-an}
     volumes:
       - archive:/data
     read_only: true

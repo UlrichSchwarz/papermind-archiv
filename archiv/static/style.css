@@ -1096,6 +1096,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .guide details {margin-top:16px}
 .guide details p {font-size:15px;margin:10px 0}
 .guide a {color:var(--cyan)}
+.guide [data-copy] {min-height:36px;margin-bottom:8px;padding:6px 14px;font-size:14px}
 .guide pre {margin:8px 0;padding:10px 12px;border:1px solid var(--stroke);border-radius:8px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .guidePage {padding:32px 20px 80px}
 .guidePage .guide {max-width:820px;margin:auto}

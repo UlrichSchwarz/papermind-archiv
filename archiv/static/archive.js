@@ -1343,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.21.0":"Mit Docker zeigt „Updates“ jetzt, ob es eine neue Version gibt, samt den Befehlen zum Kopieren.",
   "0.20.1":"Dubletten werden strenger geprüft: Papermind vergleicht jetzt auch das Bild jeder Seite. Rechnungen mit anderer Nummer gelten nicht mehr als doppelt.",
   "0.20.0":"Papermind sucht im ganzen Archiv nach Dubletten, auch wenn ein Dokument später noch einmal gescannt wird.",
   "0.19.10":"Doppelte Dokumente stehen zum Vergleich nebeneinander. Eins davon lässt sich direkt löschen.",
@@ -1428,8 +1429,12 @@ function renderOperations(result){
   const noReport={title:"Kein aktueller Bericht vom Server",
     what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
     step:"Warte einige Minuten. Prüfe dann, ob der Server läuft."};
+  const manual={title:"Neue Versionen installierst du selbst",
+    what:"Auf diesem Gerät ist kein Dienst eingerichtet, der nach neuen Versionen sucht oder sie installiert. Das ist kein Fehler.",
+    step:"Sichere zuerst dein Archiv. Hol dann den neuen Stand von GitHub und wiederhole die Installation wie in der README."};
   const own=result?.updates;
-  if(own)renderUpdates(own,current,version,stamp,line);
+  if(own?.docker)dockerUpdates(own,current,version,stamp,line);
+  else if(own)renderUpdates(own,current,version,stamp,line);
   const care=[];
   if(known && !kit?.tested)care.push({title:"Notfallpaket testen",action:"security"});
   if(pdf?.failed)care.push({title:plural(pdf.failed,"PDF/A-Prüfung","PDF/A-Prüfungen")+" fehlgeschlagen",action:"security",alarm:true});
@@ -1444,8 +1449,8 @@ function renderOperations(result){
     if(result)backupGuide(backup);
     else explainPanel($("backupDetails"),[noReport],"");
     if(own)return;
-    $("updateNote").textContent=absent;
-    explainPanel($("updateDetails"),[noReport],version);
+    $("updateNote").textContent=result?"Von Hand aktualisieren":absent;
+    explainPanel($("updateDetails"),[result?manual:noReport],version);
     return;
   }
   const daily=host.daily, safety=host.safety, now=Date.now()/1000;
@@ -1552,9 +1557,12 @@ function renderOperations(result){
 }
 // Installations made with install.sh. A click only leaves a request, the server does the rest.
 let updateWish=null;
+function newer(a,b){
+  const x=a.split(".").map(Number),y=b.split(".").map(Number);
+  for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];
+  return false;
+}
 function renderUpdates(u,current,version,stamp,line){
-  const parts=v=>v.split(".").map(Number);
-  const newer=(a,b)=>{const x=parts(a),y=parts(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false};
   const last=u.history[0], running=["preflight","backup","installing"].includes(last?.state);
   // The page still belongs to the former version when the new one is already running.
   if(updateWish && u.installed && u.installed!==current && !running){location.reload();return}

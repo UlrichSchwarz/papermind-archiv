@@ -141,6 +141,7 @@ docker compose ps
 | Was passiert | Was du tun kannst |
 | --- | --- |
 | `git pull` meldet lokale Änderungen („would be overwritten“) | Du hast Dateien im Ordner angepasst. `git stash` legt sie beiseite, danach Schritt 2 wiederholen. `git stash pop` holt sie zurück. |
+| `git pull` meldet „You are not currently on a branch“ | Du hast früher eine bestimmte Version ausgewählt. Nimm in Schritt 2 statt `git pull` den Befehl `git pull --ff-only origin main`. |
 | Der Bau bricht ab | Die bisherige Version ist noch da. `docker compose up -d --no-build` startet sie wieder. |
 | Papermind startet nicht | `docker compose up` ohne `-d` zeigt den Grund. Mit Strg+C beenden. |
 | Dokumente werden unter Ubuntu nicht verarbeitet | Das AppArmor-Profil laden, siehe [README](README.md#installation-mit-docker-compose). |
@@ -163,4 +164,4 @@ docker compose run --rm -T papermind sh -c 'find /data -mindepth 1 -delete && ta
 
 Verwende dabei nie `docker compose down -v`. Der Zusatz `-v` löscht das Archiv.
 
-Einen Update-Knopf gibt es mit Docker nicht. Spätere Versionen installierst du mit denselben Schritten.
+Einen Update-Knopf gibt es mit Docker nicht. Ab Version 0.21.0 zeigt das Dashboard unter **Updates**, wenn es eine neue Version gibt, samt den Befehlen zum Kopieren.
