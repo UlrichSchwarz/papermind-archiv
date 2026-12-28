@@ -1,0 +1,59 @@
+<p><strong>So prüft dein Server jede Nacht, ob alle Dokumente noch unverändert sind.</strong></p>
+<p>Papermind merkt sich zu jeder Datei eine Prüfsumme, eine Art Fingerabdruck. Die Prüfung vergleicht jede Datei damit.</p>
+<h2>Mit Proxmox</h2>
+<ol>
+<li>Klicke in Proxmox links auf den Container mit Papermind, dann auf <b>Console</b> (Konsole). Melde dich als <b>root</b> an.</li>
+<li>Kopiere alles auf einmal hinein:
+<pre>cat > /etc/systemd/system/papermind-pruefung.service &lt;&lt;'ENDE'
+[Unit]
+Description=Papermind Dokumente prüfen
+
+[Service]
+Type=oneshot
+User=papermind-app
+WorkingDirectory=/opt/papermind-lxc
+Environment=ARCHIV_HOME=/var/lib/papermind-lxc/data
+ExecStart=/opt/papermind-lxc/.venv/bin/python -B -m archiv verify
+ENDE
+cat > /etc/systemd/system/papermind-pruefung.timer &lt;&lt;'ENDE'
+[Unit]
+Description=Papermind Dokumente täglich prüfen
+
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+ENDE
+systemctl daemon-reload
+systemctl enable --now papermind-pruefung.timer</pre></li>
+<li>Starte die erste Prüfung gleich:
+<pre>systemctl start papermind-pruefung.service</pre></li>
+<li>Sieh dir das Ergebnis an, jetzt und später immer wieder:
+<pre>journalctl -u papermind-pruefung.service -n 20 --no-pager</pre></li>
+</ol>
+<h2>Mit Docker oder Raspberry Pi</h2>
+<p>Diese Schritte gelten auf dem Raspberry Pi, wenn Papermind dort mit Docker läuft.</p>
+<ol>
+<li>Öffne auf dem Host ein Terminal. Prüfe einmal im Ordner <code>Papermind</code>:
+<pre>docker compose exec -T papermind .venv/bin/python -m archiv verify</pre></li>
+<li>Öffne die Liste der regelmäßigen Aufgaben:
+<pre>crontab -e</pre></li>
+<li>Füge unten diese Zeile ein. Ersetze <code>/pfad/zu/Papermind</code> durch deinen Ordner:
+<pre>0 3 * * * cd /pfad/zu/Papermind &amp;&amp; (date; docker compose exec -T papermind .venv/bin/python -m archiv verify) >> "$HOME/papermind-pruefung.log" 2>&amp;1</pre></li>
+<li>Sieh dir das Ergebnis am nächsten Tag und später immer wieder an:
+<pre>tail -n 20 ~/papermind-pruefung.log</pre></li>
+</ol>
+<h2>Was bedeutet das Ergebnis?</h2>
+<ul>
+<li><b>„… Dokumente geprüft“:</b> Alles in Ordnung. Der Papierkorb zählt mit.</li>
+<li><b>„Dateiprüfung fehlgeschlagen“:</b> Eine Datei wurde verändert. Lösche nichts und hole sie aus einer älteren Sicherung.</li>
+<li><b>Andere Meldung:</b> Die Prüfung lief nicht bis zum Ende. Prüfe zuerst, ob Papermind läuft und der Speicher erreichbar ist.</li>
+</ul>
+<h2>Gut zu wissen</h2>
+<ul>
+<li>Das Ergebnis erscheint nicht im Dashboard. Dort bestätigst du selbst, dass du die Prüfung eingerichtet hast.</li>
+<li>Die Prüfung findet beschädigte Dateien. Wer vollen Zugriff auf den Server hat, könnte auch die Prüfsummen ändern. Dagegen hilft eine Sicherung auf einem zweiten Gerät.</li>
+<li>Es gibt auch eine Prüfung mit Signaturen auf einem zweiten Gerät. Diesen Dienst liefert Papermind nicht mit. <a href="https://github.com/UlrichSchwarz/papermind-archiv#integrität-und-signaturen" target="_blank" rel="noopener noreferrer">So funktioniert sie</a>.</li>
+</ul>

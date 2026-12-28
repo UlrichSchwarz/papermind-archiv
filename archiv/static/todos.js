@@ -176,13 +176,22 @@ const checkHosts = {
 let checkHost = "";
 // Shown while no separate service checks the archive.
 function securityGuide() {
-  const target = $("securityGuide");
-  if (target.firstElementChild?.dataset.guide === "check" + checkHost) return;
+  const target = $("securityGuide"), done = todoHidden.has("check");
+  if (done) {
+    $("integrityTitle").textContent = "Selbst eingerichtet";
+    $("dualStatus").textContent = "Von Papermind nicht geprüft";
+  }
+  const stand = done ? "done" : "check" + checkHost;
+  if (target.firstElementChild?.dataset.guide === stand) return;
   const [name, steps] = checkHosts[checkHost] || [];
-  target.innerHTML = '<div class="guide" data-guide="check' + checkHost + '">' +
-    "<p><strong>Deine Dokumente werden nicht automatisch geprüft.</strong></p>" +
-    "<p>Das ist kein Fehler. Papermind funktioniert auch ohne. Du kannst selbst nachsehen, ob alle Dokumente noch unverändert sind.</p>" +
+  target.innerHTML = '<div class="guide" data-guide="' + stand + '">' + (done
+    ? '<p>Du kümmerst dich selbst um die Prüfung. Sieh dir das Ergebnis ab und zu an.</p><button type="button" data-done>Hinweis wieder zeigen</button>'
+    : "<p><strong>Für diese Papermind-Instanz ist keine automatische Prüfung bestätigt.</strong></p>" +
+    '<p>Das ist kein Fehler. Papermind funktioniert auch ohne. <a href="/anleitung/pruefung" target="_blank" rel="noopener">So richtest du sie ein</a>.</p>' +
+    "<p>Oder sieh jetzt einmal selbst nach, ob alle Dokumente unverändert sind.</p>" +
     hostButtons(checkHosts, checkHost) +
-    (name ? "<h3>So prüfst du mit " + name + "</h3>" + steps : "") + "</div>";
+    (name ? "<h3>So prüfst du mit " + name + "</h3>" + steps : "") +
+    '<button type="button" class="primary" data-done>Prüfung ist eingerichtet</button>') + "</div>";
+  target.querySelector("[data-done]").onclick = () => { hideTodo("check", !done); securityStatus(); };
   chooseHost(target, host => { checkHost = host === checkHost ? "" : host; securityGuide(); });
 }

@@ -741,6 +741,23 @@ def make_app(archive=None, start=True):
             {"csrf": request.state.csrf, "demo": demo, "archive_name": name},
         )
 
+    @app.get("/anleitung/{topic}")
+    def guide(request: Request, topic: str):
+        titles = {
+            "pruefung": "Automatische Prüfung einrichten",
+            "notfallpaket": "Notfallpaket erstellen",
+            "langzeitformat": "Dokumente als PDF/A aufheben",
+        }
+        if topic not in titles:
+            raise HTTPException(404)
+        with store.connect() as db:
+            name = ArchiveName.load(db)
+        return templates.TemplateResponse(
+            request,
+            "guide.html",
+            {"title": titles[topic], "page": f"guide_{topic}.html", "archive_name": name},
+        )
+
     @app.get("/api/status")
     def status():
         with store.connect() as db:

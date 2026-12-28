@@ -1,0 +1,27 @@
+<p><strong>PDF/A ist ein PDF, das auch in vielen Jahren noch gleich aussehen soll.</strong></p>
+<p>Schriften und Farben stecken dafür in der Datei selbst. Normale PDFs funktionieren in Papermind genauso. PDF/A ist ein Zusatz für Dokumente, die du sehr lange aufheben willst.</p>
+<h2>Neue Dokumente gleich als PDF/A</h2>
+<ul>
+<li><b>Scanner:</b> Viele Scanner bieten als Dateityp <b>PDF/A</b> an. Stelle ihn im Scanprofil ein.</li>
+<li><b>LibreOffice:</b> Wähle beim Exportieren als PDF unter „Allgemein“ das Archivformat <b>PDF/A</b>.</li>
+<li><b>Microsoft Word unter Windows:</b> Wähle beim Speichern als PDF unter „Optionen“ den Punkt <b>PDF/A-kompatibel</b>.</li>
+</ul>
+<h2>Vorhandene Dokumente umwandeln</h2>
+<p>Das geht auf deinem Rechner mit dem kostenlosen Programm <a href="https://ocrmypdf.readthedocs.io" target="_blank" rel="noopener noreferrer">OCRmyPDF</a>.</p>
+<ol>
+<li>Installiere es. Auf dem Mac mit <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">Homebrew</a>, unter Debian und Raspberry Pi OS mit apt:
+<pre>brew install ocrmypdf</pre><pre>sudo apt install ocrmypdf</pre></li>
+<li>Öffne das Dokument in Papermind und klicke auf <b>Original laden</b>.</li>
+<li>Wandle die Datei um:
+<pre>ocrmypdf --skip-text --output-type pdfa original.pdf archiv.pdf</pre></li>
+<li>Am Ende muss <b>Output file is a PDF/A-2b</b> stehen.</li>
+</ol>
+<p>Bewahre die neue Datei zusätzlich auf. Importierst du sie, legt Papermind ein zweites Dokument an. Behalte immer das Original, zum Beispiel weil eine digitale Unterschrift beim Umwandeln ungültig wird.</p>
+<h2>Prüfen, ob es wirklich PDF/A ist</h2>
+<ol>
+<li>Installiere das kostenlose Programm <a href="https://docs.verapdf.org/install/" target="_blank" rel="noopener noreferrer">veraPDF</a>.</li>
+<li>Wähle mit <b>Choose PDF</b> deine Datei aus und klicke auf <b>Execute</b>.</li>
+<li>Der Bericht zeigt, ob die Datei alle Regeln erfüllt.</li>
+</ol>
+<h2>Gut zu wissen</h2>
+<p>Das Dashboard zeigt PDF/A-Prüfungen nur mit einem eigenen Prüfdienst. Er gehört nicht zur normalen Installation.</p>

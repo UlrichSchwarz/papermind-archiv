@@ -472,6 +472,19 @@ def test_plain_errors(store):
     assert r.status_code == 404 and r.json()["technical"] == "Dokument nicht verfügbar."
 
 
+def test_guides(store):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    assert TestClient(app).get("/anleitung/pruefung").status_code == 401
+    c = login(app, "archiv", ADMIN_PASSWORD)
+    topics = set(re.findall(r'"/anleitung/([a-z]+)"', c.get("/").text))
+    assert topics == {"pruefung", "notfallpaket", "langzeitformat"}
+    for topic in topics:
+        r = c.get(f"/anleitung/{topic}")
+        assert r.status_code == 200 and "<h1>" in r.text
+    assert c.get("/anleitung/unbekannt").status_code == 404
+
+
 def test_login_limit(store, monkeypatch):
     set_password(store, ADMIN_PASSWORD)
     # The header only counts behind the HTTPS proxy.
