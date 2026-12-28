@@ -1303,7 +1303,7 @@ function gauge(label,value,max,display){
 const securityLabels = {
   ok: "Prüfung bestanden", pending: "Neue Änderungen werden geprüft", stale: "Sicherheitsprüfung überfällig",
   alarm: "Problem gefunden", invalid: "Prüfergebnis nicht bestätigt",
-  unconfigured: "Noch nicht eingerichtet"
+  unconfigured: "Nicht eingerichtet"
 };
 const securityTime = t => t ? new Date(t*1000).toLocaleString("de-DE") : "Ausstehend";
 function reasonLabel(reason) {
@@ -1342,6 +1342,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.19.8":"„Sicherheit“ erklärt in einfachen Worten, wie du deine Dokumente selbst prüfst.",
   "0.19.7":"Unter „Sicherungen“ gibt es jetzt eigene Anleitungen für Proxmox, Raspberry Pi und Docker.",
   "0.19.6":"Unter „Sicherungen“ steht jetzt Schritt für Schritt, wie du eine Sicherung einrichtest.",
   "0.19.5":"Die Kachel „Aufgaben“ zeigt, was zu tun ist. Ein Klick führt zur richtigen Stelle.",
@@ -1406,7 +1407,9 @@ function renderOperations(result){
     line("Prüfnachweis",known?"Ausstehend":absent,true))+
     "<small>Offline-Kopie nicht bestätigt. Paket und Passwort getrennt aufbewahren. Erstellung und Prüfung im lokalen Einrichtungsassistenten. Hier werden keine Schlüssel hochgeladen.</small>";
   const kitText=kit && known?(kit.tested?"Getestet":"Noch nicht getestet"):"Keine Meldung";
+  $("kitShort").hidden=!(kit && known);
   $("kitShort").innerHTML=line("Notfallpaket",kitText,!!(kit && known && !kit.tested));
+  $("pdfShort").hidden=!(pdf?.passed || pdf?.failed);
   $("pdfShort").innerHTML=pdf?line("Langzeitformat PDF/A",pdf.failed?decimal(pdf.failed)+" fehlgeschlagen":decimal(pdf.passed)+" von "+decimal(pdf.total)+" geprüft",!!pdf.failed):"";
   $("pdfStatus").innerHTML=pdf?
     line("Geprüfte Fassungen",decimal(pdf.passed)+" von "+decimal(pdf.total))+
@@ -1626,6 +1629,10 @@ async function securityStatus() {
   const warn=$("integrityAlert");
   warn.hidden=["ok","pending","unconfigured"].includes(s.state);
   const title=s.help?.title || securityLabels[s.state];
+  const none=s.state==="unconfigured";
+  $("securityGuide").hidden=$("checkSetup").hidden=!none;
+  $("integrityShort").hidden=$("checkReport").hidden=$("checkHistory").hidden=none;
+  if(none)securityGuide();
   warn.textContent=title+" · Erklärung im Dashboard unter Sicherheit";
   $("integrityHelp").hidden=!s.help;
   $("integrityHelp").innerHTML=s.help ? helpBox({title:s.help.title,step:s.help.step}) : "";
@@ -1642,7 +1649,7 @@ async function securityStatus() {
   const metric=(label,n)=>'<div><small>'+label+'</small><strong>'+ (Number.isInteger(n)?decimal(n):"–")+'</strong></div>';
   $("integrityTotals").innerHTML=metric("Dokumente",s.total)+metric("Dateien im Prüflauf",s.files)+
     metric("Originale geschützt",s.locked)+metric("Verkettete Ereignisse",s.events);
-  $("dualStatus").textContent=s.help ? "Ansehen" : {ok:"Dokumente unverändert",pending:"Einen Moment"}[s.state] || "Prüfung der Dokumente";
+  $("dualStatus").textContent=s.help ? "Ansehen" : {ok:"Dokumente unverändert",pending:"Einen Moment"}[s.state] || "Freiwillige Prüfung";
   $("integrityDetail").textContent=s.end ? "Stand "+securityTime(s.end)+" · "+
     (s.anchored?"TrueNAS-Snapshot geschützt":s.ok?"TrueNAS-Bestätigung ausstehend":reasonLabel(s.reason)) : "Keine bestätigten Daten";
   if(s.end)$("integrityDetail").append(s.dual_verified ? " · Ed25519 und ML-DSA-65 gültig" : " · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");

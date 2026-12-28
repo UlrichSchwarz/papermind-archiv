@@ -125,6 +125,14 @@ const backupHosts = {
     "<p><b>Regelmäßig wiederholen:</b> Jede Kopie bekommt das Datum im Namen. Alte Kopien löschst du selbst.</p>" +
     "<p><b>Kurze Pause:</b> Während der Kopie ist Papermind nicht erreichbar.</p>"],
 };
+const hostButtons = (hosts, chosen) => '<h3>Wo läuft Papermind?</h3><div class="hosts">' + Object.entries(hosts).map(([key, [label]]) =>
+  '<button type="button" data-host="' + key + '" aria-pressed="' + (key === chosen) + '">' + label + "</button>").join("") + "</div>";
+function chooseHost(target, choose) {
+  for (const button of target.querySelectorAll("[data-host]")) button.onclick = () => {
+    choose(button.dataset.host);
+    target.querySelector('[data-host="' + button.dataset.host + '"]').focus();
+  };
+}
 let backupHost = "";
 // Without a report from the server, the owner alone knows whether a backup exists.
 function backupGuide(box) {
@@ -142,17 +150,39 @@ function backupGuide(box) {
     ? '<p>Du kümmerst dich selbst um die Sicherung. Schau ab und zu auf deinem Host nach, ob sie läuft.</p><button type="button" data-done>Anleitung zeigen</button>'
     : "<p><strong>Für diese Papermind-Instanz ist noch keine Sicherung bestätigt.</strong></p>" +
       "<p>Richte sie auf deinem Host ein, also auf dem Gerät, auf dem Papermind läuft. Geht es kaputt, sind sonst alle Dokumente weg.</p>" +
-      '<h3>Wo läuft Papermind?</h3><div class="hosts">' + Object.entries(backupHosts).map(([key, [label]]) =>
-        '<button type="button" data-host="' + key + '" aria-pressed="' + (key === backupHost) + '">' + label + "</button>").join("") + "</div>" +
+      hostButtons(backupHosts, backupHost) +
       (name ? "<h3>So geht es mit " + name + "</h3>" + steps +
         "<details><summary>Details</summary>" + more +
         "<p><b>Schutz:</b> Die Kopie enthält alle Dokumente und ist meist nicht verschlüsselt. Nur wenige sollten Zugriff haben.</p>" +
         "<p><b>Anzeige:</b> Papermind kann Sicherungen auf dem Host nicht sehen. Bestätige sie deshalb selbst.</p></details>" : "") +
       '<button type="button" class="primary" data-done>Sicherung ist eingerichtet</button>') + "</div>";
   target.querySelector("[data-done]").onclick = () => hideTodo(backupSetup.hide, !done);
-  for (const button of target.querySelectorAll("[data-host]")) button.onclick = () => {
-    backupHost = button.dataset.host === backupHost ? "" : button.dataset.host;
-    backupGuide(box);
-    target.querySelector('[data-host="' + button.dataset.host + '"]').focus();
-  };
+  chooseHost(target, host => { backupHost = host === backupHost ? "" : host; backupGuide(box); });
+}
+
+const checkResult = "<li>Steht dort zum Beispiel <b>14 Dokumente geprüft</b>, ist alles in Ordnung. Der Papierkorb zählt mit.</li>" +
+  "<li>Steht dort etwas anderes, lösche nichts. Vergleiche das Archiv mit deiner letzten Sicherung.</li></ol>";
+const dockerCheck = "<pre>docker compose exec papermind .venv/bin/python -m archiv verify</pre></li>" + checkResult;
+const checkHosts = {
+  proxmox: ["Proxmox",
+    "<ol><li>Öffne Proxmox. Klicke links auf den Container mit Papermind, dann auf <b>Console</b> (Konsole).</li>" +
+    "<li>Melde dich als <b>root</b> an und gib das ein:" +
+    "<pre>cd /opt/papermind-lxc && runuser -u papermind-app -- env ARCHIV_HOME=/var/lib/papermind-lxc/data .venv/bin/python -B -m archiv verify</pre></li>" + checkResult],
+  pi: ["Raspberry Pi",
+    "<ol><li>Öffne auf dem Pi ein Terminal im Ordner <code>Papermind</code>.</li><li>Gib das ein:" + dockerCheck],
+  docker: ["Docker",
+    "<ol><li>Öffne auf dem Host ein Terminal im Ordner <code>Papermind</code>.</li><li>Gib das ein:" + dockerCheck],
+};
+let checkHost = "";
+// Shown while no separate service checks the archive.
+function securityGuide() {
+  const target = $("securityGuide");
+  if (target.firstElementChild?.dataset.guide === "check" + checkHost) return;
+  const [name, steps] = checkHosts[checkHost] || [];
+  target.innerHTML = '<div class="guide" data-guide="check' + checkHost + '">' +
+    "<p><strong>Deine Dokumente werden nicht automatisch geprüft.</strong></p>" +
+    "<p>Das ist kein Fehler. Papermind funktioniert auch ohne. Du kannst selbst nachsehen, ob alle Dokumente noch unverändert sind.</p>" +
+    hostButtons(checkHosts, checkHost) +
+    (name ? "<h3>So prüfst du mit " + name + "</h3>" + steps : "") + "</div>";
+  chooseHost(target, host => { checkHost = host === checkHost ? "" : host; securityGuide(); });
 }
