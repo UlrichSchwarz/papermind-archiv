@@ -100,6 +100,7 @@
 <div class="tile" data-tile="updates"><button id="updateBox" class="box monitor" type="button" aria-controls="updatePanel" aria-expanded="false">
 <span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6m-10 8v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg>Updates</span>
 <strong id="updateTitle">v{% include "version.html" %}</strong><small id="updateNote">Installierte Version</small>
+<progress id="updateBar" max="5" aria-label="Fortschritt des Updates" hidden></progress>
 </button></div>
 <section class="box monitorPanel" id="updatePanel" aria-label="Updateverlauf" hidden>
 <h2>Updates</h2><div id="updateDetails"></div>

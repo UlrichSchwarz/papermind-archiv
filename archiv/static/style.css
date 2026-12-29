@@ -1233,17 +1233,18 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #progress>progress,#progress>small {grid-column:1/-1;min-width:0}
 #progressNow {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #progressLater:empty {display:none}
-#progress progress,#statusBar {appearance:none;display:block;width:100%;height:8px;border:none;border-radius:8px;overflow:hidden;background:#272933}
+#progress progress,#statusBar,#updateBar {appearance:none;display:block;width:100%;height:8px;border:none;border-radius:8px;overflow:hidden;background:#272933}
 #statusBar {height:5px;margin-top:8px}
-#statusBar[hidden] {display:none}
-:is(#progress progress,#statusBar)::-webkit-progress-bar {background:#272933}
-:is(#progress progress,#statusBar)::-webkit-progress-value {background:linear-gradient(95deg,#8676fa,#6ecdf8);border-radius:8px}
-:is(#progress progress,#statusBar)::-moz-progress-bar {background:#72d1fc}
+#updateBar {margin-top:10px;animation:pulse 1.6s ease-in-out infinite}
+#statusBar[hidden],#updateBar[hidden] {display:none}
+:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-bar {background:#272933}
+:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-value {background:linear-gradient(95deg,#8676fa,#6ecdf8);border-radius:8px}
+:is(#progress progress,#statusBar,#updateBar)::-moz-progress-bar {background:#72d1fc}
 .spinner {width:18px;height:18px;border:3px solid #35374a;border-top-color:var(--cyan);border-radius:50%;animation:spin 1s linear infinite}
 .status.busy .dot {animation:pulse 1.6s ease-in-out infinite}
 @keyframes spin {to {transform:rotate(1turn)}}
 @keyframes pulse {50% {opacity:.35}}
-@media(prefers-reduced-motion:reduce) {.spinner,.status.busy .dot {animation:none}}
+@media(prefers-reduced-motion:reduce) {.spinner,.status.busy .dot,#updateBar {animation:none}}
 @media(max-width:600px) {
   #progress {grid-template-columns:auto minmax(0,1fr)}
   #progressCount {grid-column:1/-1;text-align:left}

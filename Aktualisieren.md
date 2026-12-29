@@ -54,7 +54,7 @@ git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git /root/
 bash /root/papermind-neu/install.sh --update
 ```
 
-Das dauert einige Minuten. Bei „Neue Version wird vorbereitet“ passiert länger nichts Sichtbares. Lass das Fenster offen.
+Das dauert einige Minuten. Bei „Neue Version wird vorbereitet“ passiert länger nichts Sichtbares: Papermind lädt Programmpakete und baut die neue Version. Danach beginnt es keine neuen Dokumente mehr und wartet bis zu 15 Minuten, bis das laufende fertig ist. Die übrigen kommen nach dem Update dran. Lass das Fenster offen.
 
 **Geschafft**, wenn eine Zeile wie diese erscheint:
 
@@ -87,7 +87,7 @@ Startet die neue Version nicht, stellt das Update die vorherige samt Datenbank v
 | „Es gibt nichts zu tun“ | Papermind ist schon auf diesem Stand. |
 | „Hier ist kein Papermind installiert …“ | Du bist im falschen LXC oder noch auf dem Proxmox-Host, oder Papermind wurde anders eingerichtet. |
 | „Debian 13 mit systemd erforderlich.“ | Du bist im falschen LXC oder noch auf dem Proxmox-Host. |
-| „Papermind verarbeitet gerade Dokumente …“ | Warten, bis der Eingang fertig ist, dann den Block aus Schritt 3 erneut einfügen. |
+| „Papermind verarbeitet gerade Dokumente …“ oder „Das laufende Dokument … nicht rechtzeitig fertig“ | Warten, bis links „Papermind bereit“ steht, dann den Block aus Schritt 3 erneut einfügen. |
 | „Zu wenig freier Speicherplatz …“ | In Proxmox unter **Resources** die Root Disk vergrößern, dann erneut versuchen. |
 | „Die neue Version ließ sich nicht vorbereiten …“ | Es wurde nichts geändert. Den Grund zeigt `tail -n 30 /var/lib/papermind-update/protokoll`. Oft fehlt nur kurz die Internetverbindung. |
 | „Die neue Version ist nicht sauber gestartet. Die vorherige läuft wieder.“ | Du kannst normal weiterarbeiten. Bitte [melde den Fehler](https://github.com/UlrichSchwarz/papermind-archiv/issues), aber ohne Namen und Inhalte deiner Dokumente. |

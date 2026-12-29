@@ -28,6 +28,7 @@ from . import filters, intake, kinds, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .inbox import Inbox
+from .pause import updating
 from .processing import AI_REVIEW, REPEATED, version_warning, worker
 from .scanner import waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
@@ -830,7 +831,8 @@ def make_app(archive=None, start=True):
     @app.get("/api/progress")
     def progress():
         with store.connect() as db:
-            return store.progress.report(db)
+            report = store.progress.report(db)
+        return report | {"paused": True} if updating() else report
 
     @app.get("/api/integrity")
     def integrity_status():
