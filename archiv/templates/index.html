@@ -3,7 +3,7 @@
 <meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
-<script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script>
+<script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script>
 <script defer src="/static/gallery.js"></script>
 <script defer src="/static/why.js"></script>
 </head>
@@ -153,10 +153,7 @@
 <label>Tag<input list="tags" name="tag" placeholder="Alle"></label><button type="reset">Zurücksetzen</button>
 </div>
 </form>
-<section id="inboxWhy" class="box" aria-label="Warum Dokumente im Eingang liegen" hidden>
-<p id="whyText"></p>
-<details><summary>Warum liegen diese Dokumente hier?</summary><div id="whyDetails"></div></details>
-</section>
+<div id="inboxWhy" class="box row" hidden><p id="whyText"></p><button type="button" id="whyOpen">Warum liegen diese Dokumente hier?</button></div>
 <div id="sheetHint" class="box row" hidden><div><strong id="sheetTitle"></strong><small id="sheetInfo"></small></div><button type="button" id="sheetOpen">Blätter zuordnen</button></div>
 <div id="problems" class="warning" hidden></div><section id="galleryPanel" hidden>
 <div class="row"><strong id="galleryCount" aria-live="polite"></strong><div class="inline"><button id="galleryPrev">Zurück</button><button id="galleryNext">Weiter</button></div></div>
@@ -170,6 +167,7 @@
 </section>
 <div class="stage">
 <section class="box results"><div class="row pad"><h2><span class="diamond">◇</span> <span id="listTitle">Zuletzt abgelegt</span></h2><span class="muted" id="total"></span></div>
+<div id="inboxTools" class="inline"><button type="button" id="repeatInbox" title="Text und Angaben aus den Originalen neu lesen" hidden>Erkennung für alle wiederholen</button><button type="button" id="fileInbox" title="Alles mit den erkannten Angaben ablegen" hidden>Alle ohne Prüfung übernehmen</button></div>
 <div id="list" aria-live="polite"></div><div class="row" id="paging" hidden><button id="prev">Zurück</button><button id="next">Weiter</button></div></section>
 <section class="box detail" id="detail" aria-label="Dokumentansicht"></section>
 </div>

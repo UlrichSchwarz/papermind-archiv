@@ -20,7 +20,8 @@ async function inboxWhy(c) {
   $("whyText").textContent = ai || rules
     ? "Hier liegt nur, was noch nicht abgelegt ist. Was Papermind sicher einordnen kann, legt es selbst ab. Den Rest prüfst du kurz und bestätigst ihn."
     : "Hier liegt alles, was noch nicht abgelegt ist. Jedes neue Dokument wartet, bis du es kurz geprüft und bestätigt hast.";
-  $("whyDetails").innerHTML =
+  $("whyOpen").onclick = () => {
+    show("Warum liegen diese Dokumente hier?", '<div class="whyDetails">' +
     (reasons.length
       ? "<h3>Gründe im Moment</h3><ul>" + reasons.map(r => '<li><strong class="whyCount">' + r.count + "</strong><div><strong>" +
         esc(r.title) + "</strong><small>" + esc(r.why + " " + r.step) + "</small></div></li>").join("") + "</ul>" +
@@ -35,7 +36,8 @@ async function inboxWhy(c) {
       ? plural(rules, "Regel legt", "Regeln legen") + " ohne Rückfrage ab"
       : "Bisher legt keine Regel ohne Rückfrage ab. Das geht") +
     ", wenn Absender, Typ und Datum erkannt sind und es keine Warnung gibt.</p>" +
-    '<button type="button" id="whyRules">Ablageregeln öffnen</button>';
-  $("whyRules").onclick = () => openSettings("ruleConfig");
+    '<button type="button" id="whyRules">Ablageregeln öffnen</button></div>');
+    $("whyRules").onclick = () => { if (mayLeave()) openSettings("ruleConfig"); };
+  };
   $("inboxWhy").hidden = false;
 }
