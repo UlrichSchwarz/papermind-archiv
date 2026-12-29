@@ -1,8 +1,10 @@
-"""Ask the owner's own AI service for a title, a type, a summary and tags.
+"""Ask an AI service for a title, a type, a summary and tags.
 
 Any service with the usual chat interface will do. Papermind sends its own instructions with
 every document, so nothing has to be prepared there. The answer is only a proposal: refile.py
 compares it with the text before anything is filed.
+
+Documents stay in the owner's network unless they choose an online service and agree to it.
 """
 
 import http.client
@@ -27,6 +29,8 @@ SETTING = "local_ai_service"
 # About two thirds of this fit into a small context of 4096 tokens together with the answer.
 MAX_TEXT = 6600
 EXCERPT = 4400
+# Thoughts count as well. Too little leaves no room for the answer.
+ONLINE_TOKENS = 6000
 MAX_REPLY = 1024 * 1024
 POLL = 5
 RETRY = 300
@@ -101,19 +105,24 @@ class BadAnswer(Exception):
 
 class Service(Contract):
     active: bool = Field(default=False, strict=True)
+    # Before the address, its check depends on it.
+    online: bool = Field(default=False, strict=True)
+    # The owner knows that texts leave the network for this address.
+    agreed: bool = Field(default=False, strict=True)
     address: str = Field(default="", max_length=300)
     model: str = Field(default="", max_length=200)
     key: str = Field(default="", max_length=500)
 
     @field_validator("address")
     @classmethod
-    def base(cls, value):
+    def base(cls, value, info):
         """People copy the address with or without the path of the interface."""
         value = value.strip()
+        online = info.data.get("online")
         if not value:
             return ""
         if "://" not in value:
-            value = "http://" + value
+            value = ("https://" if online else "http://") + value
         try:
             url = urlsplit(value)
             port = url.port
@@ -133,6 +142,8 @@ class Service(Contract):
                 "Bitte gib die Adresse so an: http://192.168.1.20:11434. Zugangsdaten gehören "
                 "nicht hinein."
             )
+        if online and url.scheme != "https":
+            raise ValueError("Eine Online-KI braucht eine Adresse mit https://.")
         host = f"[{host}]" if ":" in host else host
         path = re.sub(r"/v1(?:/chat/completions|/models)?/?$", "", url.path).rstrip("/")
         return f"{url.scheme}://{host}{f':{port}' if port else ''}{path}"
@@ -144,6 +155,11 @@ class Service(Contract):
         if not value.isprintable() or not value.isascii():
             raise ValueError("Modell und Schlüssel dürfen nur einfache Zeichen enthalten.")
         return value
+
+    @property
+    def place(self):
+        """The computer that gets the texts, if it is not the owner's."""
+        return urlsplit(self.address).hostname or "" if self.online else ""
 
     @classmethod
     def load(cls, db):
@@ -157,16 +173,25 @@ class Service(Contract):
         )
 
 
-def local_address(host, port):
+def checked_address(host, port, online=False):
     """Private documents stay in the owner's network, even if the address has a typo."""
     try:
         found = {r[4][0] for r in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
     except (OSError, UnicodeError):
-        raise Unavailable(f"Den Rechner „{host}“ gibt es im Netzwerk nicht.") from None
+        raise Unavailable(
+            f"Papermind findet „{host}“ nicht. Prüfe Adresse und Internetverbindung."
+            if online
+            else f"Den Rechner „{host}“ gibt es im Netzwerk nicht."
+        ) from None
     for value in found:
         ip = ipaddress.ip_address(value.split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        if not ip.is_loopback and (
+        if online:
+            if not ip.is_global or ip.is_multicast:
+                raise Unavailable(
+                    "Diese Adresse liegt nicht im Internet. Wähle „KI im eigenen Netzwerk“."
+                )
+        elif not ip.is_loopback and (
             not (ip.is_private or ip.version == 4 and ip in TAILSCALE)
             or ip.is_link_local
             or ip.is_unspecified
@@ -174,20 +199,20 @@ def local_address(host, port):
             or ip.is_reserved
         ):
             raise Unavailable(
-                "Diese Adresse liegt nicht in deinem eigenen Netzwerk. Papermind schickt "
-                "Dokumente nur an eine lokale KI."
+                "Diese Adresse liegt nicht in deinem eigenen Netzwerk. Wähle einen "
+                "Online-Anbieter, wenn du deine Dokumente dorthin schicken willst."
             )
     return min(found, key=lambda v: ":" in v)
 
 
 def call(service, path, body=None, timeout=15):
-    """No redirects and no proxy. Both could lead out of the local network."""
+    """No redirects and no proxy. Both could lead to someone else."""
     if not service.address:
         raise Unavailable("Trage zuerst die Adresse deiner KI ein.")
     url = urlsplit(service.address)
     port = url.port or (443 if url.scheme == "https" else 80)
     # The connection goes to the address just checked. A second lookup could name another one.
-    ip = local_address(url.hostname, port)
+    ip = checked_address(url.hostname, port, service.online)
     if url.scheme == "https":
         conn = http.client.HTTPSConnection(
             url.hostname, port, timeout=timeout, context=ssl.create_default_context()
@@ -201,7 +226,9 @@ def call(service, path, body=None, timeout=15):
     if service.key:
         headers["Authorization"] = "Bearer " + service.key
     offline = Unavailable(
-        "Unter dieser Adresse antwortet keine KI. Prüfe, ob sie läuft und im Netzwerk "
+        "Der Online-Anbieter ist gerade nicht erreichbar."
+        if service.online
+        else "Unter dieser Adresse antwortet keine KI. Prüfe, ob sie läuft und im Netzwerk "
         "erreichbar ist."
     )
     try:
@@ -238,7 +265,18 @@ def call(service, path, body=None, timeout=15):
         return reply.status, None
 
 
-def check_status(status):
+def check_status(status, online=False):
+    if online:
+        # None of this is the fault of a single document.
+        if status in (401, 403):
+            raise Unavailable(
+                "Der Anbieter lehnt den Zugang ab. Prüfe den Schlüssel und den Namen des Modells."
+            )
+        if status in (402, 429):
+            raise Unavailable(
+                "Beim Anbieter ist ein Limit erreicht. Papermind versucht es später wieder. Bleibt "
+                "es dabei, prüfe dort Guthaben und Ausgabengrenze."
+            )
     if status in (401, 403):
         raise Unavailable("Die KI verlangt einen gültigen Schlüssel.")
     if status in (408, 429) or status >= 500:
@@ -247,7 +285,7 @@ def check_status(status):
 
 def models(service):
     status, data = call(service, "/v1/models")
-    check_status(status)
+    check_status(status, service.online)
     try:
         names = [m["id"] for m in data["data"] if isinstance(m["id"], str)]
     except (TypeError, KeyError):
@@ -312,13 +350,21 @@ def ask(service, text, timeout):
             "json_schema": {"name": "Archiv", "strict": True, "schema": SCHEMA},
         },
     }
+    # Not every service knows this format. The instructions describe it as well.
+    extras = [("response_format",)]
+    if service.online:
+        # Long thoughts cost money and time. Some models refuse this or the other settings.
+        body |= {"max_tokens": ONLINE_TOKENS, "reasoning_effort": "low"}
+        extras = [("reasoning_effort", "temperature"), ("response_format", "max_tokens")]
     end = time.monotonic() + timeout
     status, data = call(service, "/v1/chat/completions", body, timeout)
-    if status in (400, 404, 422, 501) and end - time.monotonic() > 1:
-        # Not every service knows this format. The instructions describe it as well.
-        del body["response_format"]
+    for names in extras:
+        if status not in (400, 404, 422, 501) or end - time.monotonic() <= 1:
+            break
+        for name in names:
+            del body[name]
         status, data = call(service, "/v1/chat/completions", body, end - time.monotonic())
-    check_status(status)
+    check_status(status, service.online)
     if status != 200:
         raise Refused("Die KI nimmt die Anfrage nicht an. Prüfe, ob das Modell richtig heißt.")
     try:
@@ -379,7 +425,7 @@ class Assistant:
         """One document. Returns False if there is nothing to do."""
         with self.store.connect() as db:
             service = Service.load(db)
-            if not service.active:
+            if not service.active or service.online and not service.agreed:
                 return False
             found = self.next(db)
             if not found:
@@ -401,12 +447,14 @@ class Assistant:
             # Minutes have passed. The owner or another service may have been faster.
             now = db.execute(CANDIDATES + " AND d.id=?", (d["id"],)).fetchone()
             if now and dict(now) == d and Service.load(db) == service:
-                self.apply(db, d, answer, service.model)
+                self.apply(db, d, answer, service)
         return True
 
-    def apply(self, db, d, answer, model):
+    def apply(self, db, d, answer, service):
         doc = d["id"]
-        origin = "KI-Vorschlag · " + model
+        origin = "KI-Vorschlag · " + service.model
+        if service.online:
+            origin += " · online bei " + service.place
         kind = answer["kind"] or d["kind"]
         # Without a type of its own, the AI leaves the one from the text.
         if kind == UNCLEAR:
@@ -437,7 +485,7 @@ class Assistant:
                 self.error = str(e)
                 wait = RETRY
             except Exception:
-                logging.getLogger(__name__).exception("Lokale KI")
+                logging.getLogger(__name__).exception("KI")
                 wait = RETRY
             if wait:
                 self.wake.wait(wait)

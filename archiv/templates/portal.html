@@ -12,7 +12,7 @@
 <a href="/portal#users">Benutzer</a>
 <a href="/portal#scanner">Scannereingang</a>
 <a href="/portal#blankView">Leere Seiten</a>
-<a href="/portal#localAI">Lokale KI</a>
+<a href="/portal#localAI">KI</a>
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>
@@ -189,22 +189,32 @@
 </form>
 </section>
 <section id="localAI" hidden>
-<h1>Lokale KI</h1>
+<h1>KI</h1>
 <p>Dein lokaler Assistent soll im Archiv suchen? <a href="/portal#agents">Agent anbinden</a></p>
-<p>Papermind kann deine eigene KI nach Titel, Typ, Zusammenfassung und Tags fragen. Es bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. An deiner KI musst du nichts einrichten.</p>
+<p>Papermind kann eine KI nach Titel, Typ, Zusammenfassung und Tags fragen. Es bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. An der KI musst du nichts einrichten.</p>
 <form id="aiService" class="box editor" hidden method="post" autocomplete="off">
 <h2>Verbindung</h2>
+<label>Wo läuft die KI?<select name="provider">
+<option value="local">KI im eigenen Netzwerk</option>
+<option value="hetzner">Online: Hetzner</option>
+<option value="other">Online: anderer Anbieter</option>
+</select></label>
 <div class="fields">
 <label>Adresse<input name="address" maxlength="300" placeholder="http://192.168.1.20:11434" autocapitalize="none" spellcheck="false" aria-describedby="aiAddressHint"></label>
 <label>Modell<input name="model" maxlength="200" list="aiModels" autocapitalize="none" spellcheck="false" aria-describedby="aiModelHint"></label>
 </div>
 <datalist id="aiModels"></datalist>
-<small id="aiAddressHint">Geeignet sind Programme mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. Die Adresse muss in deinem eigenen Netzwerk liegen.</small>
+<small id="aiAddressHint"></small>
 <small id="aiModelHint">Mit „Verbindung prüfen“ liest Papermind die vorhandenen Modelle aus.</small>
 <label>Schlüssel<input type="password" name="key" maxlength="500" autocomplete="new-password" aria-describedby="aiKeyHint"></label>
 <small id="aiKeyHint"></small>
+<div id="aiOnline" class="rulePreview" hidden>
+<p><strong>Achtung: Die Texte deiner Dokumente verlassen das eigene Netzwerk.</strong></p>
+<p>Papermind schickt den erkannten Text jedes neuen Dokuments verschlüsselt an <strong id="aiPlace"></strong>, bei langen Dokumenten einen Auszug. Darin können Namen, Kontonummern oder Gesundheitsangaben stehen. Das Original wird nicht verschickt. Jede Anfrage kann beim Anbieter Geld kosten.</p>
+<label class="check"><input type="checkbox" name="agreed"> Ich bin damit einverstanden</label>
+</div>
 <label class="check"><input type="checkbox" name="active"> Neue Dokumente von dieser KI einordnen lassen</label>
-<small>Das gilt auch für unbearbeitete Dokumente im Eingang, zu denen es noch keinen KI-Vorschlag gibt. Papermind schickt dafür den erkannten Text an deine KI, bei langen Dokumenten einen Auszug.</small>
+<small>Das gilt auch für unbearbeitete Dokumente im Eingang, zu denen es noch keinen KI-Vorschlag gibt. Papermind schickt dafür den erkannten Text an die KI, bei langen Dokumenten einen Auszug.</small>
 <footer><button class="primary">Speichern</button><button type="button" id="aiTest">Verbindung prüfen</button></footer>
 <p id="aiServiceStatus" role="status"></p>
 </form>

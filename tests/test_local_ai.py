@@ -196,10 +196,10 @@ def test_slow_service(store, ai, monkeypatch):
 def test_only_the_own_network(monkeypatch, ip, allowed):
     monkeypatch.setattr(local_ai.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 80))])
     if allowed:
-        assert local_ai.local_address("ki", 80) == ip
+        assert local_ai.checked_address("ki", 80) == ip
     else:
         with pytest.raises(Unavailable, match="eigenen Netzwerk"):
-            local_ai.local_address("ki", 80)
+            local_ai.checked_address("ki", 80)
 
 
 @pytest.mark.parametrize(
@@ -255,7 +255,8 @@ def test_settings(store, ai):
     set_password(store, ADMIN_PASSWORD)
     admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
     url = "/portal/ai-service"
-    assert admin.get(url).json()["settings"] == {"active": False, "address": "", "model": ""}
+    empty = {"active": False, "online": False, "agreed": False, "address": "", "model": ""}
+    assert admin.get(url).json()["settings"] == empty
     assert admin.put(url, json={"active": True}).status_code == 400
     r = admin.put(url, json={"address": "http://a:b@ki"})
     assert r.status_code == 400 and "Zugangsdaten" in r.json()["detail"]
@@ -277,3 +278,100 @@ def test_settings(store, ai):
     assert admin.post(url + "/test", json={"address": "8.8.8.8"}).status_code == 400
     page = admin.get("/portal").text
     assert 'id="aiService"' in page
+
+
+HETZNER = "https://inference.hetzner.com"
+
+
+@pytest.fixture
+def online(monkeypatch):
+    """What an online service gets, and what it answers."""
+    replies, seen = [], []
+
+    def call(service, path, body=None, timeout=15):
+        seen.append(json.loads(json.dumps(body)))
+        return replies.pop(0)
+
+    monkeypatch.setattr(local_ai, "call", call)
+    return replies, seen
+
+
+def rent(store, **more):
+    with store.connect(True) as db:
+        data = {"active": True, "online": True, "agreed": True, "address": HETZNER, "model": "m"}
+        Service(**data | more).save(db)
+
+
+GOOD = 200, {"choices": [{"message": {"content": json.dumps(ANSWER)}}]}
+
+
+def test_online_only_with_consent(store, online):
+    replies, seen = online
+    doc = add(store)
+    rent(store, agreed=False)
+    assert not Assistant(store).step() and not seen
+    rent(store)
+    replies.append(GOOD)
+    assert Assistant(store).step()
+    assert seen[0]["reasoning_effort"] == "low" and seen[0]["max_tokens"] > 1500
+    assert "inference.hetzner.com" in store.detail(doc)["summary_source"]
+
+
+def test_online_service_that_knows_less(store, online):
+    replies, seen = online
+    add(store)
+    rent(store)
+    replies.extend([(400, None), (422, None), GOOD])
+    assert Assistant(store).step()
+    assert "response_format" in seen[1] and "temperature" not in seen[1]
+    assert set(seen[2]) == {"model", "messages", "stream"}
+
+
+@pytest.mark.parametrize("status,reason", [(401, "Schlüssel"), (402, "Limit"), (429, "Limit")])
+def test_online_limits_are_not_the_fault_of_a_document(store, online, status, reason):
+    replies, _ = online
+    add(store)
+    rent(store)
+    assistant = Assistant(store)
+    for _ in range(3):
+        replies.append((status, None))
+        with pytest.raises(Unavailable, match=reason):
+            assistant.step()
+    replies.append(GOOD)
+    assert assistant.step()
+
+
+def test_online_addresses(monkeypatch):
+    assert Service(online=True, address="inference.hetzner.com/v1").address == HETZNER
+    with pytest.raises(ValidationError, match="https"):
+        Service(online=True, address="http://inference.hetzner.com")
+    for ip, allowed in [
+        ("8.8.8.8", True),
+        ("2001:4860:4860::8888", True),
+        ("192.168.1.20", False),
+        ("127.0.0.1", False),
+        ("169.254.169.254", False),
+        ("::ffff:10.0.0.5", False),
+    ]:
+        found = [(0, 0, 0, "", (ip, 443))]
+        monkeypatch.setattr(local_ai.socket, "getaddrinfo", lambda *a, found=found, **k: found)
+        if allowed:
+            assert local_ai.checked_address("ki", 443, True) == ip
+        else:
+            with pytest.raises(Unavailable, match="nicht im Internet"):
+                local_ai.checked_address("ki", 443, True)
+
+
+def test_online_settings(store):
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = "/portal/ai-service"
+    data = {"active": True, "online": True, "address": HETZNER, "model": "m", "key": "geheim"}
+    r = admin.put(url, json=data)
+    assert r.status_code == 400 and "inference.hetzner.com" in r.json()["detail"]
+    assert admin.put(url, json=data | {"active": False}).status_code == 200
+    r = admin.put(url, json=data | {"agreed": True})
+    assert r.json()["settings"]["agreed"] and "geheim" not in r.text
+    with store.connect() as db:
+        log = [tuple(r) for r in db.execute("SELECT * FROM events WHERE action='KI geändert'")]
+    assert "online bei inference.hetzner.com" in str(log) and "geheim" not in str(log)
