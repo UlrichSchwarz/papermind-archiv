@@ -1409,6 +1409,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.29.0":"Du kannst jetzt deine eigene KI direkt verbinden, zum Beispiel Ollama, LM Studio oder llama.cpp. Trage unter Einstellungen → Lokale KI Adresse und Modell ein. Papermind bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. Ein bereits eingerichteter KI-Dienst arbeitet unverändert weiter.",
   "0.28.2":"Papermind erkennt mehr Dokumenttypen selbst an der Überschrift, zum Beispiel Lieferschein, Befund oder Bescheinigung. Rät die KI einen Typ, der im Text nirgends vorkommt, berichtigt Papermind ihn, wenn der Text einen anderen klar belegt. Das gilt für jede KI, an ihr musst du nichts ändern.",
   "0.28.1":"Papermind bewertet wartende Dokumente neu, nach dem Update und nach jeder erneuten Erkennung. Klare Fälle legt es selbst ab. Lohnabrechnungen erkennt es jetzt am Text, und Tags der KI bleiben beim erneuten Erkennen erhalten.",
   "0.28.0":"Bei einem Update zeigt ein Balken jeden Schritt bis zum Neustart und erklärt, warum er länger dauern kann. Wartende Dokumente halten das Update nicht mehr auf: Papermind macht das laufende fertig und die übrigen nach dem Update.",

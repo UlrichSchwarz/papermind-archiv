@@ -742,7 +742,54 @@ async function loadAI(){
   setAI(settings);
   aiForm.hidden=false;
 }
+const aiService=byId("aiService");
+function setAIService(saved){
+  const {address,model,active,key}=aiService.elements;
+  address.value=saved.settings.address;
+  model.value=saved.settings.model;
+  active.checked=saved.settings.active;
+  key.value="";
+  key.placeholder=saved.key?"Gespeichert":"";
+  byId("aiKeyHint").textContent=saved.key?
+    "Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein.":
+    "Nur nötig, wenn deine KI einen verlangt.";
+  byId("aiServiceStatus").textContent=!saved.settings.active?"":saved.error||
+    (saved.answered?"Letzte Antwort der KI: "+new Date(saved.answered*1000).toLocaleString("de-DE")+".":"Eingeschaltet. Bisher gab es seit dem Start keine Anfrage.");
+}
+async function loadAIService(){
+  aiService.hidden=true;
+  setAIService(await api("/portal/ai-service"));
+  aiService.hidden=false;
+}
+function aiServiceInput(){
+  const {address,model,active,key}=aiService.elements;
+  return {address:address.value,model:model.value,active:active.checked,...(key.value?{key:key.value}:{})};
+}
 if(aiForm){
+  handle(byId("aiTest"),"click",async()=>{
+    const button=byId("aiTest"),status=byId("aiServiceStatus");
+    button.disabled=true;
+    status.textContent="Papermind fragt die KI …";
+    try{
+      const {address,models}=await api("/portal/ai-service/test","POST",aiServiceInput());
+      aiService.elements.address.value=address;
+      byId("aiModels").replaceChildren(...models.map(name=>new Option(name,name)));
+      const model=aiService.elements.model;
+      if(!model.value&&models.length===1)model.value=models[0];
+      status.textContent=!models.length?"Die KI antwortet, hat aber noch kein Modell geladen.":
+        model.value&&!models.includes(model.value)?"Die KI antwortet, kennt dieses Modell aber nicht. Vorhanden: "+models.join(", "):
+        "Die Verbindung steht. Vorhandene Modelle: "+models.join(", ");
+    }catch(error){status.textContent="";throw error}
+    finally{button.disabled=false}
+  });
+  handle(aiService,"submit",async()=>{
+    const button=aiService.querySelector(".primary");
+    button.disabled=true;
+    try{
+      setAIService(await api("/portal/ai-service","PUT",aiServiceInput()));
+      byId("aiServiceStatus").textContent="Gespeichert.";
+    }finally{button.disabled=false}
+  });
   aiForm.oninput=showAI;
   byId("aiApply").onclick=()=>{
     const {profile,size,minutes}=aiForm.elements;
@@ -798,7 +845,7 @@ async function navigate(){
   if(target==="scanner")await loadScanner(true);
   if(target==="agents")await loadAgents();
   else clearKey();
-  if(target==="localAI")await loadAI();
+  if(target==="localAI")await Promise.all([loadAI(),loadAIService()]);
   if(target==="mail")await listMail();
   if(target==="rightsView")await load();
 }

@@ -142,7 +142,10 @@ def broken(source, v, code):
     old = (folder / "archiv/templates/version.html").read_text().strip()
     for name in ("archiv/templates/version.html", "pyproject.toml", "uv.lock"):
         path = folder / name
-        path.write_text(path.read_text().replace(old, v))
+        # Only the first one is ours. A package in uv.lock can have the same version number.
+        text = path.read_text()
+        own = text.index('name = "dokumentenarchiv"') if name == "uv.lock" else 0
+        path.write_text(text[:own] + text[own:].replace(old, v, 1))
     path = folder / "portable/setup.py"
     path.write_text(path.read_text().replace("def main():\n", "def main():\n" + code, 1))
     return folder
