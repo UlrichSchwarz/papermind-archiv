@@ -1164,3 +1164,11 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .twinBox p strong {font-size:32px;line-height:1.2;letter-spacing:-.03em;margin-right:6px}
 .twinBox[data-state=open] p strong {color:var(--amber)}
 .twinBox small {display:block;margin-top:2px;font-size:14px}
+.kindList {max-height:52dvh;overflow:auto}
+.kindList .thumb {flex:none;width:58px;height:74px;object-fit:cover;object-position:top;border-radius:6px}
+.kindList .entry span {min-width:0;overflow-wrap:anywhere}
+.kindList strong {color:var(--type)}
+#inboxTools {flex-wrap:wrap;padding:0 18px 12px}
+#inboxTools:not(:has(button:not([hidden]))) {display:none}
+#modalBody .fileChoice {flex-wrap:wrap;margin-top:16px}
+.kindFooter {display:flex;justify-content:flex-end}
