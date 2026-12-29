@@ -177,6 +177,7 @@ async function info() {
     .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
     .join("");
   sheetHint(c);
+  inboxWhy(c);
   $("count").textContent = c.inbox + c.problems.length;
   $("count").hidden = !c.inbox && !c.problems.length;
   $("review").hidden = view === "inbox" || (!c.inbox && !c.problems.length);
@@ -187,6 +188,7 @@ async function info() {
         (c.inbox + c.problems.length) +
         " zur Prüfung</span>"
       : " · Alles abgelegt");
+  if (view === "inbox") inboxSummary(c);
   $("summaries").hidden = !c.summaries;
   $("summaries").setAttribute("aria-pressed", view === "summaries");
   $("photos").hidden = !c.photos;
@@ -1343,6 +1345,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
   "0.23.0":"Beim Zuordnen führst du jeden Vorschlag direkt zu einem Dokument zusammen. Blätter lassen sich dabei auch drehen.",
   "0.22.1":"„Einstellungen → Scannereingang“ erklärt jetzt, dass Freigaben und Ordner vorher angelegt werden müssen, und wie das geht.",
   "0.22.0":"Papermind holt Scans jetzt selbst aus einem Ordner ab. Unter „Einstellungen → Scannereingang“ nimmst du den Standardordner oder gibst einen eigenen Pfad an.",

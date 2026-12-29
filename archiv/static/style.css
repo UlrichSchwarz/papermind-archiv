@@ -1164,3 +1164,16 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .twinBox p strong {font-size:32px;line-height:1.2;letter-spacing:-.03em;margin-right:6px}
 .twinBox[data-state=open] p strong {color:var(--amber)}
 .twinBox small {display:block;margin-top:2px;font-size:14px}
+
+/* Warum im Eingang */
+#inboxWhy {padding:14px 16px;margin:16px 0}
+#inboxWhy[hidden] {display:none}
+#inboxWhy p {margin:0;line-height:1.5}
+#inboxWhy details {margin-top:8px}
+#inboxWhy summary {cursor:pointer;color:var(--cyan);font-weight:500}
+#inboxWhy h3 {margin:18px 0 6px}
+#inboxWhy ul {list-style:none;margin:0 0 8px;padding:0}
+#inboxWhy li {display:flex;gap:14px;padding:8px 0;border-top:1px solid var(--stroke)}
+#inboxWhy small {display:block;margin-top:2px}
+#inboxWhy .whyCount {flex:none;min-width:36px;text-align:right;color:var(--amber)}
+#whyDetails>p {margin-bottom:8px}
