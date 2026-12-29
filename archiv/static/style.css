@@ -1210,3 +1210,18 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
   .checkActions {position:sticky;bottom:0;flex-wrap:nowrap;padding:6px 0;background:var(--panel)}
   .checkActions button {padding-inline:12px;font-size:14px;white-space:nowrap}
 }
+
+/* Warum im Eingang */
+#inboxWhy {padding:10px 16px;margin:16px 0;gap:12px;flex-wrap:wrap}
+#inboxWhy[hidden] {display:none}
+#inboxWhy p {flex:1 1 320px;margin:0;line-height:1.45}
+.whyDetails h3 {margin:18px 0 6px}
+.whyDetails ul {list-style:none;margin:0 0 8px;padding:0}
+.whyDetails li {display:flex;gap:14px;padding:8px 0;border-top:1px solid var(--stroke)}
+.whyDetails small {display:block;margin-top:2px}
+.whyDetails .whyCount {flex:none;min-width:36px;text-align:right;color:var(--amber)}
+.whyDetails p {margin:0 0 8px;line-height:1.5}
+@media(min-width:1051px) and (min-height:600px) {
+  main:has(.stage:not([hidden])>.checking) #inboxWhy {margin:0 0 12px;padding:6px 14px}
+  main:has(.stage:not([hidden])>.checking) #inboxWhy button {min-height:36px;padding:5px 12px}
+}

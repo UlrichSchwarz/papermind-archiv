@@ -177,6 +177,7 @@ async function info() {
     .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
     .join("");
   sheetHint(c);
+  inboxWhy(c);
   $("repeatInbox").hidden = view !== "inbox" || !c.repeatable;
   $("fileInbox").hidden = view !== "inbox" || !c.ready;
   $("count").textContent = c.inbox + c.problems.length;
@@ -189,6 +190,7 @@ async function info() {
         (c.inbox + c.problems.length) +
         " zur Prüfung</span>"
       : " · Alles abgelegt");
+  if (view === "inbox") inboxSummary(c);
   $("summaries").hidden = !c.summaries;
   $("summaries").setAttribute("aria-pressed", view === "summaries");
   $("photos").hidden = !c.photos;
@@ -1407,6 +1409,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
   "0.25.1":"Dauert die Texterkennung zu lange, zeigt Papermind die Seiten trotzdem an. Du kannst das Dokument ansehen und ablegen, auch wenn der Text fehlt.",
   "0.25.0":"„Angaben prüfen“ passt am Computer auf einen Bildschirm: links die Seite, rechts die wichtigsten Felder. Alles Weitere ist eingeklappt.",
   "0.24.0":"Einen korrigierten Typ übernimmst du jetzt für alle ähnlichen Dokumente auf einmal. Der Knopf dafür steht beim Bearbeiten unter „Typ“. Im Eingang lässt sich die Erkennung für alle Dokumente wiederholen, und mit „Alle ohne Prüfung übernehmen“ legst du alles auf einmal ab.",

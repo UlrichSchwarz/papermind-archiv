@@ -32,7 +32,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 
 | Bereich | Was du tun kannst |
 | --- | --- |
-| Eingang | Dateien hochladen, Bearbeitungsstand verfolgen und Fehler erneut prüfen lassen. **Erkennung für alle wiederholen** liest den ganzen Eingang neu, eigene Eingaben bleiben erhalten. **Alle ohne Prüfung übernehmen** legt nach einer Rückfrage alles mit den erkannten Angaben ab, auf Wunsch nur Dokumente ohne Hinweis. Zurückgestelltes, Gesperrtes und Fehlerhaftes bleibt im Eingang. Bei offenen Fällen zeigt Papermind Ursache und nächsten Schritt. |
+| Eingang | Dateien hochladen, Bearbeitungsstand verfolgen und Fehler erneut prüfen lassen. **Erkennung für alle wiederholen** liest den ganzen Eingang neu, eigene Eingaben bleiben erhalten. **Alle ohne Prüfung übernehmen** legt nach einer Rückfrage alles mit den erkannten Angaben ab, auf Wunsch nur Dokumente ohne Hinweis. Zurückgestelltes, Gesperrtes und Fehlerhaftes bleibt im Eingang. Bei offenen Fällen zeigt Papermind Ursache und nächsten Schritt. Oben steht, warum Dokumente hier liegen und wie viele aus welchem Grund. |
 | OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. Liegt eine Seite vermutlich gedreht, ohne dass Papermind sie sicher ausrichten kann, erscheint ein Hinweis. |
 | Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Einen korrigierten Typ mit **Typ für alle ähnlichen Dokumente übernehmen** auf gleichartige Dokumente übertragen, vorher zeigt eine Liste zum Abwählen alle Treffer. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
 | Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
@@ -270,6 +270,8 @@ Das Dashboard zeigt die letzte erfolgreiche Prüfung der Schlüsselkopien auch d
    Aus der JSON-Ausgabe `keycheck` (Unix-Sekunden, falls vorhanden) und `keys_error` in den aktuellen Bericht für `/run/papermind-status/operations.json` übernehmen. Einen aktuellen Dienstfehler mit `keys_error` per logischem ODER verknüpfen. Die übrigen Felder des Berichts bleiben erhalten. Bei einem Lesefehler mit Fehlerstatus berichten. Beim Erstellen des Berichts niemals die aktuelle Uhrzeit als Ersatz für eine fehlende Bestätigung einsetzen.
 
 ## Automatische Ablage
+
+Jedes neue Dokument kommt zuerst in den Eingang. Ohne weitere Einrichtung bleibt es dort, bis du es bestätigst. Von selbst legt Papermind auf zwei Wegen ab: über eigene **Ablageregeln** mit **Ohne Rückfrage ablegen**, wenn Absender, Typ und Datum erkannt sind und keine Warnung vorliegt, und über einen lokalen KI-Dienst.
 
 Der separat eingerichtete lokale KI-Dienst kann einen Vorschlag für neue Scans und E-Mail-Importe mit dem erkannten Volltext abgleichen. Nur unberührte Eingänge mit passendem Typ und ausreichend Textbelegen werden automatisch abgelegt. Warnungen, Dublettenverdacht, unvollständiger Text und widersprüchliche Angaben bleiben zur Prüfung. Die Regeln ersetzen keine fachliche Prüfung. Entscheidungen sind im Ereignisprotokoll sichtbar. Eine reine Neuinstallation bindet keinen KI-Dienst ein.
 

@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
 <script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script>
 <script defer src="/static/gallery.js"></script>
+<script defer src="/static/why.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -152,6 +153,7 @@
 <label>Tag<input list="tags" name="tag" placeholder="Alle"></label><button type="reset">Zurücksetzen</button>
 </div>
 </form>
+<div id="inboxWhy" class="box row" hidden><p id="whyText"></p><button type="button" id="whyOpen">Warum liegen diese Dokumente hier?</button></div>
 <div id="sheetHint" class="box row" hidden><div><strong id="sheetTitle"></strong><small id="sheetInfo"></small></div><button type="button" id="sheetOpen">Blätter zuordnen</button></div>
 <div id="problems" class="warning" hidden></div><section id="galleryPanel" hidden>
 <div class="row"><strong id="galleryCount" aria-live="polite"></strong><div class="inline"><button id="galleryPrev">Zurück</button><button id="galleryNext">Weiter</button></div></div>
