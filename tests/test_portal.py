@@ -247,7 +247,12 @@ def test_container_update_search(store, tmp_path, monkeypatch):
     from archiv import dashboard, releases
     from portable import update
 
-    answers = [("99.0.0", "0" * 40), None, update.Stop("GitHub ist nicht erreichbar.")]
+    answers = [
+        ("99.0.0", "0" * 40),
+        update.Pending("Die Tests laufen noch."),
+        None,
+        update.Stop("GitHub ist nicht erreichbar."),
+    ]
     asked = []
 
     def newest(current):
@@ -273,13 +278,17 @@ def test_container_update_search(store, tmp_path, monkeypatch):
     assert asked == [found.installed]
     assert admin.post("/api/update/install").status_code == 400
     assert admin.post("/api/update/check").status_code == 200
-    assert found.report()["latest"] == found.installed
+    report = found.report()
+    assert report["latest"] == found.installed and not report["error"]
+    assert report["pending"] == "Die Tests laufen noch."
+    assert admin.post("/api/update/check").status_code == 200
+    assert found.report()["latest"] == found.installed and not found.report()["pending"]
     assert admin.post("/api/update/check").status_code == 200
     report = found.report()
     assert report["error"] == "GitHub ist nicht erreichbar." and report["checked"]
-    assert len(asked) == 3
+    assert len(asked) == 4
     # Switched off, only the button searches.
-    assert releases.Releases(automatic=False).report()["checked"] == 0 and len(asked) == 3
+    assert releases.Releases(automatic=False).report()["checked"] == 0 and len(asked) == 4
     monkeypatch.setattr(releases, "container", None)
     assert dashboard.operations(store, tmp_path / "x", tmp_path)["updates"] is None
 

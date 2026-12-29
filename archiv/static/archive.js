@@ -1409,6 +1409,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.30.1":"Gibt es eine neue Version, die sich noch nicht installieren lässt, nennt „Updates“ jetzt den Grund, zum Beispiel laufende Tests. Bisher stand dort nur „Papermind ist aktuell“.",
   "0.30.0":"Unter Einstellungen → KI kannst du jetzt auch einen Online-Anbieter einrichten, zum Beispiel Hetzner. Das ist ausgeschaltet, bis du ausdrücklich zustimmst, denn dabei verlassen die Texte deiner Dokumente das eigene Netzwerk. Eine KI im eigenen Netzwerk arbeitet unverändert weiter.",
   "0.29.0":"Du kannst jetzt deine eigene KI direkt verbinden, zum Beispiel Ollama, LM Studio oder llama.cpp. Trage unter Einstellungen → Lokale KI Adresse und Modell ein. Papermind bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. Ein bereits eingerichteter KI-Dienst arbeitet unverändert weiter.",
   "0.28.2":"Papermind erkennt mehr Dokumenttypen selbst an der Überschrift, zum Beispiel Lieferschein, Befund oder Bescheinigung. Rät die KI einen Typ, der im Text nirgends vorkommt, berichtigt Papermind ihn, wenn der Text einen anderen klar belegt. Das gilt für jede KI, an ihr musst du nichts ändern.",
@@ -1666,10 +1667,10 @@ function renderUpdates(u,current,version,stamp,line){
   const available=u.latest && newer(u.latest,current);
   const failed=["rolled-back","install-failed"].includes(last?.state);
   const box=$("updateBox");
-  box.dataset.state=busy||available?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
+  box.dataset.state=busy||available||u.pending&&!u.error&&!failed?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
   $("updateNote").textContent=running?updateLabels[last.state]:busy?"Anfrage läuft":
     available?"v"+u.latest+" ist verfügbar":failed?updateLabels[last.state]:u.error?"Suche prüfen":
-    u.checked?"Aktuell":"Noch nicht gesucht";
+    u.pending?"Neue Version noch nicht bereit":u.checked?"Aktuell":"Noch nicht gesucht";
   const installing=running || updateWish && updateAction==="install";
   drawUpdate(installing?(running?last.state:"request"):null,running?last.at:0);
   const problems=[];
@@ -1694,7 +1695,7 @@ function renderUpdates(u,current,version,stamp,line){
     "Version "+last.version+(last.state==="preflight"?" wird vorbereitet. ":" ist vorbereitet. ")+updateReasons[last.state]:
     updateLabels[last.state]+". Papermind ist gleich kurz nicht erreichbar."):
     busy?"Der Server bearbeitet die Anfrage.":
-    available?"Version "+u.latest+" ist verfügbar.":u.checked?"Papermind ist aktuell.":"Noch nicht nach einer neuen Version gesucht.";
+    available?"Version "+u.latest+" ist verfügbar.":u.pending?u.pending+" Suche später noch einmal.":u.checked?"Papermind ist aktuell.":"Noch nicht nach einer neuen Version gesucht.";
   offer.append(text);
   const button=(label,action,primary)=>{
     const b=document.createElement("button");
