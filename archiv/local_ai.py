@@ -18,6 +18,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding
 from pydantic import Field, field_validator
 
 from .contracts import Contract, LocalAI
@@ -30,8 +32,9 @@ SETTING = "local_ai_service"
 MAX_TEXT = 6600
 EXCERPT = 4400
 # Thoughts count as well. Too little leaves no room for the answer.
-ONLINE_TOKENS = 6000
+MAX_TOKENS = 6000
 MAX_REPLY = 1024 * 1024
+MAX_CERTIFICATES = 5
 POLL = 5
 RETRY = 300
 DAY = 24 * 3600
@@ -112,6 +115,28 @@ class Service(Contract):
     address: str = Field(default="", max_length=300)
     model: str = Field(default="", max_length=200)
     key: str = Field(default="", max_length=500)
+    # Public certificates in PEM form. Home networks often sign their own.
+    ca: str = Field(default="", max_length=60_000)
+
+    @field_validator("ca")
+    @classmethod
+    def certificates(cls, value):
+        if not value.strip():
+            return ""
+        if "PRIVATE KEY" in value:
+            raise ValueError(
+                "Das ist ein privater Schlüssel. Trage nur das Zertifikat ein und gib den "
+                "Schlüssel nicht weiter."
+            )
+        try:
+            found = x509.load_pem_x509_certificates(value.encode())
+        except ValueError:
+            raise ValueError(
+                "Das ist kein lesbares Zertifikat. Es beginnt mit „-----BEGIN CERTIFICATE-----“."
+            ) from None
+        if len(found) > MAX_CERTIFICATES:
+            raise ValueError(f"Mehr als {MAX_CERTIFICATES} Zertifikate sind nicht möglich.")
+        return "".join(c.public_bytes(Encoding.PEM).decode() for c in found)
 
     @field_validator("address")
     @classmethod
@@ -161,6 +186,17 @@ class Service(Contract):
         """The computer that gets the texts, if it is not the owner's."""
         return urlsplit(self.address).hostname or "" if self.online else ""
 
+    def certificate(self):
+        """What the owner needs to recognise the stored one."""
+        if not self.ca:
+            return None
+        first = x509.load_pem_x509_certificates(self.ca.encode())[0]
+        names = first.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
+        return {
+            "name": str(names[0].value) if names else "Ohne Namen",
+            "until": first.not_valid_after_utc.date().isoformat(),
+        }
+
     @classmethod
     def load(cls, db):
         row = db.execute("SELECT value FROM settings WHERE key=?", (SETTING,)).fetchone()
@@ -205,6 +241,34 @@ def checked_address(host, port, online=False):
     return min(found, key=lambda v: ":" in v)
 
 
+def trust(service):
+    """An own certificate counts only for this connection, and then nothing else does."""
+    if service.online or not service.ca:
+        return ssl.create_default_context()
+    context = ssl.create_default_context(cadata=service.ca)
+    # Also accept the certificate of the computer itself, not only that of its authority.
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    return context
+
+
+def distrust(error, service):
+    code = getattr(error, "verify_code", None)
+    if code is None:
+        return "Mit dieser Adresse kommt keine verschlüsselte Verbindung zustande."
+    if code == 10:
+        return "Das Zertifikat der KI ist abgelaufen."
+    if code in (62, 64):
+        return "Das Zertifikat der KI gilt für einen anderen Namen. Prüfe die Adresse."
+    if service.online:
+        return "Das Zertifikat des Anbieters ist nicht vertrauenswürdig."
+    return (
+        "Das eingetragene Zertifikat passt nicht zu dieser KI."
+        if service.ca
+        else "Papermind kennt das Zertifikat der KI nicht. Trage unter „Eigenes Zertifikat“ das "
+        "deiner Zertifizierungsstelle ein."
+    )
+
+
 def call(service, path, body=None, timeout=15):
     """No redirects and no proxy. Both could lead to someone else."""
     if not service.address:
@@ -215,7 +279,7 @@ def call(service, path, body=None, timeout=15):
     ip = checked_address(url.hostname, port, service.online)
     if url.scheme == "https":
         conn = http.client.HTTPSConnection(
-            url.hostname, port, timeout=timeout, context=ssl.create_default_context()
+            url.hostname, port, timeout=timeout, context=trust(service)
         )
     else:
         conn = http.client.HTTPConnection(url.hostname, port, timeout=timeout)
@@ -233,9 +297,9 @@ def call(service, path, body=None, timeout=15):
     )
     try:
         conn.connect()
-    except ssl.SSLError:
+    except ssl.SSLError as e:
         conn.close()
-        raise Unavailable("Das Zertifikat der KI ist nicht vertrauenswürdig.") from None
+        raise Unavailable(distrust(e, service)) from None
     except OSError:
         conn.close()
         raise offline from None
@@ -343,7 +407,7 @@ def ask(service, text, timeout):
         ],
         "temperature": 0.1,
         # Models that think first need room for it.
-        "max_tokens": 1500,
+        "max_tokens": MAX_TOKENS,
         "stream": False,
         "response_format": {
             "type": "json_schema",
@@ -351,10 +415,10 @@ def ask(service, text, timeout):
         },
     }
     # Not every service knows this format. The instructions describe it as well.
-    extras = [("response_format",)]
+    extras = [("response_format",), ("max_tokens",)]
     if service.online:
         # Long thoughts cost money and time. Some models refuse this or the other settings.
-        body |= {"max_tokens": ONLINE_TOKENS, "reasoning_effort": "low"}
+        body["reasoning_effort"] = "low"
         extras = [("reasoning_effort", "temperature"), ("response_format", "max_tokens")]
     end = time.monotonic() + timeout
     status, data = call(service, "/v1/chat/completions", body, timeout)

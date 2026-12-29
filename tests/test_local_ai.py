@@ -1,9 +1,15 @@
 import json
+import socket
+import ssl
 import threading
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import ValidationError
 from test_portal import ADMIN_PASSWORD, login
 from test_refile import work
@@ -255,7 +261,8 @@ def test_settings(store, ai):
     set_password(store, ADMIN_PASSWORD)
     admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
     url = "/portal/ai-service"
-    empty = {"active": False, "online": False, "agreed": False, "address": "", "model": ""}
+    empty = {"active": False, "online": False, "agreed": False}
+    empty |= {"address": "", "model": "", "ca": ""}
     assert admin.get(url).json()["settings"] == empty
     assert admin.put(url, json={"active": True}).status_code == 400
     r = admin.put(url, json={"address": "http://a:b@ki"})
@@ -375,3 +382,124 @@ def test_online_settings(store):
     with store.connect() as db:
         log = [tuple(r) for r in db.execute("SELECT * FROM events WHERE action='KI geändert'")]
     assert "online bei inference.hetzner.com" in str(log) and "geheim" not in str(log)
+
+
+def issue(name, signer=None, days=30, authority=False):
+    """A certificate as a home network makes it, with its key."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
+    issuer, signing_key = (signer[0].subject, signer[1]) if signer else (subject, key)
+    now = datetime.now(UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=60))
+        .not_valid_after(now + timedelta(days=days))
+        .add_extension(x509.BasicConstraints(ca=authority, path_length=None), critical=True)
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+        .sign(signing_key, hashes.SHA256())
+    )
+    return cert, key
+
+
+def pem(cert):
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def private(key):
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+
+
+def encrypt(ai, tmp_path, cert, key):
+    file = tmp_path / "server.pem"
+    file.write_text(pem(cert) + private(key))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(file)
+    ai.socket = context.wrap_socket(ai.socket, server_side=True, do_handshake_on_connect=False)
+    ai.url = ai.url.replace("http://127.0.0.1", "https://localhost")
+
+
+@pytest.fixture
+def home(monkeypatch):
+    real = socket.getaddrinfo
+    monkeypatch.setattr(
+        local_ai.socket, "getaddrinfo", lambda host, *a, **k: real("127.0.0.1", *a, **k)
+    )
+    return issue("Heimnetz CA", authority=True)
+
+
+def test_own_certificate(ai, tmp_path, home):
+    server = issue("localhost", home)
+    encrypt(ai, tmp_path, *server)
+    with pytest.raises(Unavailable, match="Eigenes Zertifikat"):
+        local_ai.models(Service(address=ai.url))
+    # The authority or the computer itself, both are what people find.
+    for cert in (home[0], server[0]):
+        service = Service(address=ai.url, ca="Text davor\n" + pem(cert))
+        assert local_ai.models(service) == ["modell-a", "modell-b"]
+    other = issue("Fremde CA", authority=True)[0]
+    with pytest.raises(Unavailable, match="passt nicht"):
+        local_ai.models(Service(address=ai.url, ca=pem(other)))
+    with pytest.raises(Unavailable, match="anderen Namen"):
+        local_ai.models(Service(address=ai.url.replace("localhost", "ki"), ca=pem(home[0])))
+
+
+def test_expired_certificate(ai, tmp_path, home):
+    encrypt(ai, tmp_path, *issue("localhost", home, days=-1))
+    with pytest.raises(Unavailable, match="abgelaufen"):
+        local_ai.models(Service(address=ai.url, ca=pem(home[0])))
+
+
+def test_plain_service_behind_https(ai, home):
+    with pytest.raises(Unavailable, match="verschlüsselte Verbindung"):
+        local_ai.models(Service(address=ai.url.replace("http:", "https:"), ca=pem(home[0])))
+
+
+def test_online_service_needs_a_public_certificate(monkeypatch, home):
+    used = []
+    real = ssl.create_default_context
+    monkeypatch.setattr(
+        local_ai.ssl, "create_default_context", lambda **k: used.append(k) or real(**k)
+    )
+    local_ai.trust(Service(online=True, address="https://ki.example", ca=pem(home[0])))
+    assert used == [{}]
+
+
+def test_certificate_settings(store, home):
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = "/portal/ai-service"
+    for bad, reason in (
+        (private(home[1]), "privater Schlüssel"),
+        (pem(home[0]) + private(home[1]), "privater Schlüssel"),
+        ("kein Zertifikat", "kein lesbares"),
+        (pem(home[0]) * 6, "Mehr als 5"),
+    ):
+        r = admin.put(url, json={"ca": bad})
+        assert r.status_code == 400 and reason in r.json()["detail"]
+    r = admin.put(url, json={"address": "https://ki", "ca": pem(home[0])}).json()
+    assert r["settings"]["ca"] == pem(home[0]) and r["certificate"]["name"] == "Heimnetz CA"
+    # Missing keeps the stored one, empty removes it.
+    assert admin.put(url, json={"address": "https://ki"}).json()["certificate"]
+    assert admin.put(url, json={"address": "https://ki", "ca": ""}).json()["certificate"] is None
+
+
+def test_small_model_refuses_long_answers(store, ai, monkeypatch):
+    seen = []
+
+    def call(service, path, body, timeout):
+        seen.append(dict(body))
+        if "max_tokens" in body:
+            return 400, {}
+        return 200, {"choices": [{"message": {"content": json.dumps(ANSWER)}}]}
+
+    monkeypatch.setattr(local_ai, "call", call)
+    assert local_ai.ask(Service(model="klein"), LETTER, 9)["title"] == ANSWER["titel"]
+    assert seen[0]["max_tokens"] == local_ai.MAX_TOKENS and len(seen) == 3

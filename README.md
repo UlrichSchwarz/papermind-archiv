@@ -96,6 +96,8 @@ Papermind kann eine KI nach Titel, Typ, Zusammenfassung und Tags fragen. Geeigne
 
 Papermind fragt die KI dann nacheinander nach jedem unbearbeiteten Dokument im Eingang, zu dem es noch keinen KI-Vorschlag gibt. Es schickt dafür den erkannten Text, bei mehr als 6600 Zeichen einen Auszug. Bei **KI im eigenen Netzwerk** sind nur Adressen im eigenen Netzwerk erlaubt. Ohne `https` läuft der Text dort unverschlüsselt. Einen Schlüssel brauchst du nur, wenn deine KI einen verlangt. Er wird in der Datenbank des Archivs gespeichert und nicht wieder angezeigt. Ein bereits getrennt eingerichteter KI-Dienst arbeitet unverändert weiter. Schalte die Verbindung hier nur ein, wenn sie ihn ersetzen soll.
 
+**Eigenes Zertifikat:** Beginnt die Adresse mit `https://` und stammt das Zertifikat aus deinem eigenen Netzwerk, klappe **Eigenes Zertifikat** auf. Wähle dort die Datei deiner Zertifizierungsstelle oder füge den Text ein, der mit `-----BEGIN CERTIFICATE-----` beginnt. Es gilt nur für die Verbindung zur KI. Der Server selbst bleibt unverändert. Trage nie einen privaten Schlüssel ein, Papermind lehnt ihn ab. Das Feld gibt es nur bei **KI im eigenen Netzwerk**.
+
 #### Online-KI, zum Beispiel Hetzner
 
 Hast du keine eigene KI, kannst du einen Online-Anbieter mit OpenAI-Schnittstelle verwenden. **Dabei verlassen die erkannten Texte deiner Dokumente das eigene Netzwerk.** Papermind schickt sie erst, wenn du dem ausdrücklich zugestimmt hast, und nur verschlüsselt. Originale und Bilder werden nicht verschickt. Für eine andere Adresse musst du neu zustimmen.

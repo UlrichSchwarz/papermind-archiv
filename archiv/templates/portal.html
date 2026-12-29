@@ -208,6 +208,12 @@
 <small id="aiModelHint">Mit „Verbindung prüfen“ liest Papermind die vorhandenen Modelle aus.</small>
 <label>Schlüssel<input type="password" name="key" maxlength="500" autocomplete="new-password" aria-describedby="aiKeyHint"></label>
 <small id="aiKeyHint"></small>
+<details id="aiCertificate"><summary>Eigenes Zertifikat</summary>
+<p>Nur nötig, wenn die Adresse mit https:// beginnt und das Zertifikat deiner KI aus deinem eigenen Netzwerk stammt. Trage das Zertifikat deiner Zertifizierungsstelle ein. Es gilt nur für die Verbindung zur KI.</p>
+<label>Zertifikatsdatei auswählen<input type="file" id="aiCertificateFile" accept=".crt,.pem,.cer,.der"></label>
+<label>Oder Text einfügen<textarea name="ca" rows="5" maxlength="60000" spellcheck="false" autocapitalize="none" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+<small id="aiCertificateHint"></small>
+</details>
 <div id="aiOnline" class="rulePreview" hidden>
 <p><strong>Achtung: Die Texte deiner Dokumente verlassen das eigene Netzwerk.</strong></p>
 <p>Papermind schickt den erkannten Text jedes neuen Dokuments verschlüsselt an <strong id="aiPlace"></strong>, bei langen Dokumenten einen Auszug. Darin können Namen, Kontonummern oder Gesundheitsangaben stehen. Das Original wird nicht verschickt. Jede Anfrage kann beim Anbieter Geld kosten.</p>
