@@ -1409,6 +1409,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.30.2":"Läuft deine KI im eigenen Netzwerk mit einem selbst ausgestellten Zertifikat, kannst du es jetzt unter Einstellungen → KI eintragen. Am Server musst du dafür nichts ändern. KI-Modelle, die vor der Antwort länger nachdenken, haben jetzt mehr Platz.",
   "0.30.1":"Gibt es eine neue Version, die sich noch nicht installieren lässt, nennt „Updates“ jetzt den Grund, zum Beispiel laufende Tests. Bisher stand dort nur „Papermind ist aktuell“.",
   "0.30.0":"Unter Einstellungen → KI kannst du jetzt auch einen Online-Anbieter einrichten, zum Beispiel Hetzner. Das ist ausgeschaltet, bis du ausdrücklich zustimmst, denn dabei verlassen die Texte deiner Dokumente das eigene Netzwerk. Eine KI im eigenen Netzwerk arbeitet unverändert weiter.",
   "0.29.0":"Du kannst jetzt deine eigene KI direkt verbinden, zum Beispiel Ollama, LM Studio oder llama.cpp. Trage unter Einstellungen → Lokale KI Adresse und Modell ein. Papermind bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. Ein bereits eingerichteter KI-Dienst arbeitet unverändert weiter.",

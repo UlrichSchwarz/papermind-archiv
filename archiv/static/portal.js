@@ -756,6 +756,7 @@ function showAIService(){
   address.placeholder=kind==="local"?"http://192.168.1.20:11434":"https://";
   byId("aiAddressHint").textContent=aiHints[kind];
   byId("aiOnline").hidden=kind==="local";
+  byId("aiCertificate").hidden=kind!=="local";
   byId("aiPlace").textContent=address.value.trim().replace(/^https?:\/\//i,"").replace(/[/:].*/,"")||"den Anbieter";
   byId("aiKeyHint").textContent=aiKeySaved?
     "Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein.":
@@ -770,6 +771,11 @@ function setAIService(saved){
   address.value=saved.settings.address;
   model.value=saved.settings.model;
   active.checked=saved.settings.active;
+  aiService.elements.ca.value=saved.settings.ca;
+  byId("aiCertificateFile").value="";
+  byId("aiCertificate").open=!!saved.certificate;
+  byId("aiCertificateHint").textContent=saved.certificate?
+    "Gespeichert: "+saved.certificate.name+", gültig bis "+saved.certificate.until.split("-").reverse().join(".")+". Zum Entfernen den Text löschen und speichern.":"";
   key.value="";
   key.placeholder=saved.key?"Gespeichert":"";
   showAIService();
@@ -784,7 +790,7 @@ async function loadAIService(){
 function aiServiceInput(){
   const {provider,agreed,address,model,active,key}=aiService.elements;
   const online=provider.value!=="local";
-  return {online,agreed:online&&agreed.checked,address:address.value,model:model.value,active:active.checked,...(key.value?{key:key.value}:{})};
+  return {online,agreed:online&&agreed.checked,address:address.value,model:model.value,active:active.checked,ca:online?"":aiService.elements.ca.value,...(key.value?{key:key.value}:{})};
 }
 if(aiForm){
   // Whoever chooses another receiver has to agree again.
@@ -800,6 +806,18 @@ if(aiForm){
   aiService.elements.address.oninput=()=>{
     aiService.elements.agreed.checked=false;
     showAIService();
+  };
+  byId("aiCertificateFile").onchange=async e=>{
+    const file=e.target.files[0],hint=byId("aiCertificateHint");
+    if(!file)return;
+    if(file.size>40000){e.target.value="";hint.textContent="Diese Datei ist zu groß für ein Zertifikat.";return}
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let text=new TextDecoder().decode(bytes);
+    // Some systems export the same certificate in binary form.
+    if(!text.includes("-----BEGIN"))text="-----BEGIN CERTIFICATE-----\n"+
+      btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replace(/.{64}/g,"$&\n")+"\n-----END CERTIFICATE-----\n";
+    aiService.elements.ca.value=text;
+    hint.textContent="Eingelesen. Klicke auf „Verbindung prüfen“ und dann auf „Speichern“.";
   };
   handle(byId("aiTest"),"click",async()=>{
     const button=byId("aiTest"),status=byId("aiServiceStatus");

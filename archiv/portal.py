@@ -54,6 +54,7 @@ class AIService(BaseModel, extra="forbid"):
     model: str = Field(default="", max_length=200)
     # Missing means: keep the stored one.
     key: str | None = Field(default=None, max_length=500)
+    ca: str | None = Field(default=None, max_length=60_000)
 
 
 class Mailbox(BaseModel):
@@ -305,6 +306,8 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
             raise HTTPException(400, str(reason or "Die Eingabe ist ungültig.")) from None
         if item.key is None and service.address == old.address:
             service.key = old.key
+        if item.ca is None:
+            service.ca = old.ca
         return service
 
     @app.get("/portal/ai-service")
@@ -314,6 +317,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
         return {
             "settings": service.model_dump(exclude={"key"}),
             "key": bool(service.key),
+            "certificate": service.certificate(),
             **assistant.report(),
         }
 
