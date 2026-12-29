@@ -177,6 +177,8 @@ async function info() {
     .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
     .join("");
   sheetHint(c);
+  $("repeatInbox").hidden = view !== "inbox" || !c.repeatable;
+  $("fileInbox").hidden = view !== "inbox" || !c.ready;
   $("count").textContent = c.inbox + c.problems.length;
   $("count").hidden = !c.inbox && !c.problems.length;
   $("review").hidden = view === "inbox" || (!c.inbox && !c.problems.length);
@@ -881,6 +883,7 @@ function editForm(d) {
     field("kind", "list=kinds") +
     field("reference") +
     "</div>" +
+    (d.job === "done" ? kindButton() : "") +
     '<div id="invoice" class="fields">' +
     field("amount") +
     field("currency") +
@@ -956,6 +959,7 @@ function bindEditor(d) {
       !/rechnung|mahnung/i.test(f.elements.kind.value) && !d.amount && !d.due;
   };
   f.elements.kind.oninput();
+  if (d.job === "done") bindKind(d, f);
   f.oninput = () => (editing = unsaved = true);
   f.elements.note.onkeydown = (e) => {
     if (e.key !== "Enter" || e.isComposing) return;
@@ -1343,6 +1347,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.24.0":"Einen korrigierten Typ übernimmst du jetzt für alle ähnlichen Dokumente auf einmal. Der Knopf dafür steht beim Bearbeiten unter „Typ“. Im Eingang lässt sich die Erkennung für alle Dokumente wiederholen, und mit „Alle ohne Prüfung übernehmen“ legst du alles auf einmal ab.",
   "0.23.0":"Beim Zuordnen führst du jeden Vorschlag direkt zu einem Dokument zusammen. Blätter lassen sich dabei auch drehen.",
   "0.22.1":"„Einstellungen → Scannereingang“ erklärt jetzt, dass Freigaben und Ordner vorher angelegt werden müssen, und wie das geht.",
   "0.22.0":"Papermind holt Scans jetzt selbst aus einem Ordner ab. Unter „Einstellungen → Scannereingang“ nimmst du den Standardordner oder gibst einen eigenen Pfad an.",
