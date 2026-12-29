@@ -109,6 +109,18 @@
 <section class="box twinBox"><h2 data-tile="twins"><span class="diamond">◇</span> Dubletten</h2>
 <div class="row"><p><strong id="twinCount">–</strong> <span id="twinText"></span><small id="twinState">Wird geprüft</small></p>
 <button type="button" id="twinOpen" class="primary" hidden>Jetzt vergleichen</button></div></section>
+<section class="box aiBox" aria-label="KI und Agenten"><h2 data-tile="ai"><span class="diamond">◇</span> KI und Agenten</h2>
+<div class="aiSides">
+<div id="aiSide"><h3>KI <small>Papermind fragt</small></h3>
+<strong class="aiState" id="aiState">Wird geladen …</strong><small id="aiNote"></small>
+<div class="aiTokens"><p><strong id="aiToday">–</strong> Tokens heute<small id="aiTodayInfo"></small></p>
+<p><strong id="aiMonth">–</strong> in 30 Tagen<small id="aiMonthInfo"></small></p></div>
+<div id="aiModels"></div></div>
+<div id="agentSide"><h3>Agenten <small>fragen Papermind</small></h3>
+<strong class="aiState" id="agentState">Wird geladen …</strong><small id="agentNote"></small>
+<div id="agentRows"></div>
+<small id="agentTokens" hidden>Tokens verbraucht die KI des Agenten. Papermind erfährt sie nicht.</small></div>
+</div></section>
 <div class="dashTools row">
   <span id="dashTime">Daten werden geladen …</span>
   <div class="inline"><button type="button" id="dashPause" aria-pressed="false">Pause</button>

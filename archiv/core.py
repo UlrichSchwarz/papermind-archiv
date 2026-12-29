@@ -173,6 +173,7 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
+        from . import usage
         from .progress import Progress
 
         self.progress = Progress()
@@ -209,6 +210,7 @@ class Archive:
                 """CREATE TABLE IF NOT EXISTS filing_checks (doc INTEGER PRIMARY KEY,
                 version INTEGER NOT NULL, method INTEGER NOT NULL)"""
             )
+            db.execute(usage.TABLE)
             # A restored database arrives without the journal mode from the schema.
             db.commit()
             db.execute("PRAGMA journal_mode=WAL")

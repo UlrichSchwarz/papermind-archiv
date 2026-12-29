@@ -16,12 +16,14 @@ import socket
 import ssl
 import threading
 import time
+from functools import partial
 from urllib.parse import urlsplit
 
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 from pydantic import Field, field_validator
 
+from . import usage
 from .contracts import Contract, LocalAI
 from .core import change_summary, event, index_metadata, label, norm
 from .pause import updating
@@ -401,7 +403,8 @@ def parse(content):
     return {"title": title, "summary": summary, "kind": known.get(norm(kind), ""), "tags": names}
 
 
-def ask(service, text, timeout):
+def ask(service, text, timeout, used=lambda tokens: None):
+    """Call used for every answer, a useless one costs tokens as well."""
     body = {
         "model": service.model,
         "messages": [
@@ -434,6 +437,7 @@ def ask(service, text, timeout):
     check_status(status, service.online)
     if status != 200:
         raise Refused("Die KI nimmt die Anfrage nicht an. Prüfe, ob das Modell richtig heißt.")
+    used(usage.count(data))
     try:
         content = data["choices"][0]["message"]["content"]
     except (TypeError, KeyError, IndexError):
@@ -460,9 +464,28 @@ class Assistant:
         self.failed = {}
         self.error = ""
         self.answered = 0
+        self.current = None
 
     def report(self):
         return {"error": self.error, "answered": int(self.answered)}
+
+    def live(self, db):
+        """For the dashboard. The address and the key stay here."""
+        service, current = Service.load(db), self.current
+        return {
+            "active": service.active and (service.agreed or not service.online),
+            "model": service.model,
+            "place": service.place,
+            "paused": updating(),
+            "current": current
+            and {"doc": current[0], "seconds": round(time.monotonic() - current[1])},
+            **self.report(),
+            **usage.report(db),
+        }
+
+    def used(self, service, tokens):
+        with self.store.connect(True) as db:
+            usage.add(db, service.model, service.place, tokens)
 
     def changed(self):
         """New settings deserve a new attempt at once."""
@@ -500,14 +523,17 @@ class Assistant:
             d, text, count = found
             timeout = LocalAI.load(db).seconds(count)
         key = d["id"], d["version"]
+        self.current = d["id"], time.monotonic()
         try:
-            answer = ask(service, text, timeout)
+            answer = ask(service, text, timeout, partial(self.used, service))
         except (BadAnswer, Refused) as e:
             self.failed[key] = self.failed.get(key, (0, 0))[0] + 1, time.monotonic()
             if isinstance(e, Refused):
                 raise
             self.error = str(e)
             return True
+        finally:
+            self.current = None
         self.error = ""
         self.answered = time.time()
         with self.store.connect(True) as db:

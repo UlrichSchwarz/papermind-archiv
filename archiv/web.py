@@ -870,7 +870,10 @@ def make_app(archive=None, start=True):
     def dashboard_data(category: str = "", before: int = 0):
         from .dashboard import dashboard
 
-        return dashboard(store, app.state.probe, category, min(max(0, before), 2**63 - 1))
+        report = dashboard(store, app.state.probe, category, min(max(0, before), 2**63 - 1))
+        with store.connect() as db:
+            report["ai"] = assistant.live(db)
+        return report | {"agents": agent_activity()}
 
     @app.put("/api/filters/{fid}")
     def save_filter(fid: str, preset: filters.Preset):

@@ -1327,6 +1327,7 @@ def test_agent_activity(store, monkeypatch):
         assert future.result().status_code == 200
     item = snapshot()
     assert item["running"] == 0 and item["calls"] == 1 and item["last"]
+    assert admin.get("/api/dashboard").json()["agents"]["items"] == [item]
     assert item["action"] == "search_documents"
     with store.connect(True) as db:
         db.execute(
