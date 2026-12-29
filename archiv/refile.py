@@ -4,9 +4,18 @@ The AI reads a document only once. Without this, its first verdict would last fo
 owner would have to file by hand what could be filed today.
 """
 
-from . import stains, twins
-from .core import checksum
-from .processing import AI_REVIEW, REPEATED, ai_evidence, is_payslip, record_ai_filing, same_kind
+from . import kinds, stains, twins
+from .core import checksum, event, index_metadata, label, norm
+from .processing import (
+    AI_REVIEW,
+    REPEATED,
+    ai_evidence,
+    is_payslip,
+    record_ai_filing,
+    retitled,
+    same_kind,
+    suggestions,
+)
 
 # A higher number judges every waiting document again.
 METHOD = 1
@@ -70,12 +79,50 @@ def last(db, doc):
     return row["detail"] if row and row["detail"] in AI_REVIEW else ""
 
 
+def correct(db, d):
+    """Take the type from the text already read. Nobody has to wait for a new recognition."""
+    doc, version = d["id"], d["version"]
+    pages = db.execute(
+        "SELECT number,text FROM pages WHERE doc=? AND version=? ORDER BY number", (doc, version)
+    ).fetchall()
+    found = [f for f in suggestions(db, pages) if f[0] == "kind"]
+    if len(found) != 1 or same_kind(found[0][1], d["kind"]) or kinds.chosen(db, doc):
+        return
+    key, value, page, line, rule = found[0]
+    if any(
+        norm(r[0]) == norm(value)
+        for r in db.execute(
+            "SELECT value FROM suggestions WHERE doc=? AND field='kind' AND decision='rejected'",
+            (doc,),
+        )
+    ):
+        return
+    db.execute("DELETE FROM suggestions WHERE doc=? AND version=? AND field='kind'", (doc, version))
+    db.execute(
+        "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,'open')",
+        (doc, version, key, value, page, line, rule),
+    )
+    kind = label(db, "kind", value)
+    title = retitled(d["title"], d["kind"], kind)
+    db.execute(
+        "UPDATE documents SET kind=?,title=?,revision=revision+1 WHERE id=?", (kind, title, doc)
+    )
+    index_metadata(db, doc, dict(d) | {"kind": kind, "title": title})
+    event(db, doc, "Typ am Text berichtigt", f"{d['kind'] or 'Ohne Typ'} → {kind}")
+
+
 def check_next(archive):
     """One waiting document. Runs after the search for duplicates, which has a say in this."""
     with archive.connect() as db:
         d = db.execute(f"SELECT d.* {WAITING} ORDER BY d.id LIMIT 1").fetchone()
+    if not d:
+        return False
+    with archive.connect(True) as db:
+        d = db.execute(f"SELECT d.* {WAITING} AND d.id=?", (d["id"],)).fetchone()
         if not d:
-            return False
+            return True
+        correct(db, d)
+        d = db.execute("SELECT * FROM documents WHERE id=?", (d["id"],)).fetchone()
         reason = verdict(db, d)
         path = archive.original(db, d["id"]) if not reason else None
     if path:

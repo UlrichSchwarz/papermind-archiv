@@ -59,6 +59,18 @@ def test_repeated_recognition_files_what_is_clear(store):
     assert not refile.check_next(store)
 
 
+def test_text_already_read_is_enough(store):
+    doc = waiting(store)
+    with store.connect(True) as db:
+        # As an earlier version has left it, which did not know this type.
+        db.execute("DELETE FROM suggestions WHERE field='kind'")
+    version = store.detail(doc)["version"]
+    work(store)
+    d = store.detail(doc)
+    assert (d["state"], d["kind"], d["version"]) == ("filed", "Lohnabrechnung", version)
+    assert d["title"] == "Lohnabrechnung Muster Fachkräfte"
+
+
 def test_a_decision_of_the_owner_counts(store):
     doc = waiting(store)
     with store.connect(True) as db:

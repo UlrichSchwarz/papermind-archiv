@@ -55,6 +55,10 @@ def same_kind(a, b):
     )
 
 
+def retitled(title, old, new):
+    return re.sub(rf"(?i)\b{re.escape(old)}\b", lambda _: new, title) if old else title
+
+
 def letter_date(line):
     """The date line of a letter: a place and a date, and nothing else."""
     m = re.fullmatch(
@@ -335,9 +339,7 @@ def finish(db, doc, version, pages, warning, found):
             meta["title"] = meta["party"] + " · " + meta["kind"]
         elif d["kind"] and meta.get("kind") and not same_kind(d["kind"], meta["kind"]):
             # The AI has put its wrong type into the title as well.
-            meta["title"] = re.sub(
-                rf"(?i)\b{re.escape(d['kind'])}\b", lambda _: meta["kind"], d["title"]
-            )
+            meta["title"] = retitled(d["title"], d["kind"], meta["kind"])
         update_meta(db, doc, meta, "Regel", bool(auto))
         if auto:
             db.execute("UPDATE documents SET state='filed' WHERE id=?", (doc,))
