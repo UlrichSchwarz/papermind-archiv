@@ -207,11 +207,7 @@ async function info() {
       : view === "inbox"
         ? "Eingang"
         : archiveName;
-  $("status").textContent = c.busy ? "Verarbeitung läuft" : "Papermind bereit";
-  $("statusInfo").textContent = c.busy
-    ? c.busy + " in Bearbeitung"
-    : "Lokale Ablage";
-  $("status").closest(".status").classList.toggle("busy", !!c.busy);
+  showProgress(c.busy);
   $("search").setAttribute("aria-pressed", view === "all" && !activeFilter);
   renderPresets();
   $("inbox").setAttribute("aria-pressed", view === "inbox");
@@ -1409,6 +1405,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.27.0":"Papermind zeigt jetzt, was es im Hintergrund tut: wie viele Dokumente fertig sind, welches gerade an der Reihe ist, welcher Schritt läuft und wie lange es ungefähr noch dauert.",
   "0.26.1":"Rückseiten, auf denen nur Flecken, Falten oder Lochung zu sehen sind, verlangen keine Prüfung mehr. Die Seiten bleiben im Dokument. Auch Briefe und Titel mit Kürzeln oder Rechnungsnummern melden sich seltener. Papermind erkennt jetzt Briefdaten und Referenznummern.",
   "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
   "0.25.1":"Dauert die Texterkennung zu lange, zeigt Papermind die Seiten trotzdem an. Du kannst das Dokument ansehen und ablegen, auch wenn der Text fehlt.",
@@ -1855,9 +1852,7 @@ async function dashboard(){
   const waiting=s.total-s.filed+s.import_errors;
   $("count").textContent=decimal(waiting);
   $("count").hidden=$("review").hidden=!waiting;
-  $("status").textContent=s.busy?"Verarbeitung läuft":"Papermind bereit";
-  $("statusInfo").textContent=s.busy?decimal(s.busy)+" in Bearbeitung":"Lokale Ablage";
-  $("status").closest(".status").classList.toggle("busy",!!s.busy);
+  showProgress(s.busy);
   let cpu=null;
   if(sample && sample.cpu!=null && m.cpu!=null && m.clock>sample.clock && m.cpu>=sample.cpu)
     cpu=Math.min(100,100*(m.cpu-sample.cpu)/((m.clock-sample.clock)*m.cores));

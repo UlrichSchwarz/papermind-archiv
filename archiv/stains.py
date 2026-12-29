@@ -159,19 +159,19 @@ def summary(pages):
     return ", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])
 
 
+WAITING = f"""FROM documents d JOIN jobs j ON j.doc=d.id
+WHERE d.id>coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='stains_checked'),0)
+AND d.state!='filed' AND j.state='done' AND d.id NOT IN (SELECT doc FROM trash)
+AND EXISTS (SELECT 1 FROM pages p
+  WHERE p.doc=d.id AND p.version=d.version AND p.warning='{NO_TEXT}')"""
+
+
 def check_next(archive):
     """One document that was already waiting in the inbox before this check existed."""
     with archive.connect() as db:
-        done = db.execute("SELECT value FROM settings WHERE key='stains_checked'").fetchone()
-        row = db.execute(
-            """SELECT d.id,d.version FROM documents d JOIN jobs j ON j.doc=d.id
-            WHERE d.id>? AND d.state!='filed' AND j.state='done'
-            AND d.id NOT IN (SELECT doc FROM trash) AND EXISTS (SELECT 1 FROM pages p
-              WHERE p.doc=d.id AND p.version=d.version AND p.warning=?)
-            ORDER BY d.id LIMIT 1""",
-            (int(done[0]) if done else 0, NO_TEXT),
-        ).fetchone()
+        row = db.execute(f"SELECT d.id,d.version {WAITING} ORDER BY d.id LIMIT 1").fetchone()
         if not row:
+            archive.progress.rest("stains")
             return False
         doc, version = row
         pages = [
@@ -190,7 +190,8 @@ def check_next(archive):
             )
         }
     before = summary(pages)
-    changed = settle(pages, pictures)
+    with archive.progress.document("stains", doc, "stains"):
+        changed = settle(pages, pictures)
     with archive.connect(True) as db:
         now = db.execute("SELECT version,warning FROM documents WHERE id=?", (doc,)).fetchone()
         if changed and now and now[0] == version:

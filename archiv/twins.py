@@ -267,10 +267,12 @@ def check_next(archive):
     with archive.connect() as db:
         row = db.execute(f"SELECT d.id,d.version {WAITING} ORDER BY d.id LIMIT 1").fetchone()
         if not row:
+            archive.progress.rest("twins")
             return False
         doc, version = row
         pages, pictures = readings(db, doc, version), previews(archive, db, doc, version)
-    found = search(archive, doc, version, pages, pictures)
+    with archive.progress.document("twins", doc, "compare"):
+        found = search(archive, doc, version, pages, pictures)
     with archive.connect(True) as db:
         now = db.execute("SELECT version FROM documents WHERE id=?", (doc,)).fetchone()
         if now and now[0] == version:
