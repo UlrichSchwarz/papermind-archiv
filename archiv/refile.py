@@ -22,7 +22,7 @@ from .processing import (
 )
 
 # A higher number judges every waiting document again.
-METHOD = 2
+METHOD = 3
 # The AI sees 4300 characters of a longer text. Up to here that is about two thirds.
 MAX_TEXT = 6600
 CORRECTED = "Typ am Text berichtigt"
@@ -86,9 +86,12 @@ def settled(db, doc, source):
 
 
 def last(db, doc):
+    """The verdict on the latest proposal. An earlier one says nothing about it."""
     row = db.execute(
-        f"SELECT action,detail FROM events WHERE doc=? AND action IN ({DECIDED}) ORDER BY id DESC",
-        (doc,),
+        f"""SELECT action,detail FROM events WHERE doc=? AND action IN ({DECIDED})
+        AND id>(SELECT coalesce(max(id),0) FROM events WHERE doc=? AND action={AI})
+        ORDER BY id DESC""",
+        (doc, doc),
     ).fetchone()
     return row["detail"] if row and row["detail"] in AI_REVIEW else ""
 

@@ -711,12 +711,35 @@ NAMED_KINDS = [
 ]
 
 
+# Words before a type that belongs to another document, as in "zu Ihrem laufenden Mietvertrag".
+ABOUT = re.compile(
+    r"\b(?:(?:ihr|unser|mein|kein|dies)(?:e[mnrs]?)?|dem|den|des|zum|zur|vom|laut|gemäss|aus)"
+    r"\s(?:\w+\s)?$"
+)
+OTHERS = [*TITLES.values(), r"rechnung|mahnung|zahlungserinnerung|lohnabrechnung|gehaltsabrechnung"]
+
+
+def compound(k, top):
+    """A Mietvertrag is a Vertrag, unless the page only speaks of one or names another type."""
+    words = {norm(kind): pattern for kind, pattern in TITLES.items()}.get(k)
+    if not words or any(
+        re.search(rf"(?<!\w)(?:{other})(?!\w)", top) for other in OTHERS if other != words
+    ):
+        return False
+    return any(
+        not ABOUT.search(top[: m.start()])
+        for m in re.finditer(
+            rf"(?<![\w-])\w{{2,40}}(?:{words})(?:(?=\s(?:19|20)\d\d\b)|{REFERENCE})", top
+        )
+    )
+
+
 def kind_supported(k, source, payslip, titled=""):
     """The type has to be at the top of the document, or its form has to be unmistakable."""
     top = source[:600]
     if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", top):
         return True
-    if titled and same_kind(k, titled):
+    if titled and same_kind(k, titled) or compound(k, top):
         return True
     if k == "lohnabrechnung":
         return payslip

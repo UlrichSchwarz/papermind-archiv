@@ -3,11 +3,12 @@ from io import BytesIO
 import pytest
 
 from archiv import intake, refile, twins
-from archiv.core import change_summary, event, label
+from archiv.core import change_summary, event, label, norm
 from archiv.processing import (
     ai_evidence,
     guessed,
     is_payslip,
+    kind_supported,
     process_one,
     record_ai_filing,
     same_kind,
@@ -218,3 +219,19 @@ def test_rules():
     # A contract that is mentioned nowhere in the document.
     wrong = "Vertrag mit " + summary
     assert ai_evidence("Stromrechnung" + body, "Rechnung", title, wrong, tags) == "content"
+
+
+@pytest.mark.parametrize(
+    "kind,line,ok",
+    [
+        ("Vertrag", "Mietvertrag zwischen Muster und Beispiel", True),
+        ("Bescheid", "Grundsteuerbescheid 2024", True),
+        ("Vertrag", "Es geht um Ihren laufenden Mietvertrag", False),
+        ("Vertrag", "Wartungsvertrag: 4711", False),
+        ("Vertrag", "Rechnung für den Kunden Wartungsvertrag Heizung", False),
+        ("Vertrag", "Kündigung Mietvertrag Musterweg", False),
+        ("Rechnung", "Abrechnung der Heizkosten", False),
+    ],
+)
+def test_compound_supports_the_type(kind, line, ok):
+    assert kind_supported(norm(kind), norm(line + " Wohnung im ersten Stock"), False) is ok
