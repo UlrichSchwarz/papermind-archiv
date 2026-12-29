@@ -1,12 +1,13 @@
 """What the owner can do with the whole inbox at once."""
 
 from .core import event
+from .processing import LATE
 
 HERE = "d.id NOT IN (SELECT doc FROM trash)"
 # A file that was never released stays untouched.
 REPEATABLE = f"(d.state!='filed' OR j.state!='done') AND j.state IN ('done','error') AND {HERE}"
 # Not what was put aside on purpose or could not be read.
-READY = f"d.state='inbox' AND j.state='done' AND {HERE}"
+READY = f"d.state='inbox' AND j.state='done' AND d.warning NOT LIKE '%{LATE}%' AND {HERE}"
 UNSEEN = "Ungeprüft abgelegt"
 
 
