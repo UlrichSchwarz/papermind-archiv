@@ -1,0 +1,279 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+
+import pytest
+from pydantic import ValidationError
+from test_portal import ADMIN_PASSWORD, login
+from test_refile import work
+
+from archiv import local_ai
+from archiv.core import event
+from archiv.local_ai import Assistant, BadAnswer, Service, Unavailable, parse
+from archiv.processing import process_one
+from archiv.web import make_app, set_password
+
+LETTER = """Muster Verein
+Sehr geehrte Mitglieder,
+das Sommerfest beginnt am Vereinsheim. Bitte bringt Kuchen und Getränke mit.
+Mit freundlichen Grüßen
+"""
+ANSWER = {
+    "titel": "Sommerfest Muster Verein",
+    "zusammenfassung": "Der Verein lädt zum Sommerfest am Vereinsheim und bittet um Kuchen.",
+    "typ": "Brief",
+    "tags": ["Sommerfest", "Verein"],
+}
+
+
+@pytest.fixture
+def ai():
+    """Any AI of any owner: it knows nothing about Papermind."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, status, data):
+            raw = data if isinstance(data, bytes) else json.dumps(data).encode()
+            self.send_response(status)
+            for name, value in server.headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            server.seen.append((self.path, dict(self.headers), None))
+            self.reply(server.status, {"data": [{"id": "modell-b"}, {"id": "modell-a"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            server.seen.append((self.path, dict(self.headers), body))
+            if server.plain and "response_format" in body:
+                return self.reply(400, {"error": "unknown"})
+            content = server.answer
+            if not isinstance(content, str):
+                content = json.dumps(content)
+            self.reply(server.status, {"choices": [{"message": {"content": content}}]})
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.seen, server.headers, server.status = [], {}, 200
+    server.answer, server.plain = ANSWER, False
+    server.url = f"http://127.0.0.1:{server.server_port}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def switch(store, ai, **more):
+    with store.connect(True) as db:
+        Service(**{"active": True, "address": ai.url, "model": "modell-a"} | more).save(db)
+
+
+def add(store, text=LETTER, source="Import"):
+    doc = store.ingest(BytesIO(text.encode()), f"{hash(text)}.txt", source)[0]
+    assert process_one(store)
+    return doc
+
+
+def test_plain_service_is_enough(store, ai):
+    doc = add(store)
+    assistant = Assistant(store)
+    assert not assistant.step() and not ai.seen
+    switch(store, ai, key="geheim")
+    assert assistant.step() and not assistant.step()
+    path, headers, body = ai.seen[0]
+    assert (path, headers["Authorization"]) == ("/v1/chat/completions", "Bearer geheim")
+    assert body["model"] == "modell-a" and "Sommerfest" in body["messages"][1]["content"]
+    assert body["messages"][0] == {"role": "system", "content": local_ai.PROMPT}
+    work(store)
+    d = store.detail(doc)
+    assert (d["state"], d["kind"], d["title"]) == ("filed", "Brief", ANSWER["titel"]), d
+    assert sorted(d["tags"]) == ["Sommerfest", "Verein"]
+
+
+def test_wrong_type_is_corrected(store, ai):
+    ai.answer = ANSWER | {"typ": "Bescheid"}
+    doc = add(store)
+    switch(store, ai)
+    Assistant(store).step()
+    work(store)
+    assert (store.detail(doc)["state"], store.detail(doc)["kind"]) == ("filed", "Brief")
+
+
+def test_service_without_fixed_format(store, ai):
+    ai.plain = True
+    ai.answer = "<think>{Ein Brief?}</think>Gern:\n```json\n" + json.dumps(ANSWER) + "\n```"
+    doc = add(store)
+    switch(store, ai)
+    assert Assistant(store).step() and len(ai.seen) == 2
+    assert store.detail(doc)["title"] == ANSWER["titel"]
+
+
+def test_own_work_and_other_proposals_stay(store, ai):
+    first, second = add(store), add(store, LETTER + "Zweiter Text")
+    with store.connect(True) as db:
+        event(db, first, "Bearbeitet", actor="Nutzer")
+        event(db, second, "KI-Scan eingeordnet", "Anderer Dienst")
+    switch(store, ai)
+    assert not Assistant(store).step() and not ai.seen
+
+
+def test_change_during_the_request_wins(store, ai, monkeypatch):
+    doc = add(store)
+    switch(store, ai)
+
+    def slow(*args):
+        with store.connect(True) as db:
+            event(db, doc, "Bearbeitet", actor="Nutzer")
+        return parse(json.dumps(ANSWER))
+
+    monkeypatch.setattr(local_ai, "ask", slow)
+    assert Assistant(store).step()
+    assert store.detail(doc)["title"] != ANSWER["titel"]
+
+
+def test_bad_answers_do_not_block_the_others(store, ai):
+    ai.answer = "Das weiß ich nicht."
+    add(store)
+    switch(store, ai)
+    assistant = Assistant(store)
+    assert assistant.step() and assistant.step() and not assistant.step()
+    assert "Form" in assistant.report()["error"]
+    ai.answer = ANSWER
+    assistant.changed()
+    assert assistant.step() and not assistant.report()["error"]
+
+
+def test_failures(store, ai):
+    add(store)
+    switch(store, ai)
+    assistant = Assistant(store)
+    ai.status = 500
+    for _ in range(2):
+        with pytest.raises(Unavailable, match="ausgelastet"):
+            assistant.step()
+    assert not assistant.step()
+    assistant.changed()
+    # A redirect could lead out of the local network.
+    ai.status, ai.headers = 302, {"Location": "http://example.org/"}
+    with pytest.raises(Unavailable):
+        assistant.step()
+    ai.shutdown()
+    ai.server_close()
+    for _ in range(3):
+        with pytest.raises(Unavailable, match="antwortet keine KI"):
+            assistant.step()
+
+
+def test_slow_service(store, ai, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(ai.RequestHandlerClass, "do_GET", lambda self: release.wait(5))
+    with pytest.raises(Unavailable, match="nicht rechtzeitig"):
+        local_ai.call(Service(address=ai.url), "/v1/models", timeout=0.2)
+    release.set()
+
+
+@pytest.mark.parametrize(
+    "ip,allowed",
+    [
+        ("192.168.1.20", True),
+        ("10.0.0.5", True),
+        ("100.100.1.1", True),
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("fd00::5", True),
+        ("8.8.8.8", False),
+        ("::ffff:8.8.8.8", False),
+        ("2001:4860:4860::8888", False),
+        ("169.254.169.254", False),
+        ("0.0.0.0", False),
+    ],
+)
+def test_only_the_own_network(monkeypatch, ip, allowed):
+    monkeypatch.setattr(local_ai.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 80))])
+    if allowed:
+        assert local_ai.local_address("ki", 80) == ip
+    else:
+        with pytest.raises(Unavailable, match="eigenen Netzwerk"):
+            local_ai.local_address("ki", 80)
+
+
+@pytest.mark.parametrize(
+    "given,address",
+    [
+        ("192.168.1.20:11434", "http://192.168.1.20:11434"),
+        (" http://ki:1234/v1/ ", "http://ki:1234"),
+        ("https://ki/api/v1/chat/completions", "https://ki/api"),
+        ("http://[fd00::5]:80", "http://[fd00::5]:80"),
+        ("", ""),
+        ("file:///etc/passwd", None),
+        ("http://name:wort@ki", None),
+        ("http://ki/?a=1", None),
+        ("http://ki:99999", None),
+        ("http://ki/\r\nX: 1", None),
+    ],
+)
+def test_addresses(given, address):
+    if address is None:
+        with pytest.raises(ValidationError):
+            Service(address=given)
+    else:
+        assert Service(address=given).address == address
+
+
+def test_parse():
+    a = parse(
+        json.dumps(
+            ANSWER
+            | {
+                "typ": "Verdienstabrechnung",
+                "tags": "Lohn, Mai",
+                "zusammenfassung": "Zahlung an DE12 3456 7890 1234 5678 90 und muster@example.org.",
+            }
+        )
+    )
+    assert a["kind"] == "Lohnabrechnung" and a["tags"] == ["Lohn", "Mai"]
+    assert a["summary"] == "Zahlung an [IBAN] und [E-Mail]."
+    assert parse(json.dumps(ANSWER | {"typ": "Quatsch"}))["kind"] == ""
+    for bad in (
+        "",
+        "{}",
+        "[1]",
+        json.dumps(ANSWER | {"titel": 5}),
+        json.dumps(ANSWER | {"titel": ""}),
+    ):
+        with pytest.raises(BadAnswer):
+            parse(bad)
+    assert len(local_ai.excerpt("Wort " * 5000)) < local_ai.EXCERPT
+
+
+def test_settings(store, ai):
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = "/portal/ai-service"
+    assert admin.get(url).json()["settings"] == {"active": False, "address": "", "model": ""}
+    assert admin.put(url, json={"active": True}).status_code == 400
+    r = admin.put(url, json={"address": "http://a:b@ki"})
+    assert r.status_code == 400 and "Zugangsdaten" in r.json()["detail"]
+    data = {"address": ai.url + "/v1", "model": "modell-a", "active": True, "key": "geheim"}
+    r = admin.put(url, json=data)
+    assert r.json()["key"] is True and "geheim" not in r.text + admin.get(url).text
+    del data["key"]
+    assert admin.post(url + "/test", json=data).json() == {
+        "address": ai.url,
+        "models": ["modell-a", "modell-b"],
+    }
+    assert ai.seen[-1][1]["Authorization"] == "Bearer geheim"
+    assert admin.put(url, json=data).json()["key"] is True
+    # Whoever changes the address must not receive the key.
+    other = data | {"address": ai.url.replace("127.0.0.1", "localhost")}
+    admin.post(url + "/test", json=other)
+    assert "Authorization" not in ai.seen[-1][1]
+    assert admin.put(url, json=other).json()["key"] is False
+    assert admin.post(url + "/test", json={"address": "8.8.8.8"}).status_code == 400
+    page = admin.get("/portal").text
+    assert 'id="aiService"' in page

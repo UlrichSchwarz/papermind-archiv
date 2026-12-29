@@ -191,7 +191,23 @@
 <section id="localAI" hidden>
 <h1>Lokale KI</h1>
 <p>Dein lokaler Assistent soll im Archiv suchen? <a href="/portal#agents">Agent anbinden</a></p>
-<p>Hier legst du fest, wie lange Papermind auf die Einordnung eines Dokuments durch deine lokal angebundene KI wartet. Die Verbindung und das Modell bleiben unverändert.</p>
+<p>Papermind kann deine eigene KI nach Titel, Typ, Zusammenfassung und Tags fragen. Es bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. An deiner KI musst du nichts einrichten.</p>
+<form id="aiService" class="box editor" hidden method="post" autocomplete="off">
+<h2>Verbindung</h2>
+<div class="fields">
+<label>Adresse<input name="address" maxlength="300" placeholder="http://192.168.1.20:11434" autocapitalize="none" spellcheck="false" aria-describedby="aiAddressHint"></label>
+<label>Modell<input name="model" maxlength="200" list="aiModels" autocapitalize="none" spellcheck="false" aria-describedby="aiModelHint"></label>
+</div>
+<datalist id="aiModels"></datalist>
+<small id="aiAddressHint">Geeignet sind Programme mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. Die Adresse muss in deinem eigenen Netzwerk liegen.</small>
+<small id="aiModelHint">Mit „Verbindung prüfen“ liest Papermind die vorhandenen Modelle aus.</small>
+<label>Schlüssel<input type="password" name="key" maxlength="500" autocomplete="new-password" aria-describedby="aiKeyHint"></label>
+<small id="aiKeyHint"></small>
+<label class="check"><input type="checkbox" name="active"> Neue Dokumente von dieser KI einordnen lassen</label>
+<small>Das gilt auch für unbearbeitete Dokumente im Eingang, zu denen es noch keinen KI-Vorschlag gibt. Papermind schickt dafür den erkannten Text an deine KI, bei langen Dokumenten einen Auszug.</small>
+<footer><button class="primary">Speichern</button><button type="button" id="aiTest">Verbindung prüfen</button></footer>
+<p id="aiServiceStatus" role="status"></p>
+</form>
 <form id="aiForm" class="box editor" hidden method="post">
 <h2>Zeitlimit pro Dokument</h2>
 <label for="aiMinutes">Wartezeit <output id="aiValue" for="aiMinutes"></output></label>

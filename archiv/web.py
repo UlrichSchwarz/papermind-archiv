@@ -28,6 +28,7 @@ from . import filters, intake, kinds, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .inbox import Inbox
+from .local_ai import Assistant
 from .pause import updating
 from .processing import AI_REVIEW, REPEATED, version_warning, worker
 from .scanner import waiting_scans
@@ -523,6 +524,7 @@ def make_app(archive=None, start=True):
         demo = bool(db.execute("SELECT 1 FROM settings WHERE key='demo'").fetchone())
     stop = threading.Event()
     inbox = Inbox(store)
+    assistant = Assistant(store)
     sessions = {}
     cookie = "archiv_" + digest(str(store.home))[:12]
     account = os.getenv("ARCHIV_USERNAME", "archiv").strip() or "archiv"
@@ -560,12 +562,14 @@ def make_app(archive=None, start=True):
             thread = threading.Thread(target=worker, args=(store, stop), daemon=True)
             thread.start()
             threading.Thread(target=inbox.run, args=(stop,), daemon=True).start()
+            threading.Thread(target=assistant.run, args=(stop,), daemon=True).start()
         try:
             async with remote.session_manager.run():
                 yield
         finally:
             stop.set()
             inbox.wake.set()
+            assistant.wake.set()
             if start:
                 thread.join(2)
 
@@ -643,7 +647,7 @@ def make_app(archive=None, start=True):
     )
     from .portal import register
 
-    register(app, store, templates, account, ph, sessions, digest, reserve, inbox)
+    register(app, store, templates, account, ph, sessions, digest, reserve, inbox, assistant)
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")

@@ -88,7 +88,15 @@ Unter **Einstellungen → Name** können Administratoren den angezeigten Namen �
 
 ### Lokale KI und Langzeitarchivierung
 
-Unter **Einstellungen → Lokale KI** können Administratoren die Wartezeit für die Einordnung neuer Scans und E-Mail-Importe einstellen. Die Verbindung zum lokalen Dienst muss auf dem Server eingerichtet sein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
+Papermind kann eine eigene KI nach Titel, Typ, Zusammenfassung und Tags fragen. Geeignet ist jedes Programm mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. An der KI selbst musst du nichts anpassen, Papermind schickt alle Anweisungen mit.
+
+1. Öffne **Einstellungen → Lokale KI** und trage die Adresse ein, zum Beispiel `http://192.168.1.20:11434`. Läuft die KI auf einem anderen Rechner, muss sie dort Verbindungen aus dem Netzwerk annehmen. In Docker steht `localhost` für den Container, nimm deshalb die Netzwerkadresse des Rechners.
+2. Klicke auf **Verbindung prüfen** und wähle eines der gefundenen Modelle.
+3. Setze den Haken bei **Neue Dokumente von dieser KI einordnen lassen** und klicke auf **Speichern**.
+
+Papermind fragt die KI dann nacheinander nach jedem unbearbeiteten Dokument im Eingang, zu dem es noch keinen KI-Vorschlag gibt. Es schickt dafür den erkannten Text, bei mehr als 6600 Zeichen einen Auszug. Erlaubt sind nur Adressen im eigenen Netzwerk. Ohne `https` läuft der Text dort unverschlüsselt. Einen Schlüssel brauchst du nur, wenn deine KI einen verlangt. Er wird in der Datenbank des Archivs gespeichert und nicht wieder angezeigt. Ein bereits getrennt eingerichteter KI-Dienst arbeitet unverändert weiter. Schalte die Verbindung hier nur ein, wenn sie ihn ersetzen soll.
+
+Darunter stellst du die Wartezeit für eine Anfrage ein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
 
 Wähle die Modellgröße und eine Beispielgröße und klicke auf **Richtwert übernehmen**, um einen festen Wert vorzuschlagen. Im Automatikmodus entscheidet die tatsächliche Seitenzahl der erkannten Fassung. Die Beispielgröße zeigt dann nur eine Vorschau. Klicke auf **Speichern**, um die Auswahl ab der nächsten Anfrage zu verwenden.
 
@@ -103,7 +111,7 @@ Die Werte sind grobe Schätzungen für die gesamte Anfrage inklusive Modellstart
 
 Für die **Texterkennung** berechnet Papermind die Frist separat. Pro OCR-Durchgang sind es 4 Minuten für die erste Seite und 20 Sekunden für jede weitere zu erkennende Seite. Für eine einzelne Seite gilt innerhalb von Tesseract weiterhin eine Grenze von 60 Sekunden. Bei einem Abbruch bleibt das Original erhalten.
 
-Mit einem **separaten lokalen KI-Dienst** lassen sich Titel, Zusammenfassungen, Dokumenttypen und Tags vorschlagen sowie Fotos beschreiben. Die automatische Ablage gleicht Vorschläge mit dem erkannten Text ab. [Wann eine Prüfung nötig ist](#automatische-ablage). Eine zusätzliche lokale Bildprüfung kann unklare Leerseiten beurteilen.
+Fotobeschreibungen gehören nicht dazu, sie brauchen einen **separaten lokalen KI-Dienst**. Die automatische Ablage gleicht Vorschläge mit dem erkannten Text ab. [Wann eine Prüfung nötig ist](#automatische-ablage). Eine zusätzliche lokale Bildprüfung kann unklare Leerseiten beurteilen.
 
 Für die **PDF/A-Archivierung** erzeugt und prüft ein separater Dienst bei Bedarf zusätzliche Archivkopien für Scans und E-Mail-Importe. Das Dashboard zeigt den Prüfstand. PDF/A dient der langfristigen Lesbarkeit. Ob eine Datei seit der Archivierung verändert wurde, prüft Papermind gesondert.
 
@@ -273,7 +281,7 @@ Das Dashboard zeigt die letzte erfolgreiche Prüfung der Schlüsselkopien auch d
 
 Jedes neue Dokument kommt zuerst in den Eingang. Ohne weitere Einrichtung bleibt es dort, bis du es bestätigst. Von selbst legt Papermind auf zwei Wegen ab: über eigene **Ablageregeln** mit **Ohne Rückfrage ablegen**, wenn Absender, Typ und Datum erkannt sind und keine Warnung vorliegt, und über einen lokalen KI-Dienst.
 
-Der separat eingerichtete lokale KI-Dienst kann einen Vorschlag für neue Scans und E-Mail-Importe mit dem erkannten Volltext abgleichen. Nur unberührte Eingänge mit passendem Typ und ausreichend Textbelegen werden automatisch abgelegt. Im Titel zählen dafür auch Kürzel und Rechnungsnummern, die im Text stehen. Der Typ „Brief“ gilt als belegt, wenn Anrede und Grußformel vorhanden sind und am Anfang kein anderer Typ steht. Wartende Dokumente bewertet Papermind nach jeder erneuten Erkennung und nach Verbesserungen dieser Regeln noch einmal, solange du sie nicht selbst bearbeitet hast. Belegt der Text eindeutig einen anderen Typ, etwa durch die Überschrift „Lieferschein“ oder „Befund“ oder bei einer Lohnabrechnung, berichtigt es dabei den Vorschlag der KI. Nennt die KI zum Beispiel einen Bescheid, obwohl das Wort im ganzen Text fehlt, wird daraus bei Anrede und Grußformel ein Brief. Diese Prüfung läuft in Papermind und hängt nicht davon ab, welches Modell die Vorschläge macht. Warnungen, Dublettenverdacht, unvollständiger Text und widersprüchliche Angaben bleiben zur Prüfung. Die Regeln ersetzen keine fachliche Prüfung. Entscheidungen sind im Ereignisprotokoll sichtbar. Eine reine Neuinstallation bindet keinen KI-Dienst ein.
+Papermind gleicht jeden Vorschlag der lokalen KI mit dem erkannten Volltext ab. Nur unberührte Eingänge mit passendem Typ und ausreichend Textbelegen werden automatisch abgelegt. Im Titel zählen dafür auch Kürzel und Rechnungsnummern, die im Text stehen. Der Typ „Brief“ gilt als belegt, wenn Anrede und Grußformel vorhanden sind und am Anfang kein anderer Typ steht. Wartende Dokumente bewertet Papermind nach jeder erneuten Erkennung und nach Verbesserungen dieser Regeln noch einmal, solange du sie nicht selbst bearbeitet hast. Belegt der Text eindeutig einen anderen Typ, etwa durch die Überschrift „Lieferschein“ oder „Befund“ oder bei einer Lohnabrechnung, berichtigt es dabei den Vorschlag der KI. Nennt die KI zum Beispiel einen Bescheid, obwohl das Wort im ganzen Text fehlt, wird daraus bei Anrede und Grußformel ein Brief. Diese Prüfung läuft in Papermind und hängt nicht davon ab, welches Modell die Vorschläge macht. Warnungen, Dublettenverdacht, unvollständiger Text und widersprüchliche Angaben bleiben zur Prüfung. Die Regeln ersetzen keine fachliche Prüfung. Entscheidungen sind im Ereignisprotokoll sichtbar. Bei einer Neuinstallation ist die [lokale KI](#lokale-ki-und-langzeitarchivierung) ausgeschaltet.
 
 ## Weitere Installationsarten
 
@@ -371,11 +379,11 @@ echo "PAPERMIND_APPARMOR=papermind" > .env
 - **Fehler suchen:** Ausgaben werden nicht gespeichert, weil sie Dateinamen enthalten können. `docker compose up` ohne `-d` zeigt sie im Terminal.
 - **Entfernen:** `docker compose down` behält das Archiv. `docker compose down -v` löscht es samt allen Originalen.
 
-Mailabruf, Scannerverteilung, Signierung, regelmäßige Sicherung und KI laufen wie beim LXC separat und sind nicht enthalten.
+Mailabruf, Scannerverteilung, Signierung, regelmäßige Sicherung und Fotobeschreibungen durch KI laufen wie beim LXC separat und sind nicht enthalten.
 
 ## Umfang
 
-Dieses Repository enthält den Anwendungscode mit synthetischen Tests. Die lokalen Dienste für Verteilung, PDF/A-Erzeugung, Signierung, Sicherung und KI laufen separat. Lokale Konfiguration, Schlüssel und Archivbestand sind ausgeschlossen. Die optionale KI-Leerseitenprüfung bleibt ohne eingerichteten lokalen SSH-Zugang deaktiviert.
+Dieses Repository enthält den Anwendungscode mit synthetischen Tests. Die lokalen Dienste für Verteilung, PDF/A-Erzeugung, Signierung, Sicherung und Fotobeschreibungen durch KI laufen separat. Lokale Konfiguration, Schlüssel und Archivbestand sind ausgeschlossen. Die optionale KI-Leerseitenprüfung bleibt ohne eingerichteten lokalen SSH-Zugang deaktiviert.
 
 ## Tests
 

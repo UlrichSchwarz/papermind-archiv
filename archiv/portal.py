@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import mail, scanner, twins
+from . import local_ai, mail, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
@@ -44,6 +44,14 @@ class ScannerFolder(BaseModel, extra="forbid", str_strip_whitespace=True):
     # Empty stands for the standard folder.
     path: str = Field(default="", max_length=1000)
     apply: bool = False
+
+
+class AIService(BaseModel, extra="forbid"):
+    active: bool = Field(default=False, strict=True)
+    address: str = Field(default="", max_length=400)
+    model: str = Field(default="", max_length=200)
+    # Missing means: keep the stored one.
+    key: str | None = Field(default=None, max_length=500)
 
 
 class Mailbox(BaseModel):
@@ -104,7 +112,7 @@ class Change(BaseModel):
     tags: list[str] = Field(max_length=200)
 
 
-def register(app, store, templates, account, ph, sessions, digest, reserve, inbox):
+def register(app, store, templates, account, ph, sessions, digest, reserve, inbox, assistant):
     def expire(login):
         for sid, session in list(sessions.items()):
             if session[2] == login:
@@ -271,7 +279,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
             return {"token": token}
 
     @app.get("/portal/local-ai")
-    def local_ai():
+    def ai_timeout():
         with store.connect() as db:
             return {"settings": LocalAI.load(db), "presets": AI_MINUTES, "pages": AI_PAGE_LIMITS}
 
@@ -284,6 +292,55 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 (item.model_dump_json(),),
             )
         return item
+
+    def ai_service(item, db):
+        """The stored key is never shown. It must not follow to another address either."""
+        old = local_ai.Service.load(db)
+        try:
+            service = local_ai.Service(**item.model_dump(exclude_none=True))
+        except ValidationError as exc:
+            reason = exc.errors()[0].get("ctx", {}).get("error")
+            raise HTTPException(400, str(reason or "Die Eingabe ist ungültig.")) from None
+        if item.key is None and service.address == old.address:
+            service.key = old.key
+        return service
+
+    @app.get("/portal/ai-service")
+    def show_ai_service():
+        with store.connect() as db:
+            service = local_ai.Service.load(db)
+        return {
+            "settings": service.model_dump(exclude={"key"}),
+            "key": bool(service.key),
+            **assistant.report(),
+        }
+
+    @app.put("/portal/ai-service")
+    def save_ai_service(item: AIService):
+        with store.connect(True) as db:
+            service = ai_service(item, db)
+            if service.active and not (service.address and service.model):
+                raise HTTPException(400, "Trage zuerst Adresse und Modell ein.")
+            if service != local_ai.Service.load(db):
+                service.save(db)
+                event(
+                    db,
+                    None,
+                    "Lokale KI geändert",
+                    "eingeschaltet" if service.active else "ausgeschaltet",
+                    "Nutzer",
+                )
+        assistant.changed()
+        return show_ai_service()
+
+    @app.post("/portal/ai-service/test")
+    def test_ai_service(item: AIService):
+        with store.connect() as db:
+            service = ai_service(item, db)
+        try:
+            return {"address": service.address, "models": local_ai.models(service)}
+        except (local_ai.Unavailable, local_ai.BadAnswer) as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.put("/portal/name")
     async def save_name(request: Request):
