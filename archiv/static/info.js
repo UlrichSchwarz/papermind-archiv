@@ -12,7 +12,7 @@ const tileInfo = {
   processing: ["Verarbeitung", "Papermind liest den Text neuer Dokumente.", "Hier siehst du, wie viele noch in Arbeit sind und ob es Fehler gab."],
   documents: ["Dokumente", "Alle Dokumente im Archiv.", "Der Papierkorb zählt nicht mit. Darunter steht, wie viel Platz die Originale brauchen."],
   filed: ["Abgelegt", "Diese Dokumente sind fertig geprüft und einsortiert.", "Die übrigen warten im Eingang."],
-  summaries: ["Kurzfassungen", "So viele Dokumente haben eine kurze Zusammenfassung.", "Sie kommt von der lokalen KI. Ohne KI bleibt die Zahl bei 0."],
+  summaries: ["Kurzfassungen", "So viele Dokumente haben eine kurze Zusammenfassung.", "Sie kommt von der KI. Ohne KI bleibt die Zahl bei 0."],
   tags: ["Verwendete Tags", "Tags sind Stichwörter wie „Steuer“ oder „Auto“.", "Ein Dokument kann mehrere haben. Damit findest du es schneller."],
   types: ["Häufigste Dokumenttypen", "Welche Arten von Dokumenten du am meisten hast.", "Klicke auf einen Typ, um die Dokumente zu sehen."],
   log: ["Ereignisprotokoll", "Was zuletzt im Archiv passiert ist.", "Zum Beispiel ein neuer Import oder eine Änderung. Mit dem Filter siehst du nur bestimmte Einträge."],

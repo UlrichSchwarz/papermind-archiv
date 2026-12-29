@@ -743,16 +743,36 @@ async function loadAI(){
   aiForm.hidden=false;
 }
 const aiService=byId("aiService");
+const aiHetzner="https://inference.hetzner.com";
+const aiHints={
+  local:"Geeignet sind Programme mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. Die Adresse muss in deinem eigenen Netzwerk liegen.",
+  hetzner:"Den Schlüssel legst du in der Hetzner Console in deinem Projekt unter „Inference“ an. Dort setzt du auch eine monatliche Ausgabengrenze.",
+  other:"Der Anbieter muss die OpenAI-Schnittstelle anbieten. Die Adresse beginnt mit https:// und steht in seiner Anleitung."
+};
+let aiKeySaved=false;
+function showAIService(){
+  const {provider,address}=aiService.elements,kind=provider.value;
+  address.readOnly=kind==="hetzner";
+  address.placeholder=kind==="local"?"http://192.168.1.20:11434":"https://";
+  byId("aiAddressHint").textContent=aiHints[kind];
+  byId("aiOnline").hidden=kind==="local";
+  byId("aiPlace").textContent=address.value.trim().replace(/^https?:\/\//i,"").replace(/[/:].*/,"")||"den Anbieter";
+  byId("aiKeyHint").textContent=aiKeySaved?
+    "Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein.":
+    kind==="local"?"Nur nötig, wenn deine KI einen verlangt.":
+    "Papermind speichert ihn in der Datenbank des Archivs und zeigt ihn nicht wieder an.";
+}
 function setAIService(saved){
-  const {address,model,active,key}=aiService.elements;
+  const {provider,agreed,address,model,active,key}=aiService.elements;
+  provider.value=!saved.settings.online?"local":saved.settings.address===aiHetzner?"hetzner":"other";
+  agreed.checked=saved.settings.agreed;
+  aiKeySaved=saved.key;
   address.value=saved.settings.address;
   model.value=saved.settings.model;
   active.checked=saved.settings.active;
   key.value="";
   key.placeholder=saved.key?"Gespeichert":"";
-  byId("aiKeyHint").textContent=saved.key?
-    "Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein.":
-    "Nur nötig, wenn deine KI einen verlangt.";
+  showAIService();
   byId("aiServiceStatus").textContent=!saved.settings.active?"":saved.error||
     (saved.answered?"Letzte Antwort der KI: "+new Date(saved.answered*1000).toLocaleString("de-DE")+".":"Eingeschaltet. Bisher gab es seit dem Start keine Anfrage.");
 }
@@ -762,10 +782,25 @@ async function loadAIService(){
   aiService.hidden=false;
 }
 function aiServiceInput(){
-  const {address,model,active,key}=aiService.elements;
-  return {address:address.value,model:model.value,active:active.checked,...(key.value?{key:key.value}:{})};
+  const {provider,agreed,address,model,active,key}=aiService.elements;
+  const online=provider.value!=="local";
+  return {online,agreed:online&&agreed.checked,address:address.value,model:model.value,active:active.checked,...(key.value?{key:key.value}:{})};
 }
 if(aiForm){
+  // Whoever chooses another receiver has to agree again.
+  aiService.elements.provider.onchange=()=>{
+    const {provider,agreed,address,model,active}=aiService.elements;
+    address.value=provider.value==="hetzner"?aiHetzner:"";
+    model.value="";
+    agreed.checked=active.checked=false;
+    byId("aiModels").replaceChildren();
+    byId("aiServiceStatus").textContent="";
+    showAIService();
+  };
+  aiService.elements.address.oninput=()=>{
+    aiService.elements.agreed.checked=false;
+    showAIService();
+  };
   handle(byId("aiTest"),"click",async()=>{
     const button=byId("aiTest"),status=byId("aiServiceStatus");
     button.disabled=true;

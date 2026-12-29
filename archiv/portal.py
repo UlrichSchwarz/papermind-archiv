@@ -48,6 +48,8 @@ class ScannerFolder(BaseModel, extra="forbid", str_strip_whitespace=True):
 
 class AIService(BaseModel, extra="forbid"):
     active: bool = Field(default=False, strict=True)
+    online: bool = Field(default=False, strict=True)
+    agreed: bool = Field(default=False, strict=True)
     address: str = Field(default="", max_length=400)
     model: str = Field(default="", max_length=200)
     # Missing means: keep the stored one.
@@ -321,13 +323,19 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
             service = ai_service(item, db)
             if service.active and not (service.address and service.model):
                 raise HTTPException(400, "Trage zuerst Adresse und Modell ein.")
+            if service.active and service.online and not service.agreed:
+                raise HTTPException(
+                    400,
+                    f"Bestätige zuerst, dass Papermind Dokumenttexte an {service.place} schickt.",
+                )
             if service != local_ai.Service.load(db):
                 service.save(db)
                 event(
                     db,
                     None,
-                    "Lokale KI geändert",
-                    "eingeschaltet" if service.active else "ausgeschaltet",
+                    "KI geändert",
+                    ("eingeschaltet" if service.active else "ausgeschaltet")
+                    + (f" · online bei {service.place}" if service.online else ""),
                     "Nutzer",
                 )
         assistant.changed()

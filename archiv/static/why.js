@@ -28,10 +28,10 @@ async function inboxWhy(c) {
         '<p class="muted">Hat ein Dokument mehrere Gründe, zählt der erste.</p>'
       : "<p>Im Moment wartet nichts.</p>") +
     "<h3>Was Papermind selbst ablegt</h3>" +
-    "<p><strong>Lokale KI:</strong> " + (ai
+    "<p><strong>KI:</strong> " + (ai
       ? "Sie legt ein Dokument ab, wenn ihr Vorschlag zum erkannten Text passt und es keine Warnung gibt. In den letzten 30 Tagen waren das " +
         plural(ai_recent, "Dokument", "Dokumente") + "."
-      : "Sie hat hier noch nichts abgelegt. Du verbindest sie in den Einstellungen unter „Lokale KI“.") + "</p>" +
+      : "Sie hat hier noch nichts abgelegt. Du verbindest sie in den Einstellungen unter „KI“.") + "</p>" +
     "<p><strong>Ablageregeln:</strong> " + (rules
       ? plural(rules, "Regel legt", "Regeln legen") + " ohne Rückfrage ab"
       : "Bisher legt keine Regel ohne Rückfrage ab. Das geht") +
