@@ -271,6 +271,13 @@ def review_info(d, ai=False, decision=""):
                 "Vergleiche die Fundstellen, trage den richtigen Wert ein und bestätige die Ablage.",
                 "proof",
             )
+        if job == "done" and "zeitlimit der texterkennung" in text:
+            add(
+                "Zeitlimit der Texterkennung erreicht",
+                "Auf mindestens einer Seite dauerte das Lesen zu lange. Die Seite wird angezeigt, ihr Text fehlt aber.",
+                "Sieh dir die Seite an, ergänze die Angaben und bestätige die Ablage. Oder starte die Erkennung erneut.",
+                "page",
+            )
         if any(
             term in text
             for term in (

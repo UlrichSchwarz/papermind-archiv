@@ -19,6 +19,8 @@ MAX_ATTEMPTS = 3
 # A hostile document can contain millions of lines and values. Real ones stay far below.
 MAX_LINES = 20_000
 MAX_VALUES = 50
+# Page warning written by extract.py, which runs only inside the sandbox.
+LATE = "Zeitlimit der Texterkennung erreicht"
 
 
 def suggestions(db, pages):
@@ -330,9 +332,19 @@ def process_one(archive):
             ):
                 raise ValueError("Unvollständige Seitenfolge.")
             warning = ", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])
+            with archive.connect() as db:
+                # These pages have no text to lose, so any new attempt may replace them.
+                late = {
+                    r[0]
+                    for r in db.execute(
+                        "SELECT number FROM pages WHERE doc=? AND version=? AND warning=?",
+                        (doc, row["version"], LATE),
+                    )
+                }
             # A page that probably lies sideways is a hint and no reason to refuse a new version.
             if row["version"] and any(
-                p["warning"] not in ("", "Seite vermutlich gedreht") for p in pages
+                p["warning"] not in ("", "Seite vermutlich gedreht") and p["number"] not in late
+                for p in pages
             ):
                 raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
             with archive.connect() as db:
@@ -400,8 +412,24 @@ def process_one(archive):
     return True
 
 
+def resume_late(archive):
+    """Up to 0.23 a time limit left the document without a preview. No new job ends like that."""
+    with archive.connect(True) as db:
+        db.execute(
+            """UPDATE jobs SET state='queued',error='',attempts=0
+            WHERE state='error' AND error LIKE ?
+            AND doc IN (SELECT id FROM documents WHERE version=0)
+            AND doc NOT IN (SELECT doc FROM trash)""",
+            ("Zeitlimit der Texterkennung%",),
+        )
+
+
 def worker(archive, stop):
     cleanup = 0
+    try:
+        resume_late(archive)
+    except Exception:
+        logging.getLogger(__name__).exception("Vorschau nachholen")
     while not stop.is_set():
         try:
             if time.monotonic() >= cleanup:

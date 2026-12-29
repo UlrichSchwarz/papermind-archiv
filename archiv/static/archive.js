@@ -1343,6 +1343,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.25.1":"Dauert die Texterkennung zu lange, zeigt Papermind die Seiten trotzdem an. Du kannst das Dokument ansehen und ablegen, auch wenn der Text fehlt.",
   "0.23.0":"Beim Zuordnen führst du jeden Vorschlag direkt zu einem Dokument zusammen. Blätter lassen sich dabei auch drehen.",
   "0.22.1":"„Einstellungen → Scannereingang“ erklärt jetzt, dass Freigaben und Ordner vorher angelegt werden müssen, und wie das geht.",
   "0.22.0":"Papermind holt Scans jetzt selbst aus einem Ordner ab. Unter „Einstellungen → Scannereingang“ nimmst du den Standardordner oder gibst einen eigenen Pfad an.",
