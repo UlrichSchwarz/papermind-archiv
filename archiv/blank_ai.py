@@ -14,7 +14,9 @@ LABELS = ("blank", "edge", "bleed", "content", "uncertain")
 
 
 def classify(images):
-    if not os.environ.get("PAPERMIND_BLANK_SSH") or os.environ["PAPERMIND_BLANK_SSH"].startswith("-"):
+    if not os.environ.get("PAPERMIND_BLANK_SSH") or os.environ["PAPERMIND_BLANK_SSH"].startswith(
+        "-"
+    ):
         raise ValueError("Keine lokale Bildprüfung konfiguriert")
     command = [
         "/usr/bin/ssh",
@@ -84,7 +86,7 @@ def review(work, src, heartbeat):
         for start in range(0, len(images), 5):
             heartbeat()
             approved.extend(classify(images[start : start + 5]))
-        msg = f"KI-Mac · {len(images)} geprüft · {len(approved)} als leer bestätigt"
+        msg = f"Lokale KI · {len(images)} geprüft · {len(approved)} als leer bestätigt"
         if not approved:
             return work, msg
         heartbeat()

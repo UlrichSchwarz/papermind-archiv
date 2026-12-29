@@ -10,17 +10,22 @@ from .processing import (
     AI_REVIEW,
     REPEATED,
     ai_evidence,
+    guessed,
+    is_letter,
     is_payslip,
+    kind_supported,
     record_ai_filing,
     retitled,
     same_kind,
     suggestions,
+    title_kind,
 )
 
 # A higher number judges every waiting document again.
-METHOD = 1
+METHOD = 2
 # The AI sees 4300 characters of a longer text. Up to here that is about two thirds.
 MAX_TEXT = 6600
+CORRECTED = "Typ am Text berichtigt"
 AI = "'KI-Scan eingeordnet'"
 DECIDED = "'KI-Prüfung erforderlich','KI-Ablage automatisch'"
 WAITING = f"""FROM documents d JOIN jobs j ON j.doc=d.id
@@ -59,16 +64,25 @@ def verdict(db, d):
     ).fetchall()
     if any(not same_kind(r[0], d["kind"]) for r in kinds):
         return "conflict"
-    # The type of the AI is no longer stored. Only an unmistakable one settles the contradiction.
+    # Only an unmistakable type, or one that the AI has merely guessed, settles the contradiction.
     payslip = is_payslip(pages[0]["text"])
-    if last(db, doc) == "conflict" and not payslip:
+    if last(db, doc) == "conflict" and not payslip and not settled(db, doc, norm(text)):
         return "conflict"
+    titled = title_kind(pages[0]["text"])[0]
     summary = db.execute("SELECT body FROM summaries_fts WHERE rowid=?", (doc,)).fetchone()
     if not summary:
         return "content"
     tags = [r[0] for r in db.execute("SELECT tag FROM document_tags WHERE doc=?", (doc,))]
     # Earlier versions lost the tags of the AI with every new recognition.
-    return ai_evidence(text, d["kind"], d["title"], summary[0], tags or None, payslip)
+    return ai_evidence(text, d["kind"], d["title"], summary[0], tags or None, payslip, titled)
+
+
+def settled(db, doc, source):
+    """Papermind has replaced a type of the AI that is nowhere in the text."""
+    row = db.execute(
+        "SELECT detail FROM events WHERE doc=? AND action=? ORDER BY id DESC", (doc, CORRECTED)
+    ).fetchone()
+    return bool(row and guessed(row[0].split(" → ")[0], source))
 
 
 def last(db, doc):
@@ -86,9 +100,25 @@ def correct(db, d):
         "SELECT number,text FROM pages WHERE doc=? AND version=? ORDER BY number", (doc, version)
     ).fetchall()
     found = [f for f in suggestions(db, pages) if f[0] == "kind"]
-    if len(found) != 1 or same_kind(found[0][1], d["kind"]) or kinds.chosen(db, doc):
+    if len(found) > 1 or not pages or kinds.chosen(db, doc):
         return
-    key, value, page, line, rule = found[0]
+    source = norm(" ".join(" ".join(p["text"].split()) for p in pages))
+    if found:
+        key, value, page, line, rule = found[0]
+    elif guessed(d["kind"], source) and is_letter(source):
+        # No line names this type, so there is no place in the text to point to.
+        key, value, page, line, rule = "kind", "Brief", 1, "", ""
+    else:
+        return
+    if same_kind(value, d["kind"]):
+        return
+    # A title line does not outweigh a type that the text supports as well.
+    if (
+        rule == "Überschrift"
+        and value not in ("Vertrag", "Bescheid", "Kontoauszug", "Mahnung")
+        and kind_supported(norm(d["kind"]), source, is_payslip(pages[0]["text"]))
+    ):
+        return
     if any(
         norm(r[0]) == norm(value)
         for r in db.execute(
@@ -98,17 +128,18 @@ def correct(db, d):
     ):
         return
     db.execute("DELETE FROM suggestions WHERE doc=? AND version=? AND field='kind'", (doc, version))
-    db.execute(
-        "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,'open')",
-        (doc, version, key, value, page, line, rule),
-    )
+    if line:
+        db.execute(
+            "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,'open')",
+            (doc, version, key, value, page, line, rule),
+        )
     kind = label(db, "kind", value)
     title = retitled(d["title"], d["kind"], kind)
     db.execute(
         "UPDATE documents SET kind=?,title=?,revision=revision+1 WHERE id=?", (kind, title, doc)
     )
     index_metadata(db, doc, dict(d) | {"kind": kind, "title": title})
-    event(db, doc, "Typ am Text berichtigt", f"{d['kind'] or 'Ohne Typ'} → {kind}")
+    event(db, doc, CORRECTED, f"{d['kind'] or 'Ohne Typ'} → {kind}")
 
 
 def check_next(archive):

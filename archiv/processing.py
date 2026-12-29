@@ -20,6 +20,7 @@ MAX_ATTEMPTS = 3
 # A hostile document can contain millions of lines and values. Real ones stay far below.
 MAX_LINES = 20_000
 MAX_VALUES = 50
+MAX_TITLE_TEXT = 60_000
 # Page warning written by extract.py, which runs only inside the sandbox.
 LATE = "Zeitlimit der Texterkennung erreicht"
 # Asking for a new recognition is no decision about the document.
@@ -45,6 +46,66 @@ def is_payslip(text):
             )
         )
         for i, line in enumerate(lines[:MAX_LINES])
+    )
+
+
+# Types that a document prints as its own title, with the forms in which they stand there.
+TITLES = {
+    "Auftragsbestätigung": r"auftragsbest[äa]tigung",
+    "Bestellbestätigung": r"bestellbest[äa]tigung",
+    "Versicherungsschein": r"versicherungsschein|versicherungspolice",
+    "Bescheinigung": r"bescheinigung",
+    "Bescheid": r"bescheid",
+    "Vertrag": r"vertrag",
+    "Kontoauszug": r"kontoauszug",
+    "Lieferschein": r"lieferschein",
+    "Angebot": r"angebot|kostenvoranschlag",
+    "Gutschrift": r"gutschrift",
+    "Quittung": r"quittung",
+    "Kündigung": r"kündigung",
+    "Befund": r"befund|befundbericht",
+    "Gutachten": r"gutachten",
+    "Protokoll": r"protokoll",
+    "Zertifikat": r"zertifikat",
+    "Zeugnis": r"zeugnis",
+    "Preisliste": r"preisliste",
+}
+# A number, a date or a sentence follows where the word only refers to another document.
+REFERENCE = r"(?!\w|-|\s*(?:[:.,;]|\d|(?:nr|nummer|datum|vom|von|und|oder|ist|sind|wird|wurde|liegt|bitte)\b))"
+
+
+def title_kind(text):
+    """The one type a page names in a short line at its beginning, with that line."""
+    lines = [line for line in text[:MAX_TITLE_TEXT].splitlines() if line.strip()][:25]
+    found = {}
+    for line in lines:
+        short = norm(" ".join(line.split()))
+        if len(short) <= 60:
+            for kind, words in TITLES.items():
+                if re.match(rf"\w{{0,40}}(?:{words}){REFERENCE}", short):
+                    found.setdefault(kind, line)
+                    break
+    return next(iter(found.items())) if len(found) == 1 else ("", "")
+
+
+# If none of these is anywhere in the text, the AI has guessed the type.
+MENTIONED = {
+    "vertrag": r"vertr[aä]g|vereinbarung",
+    "bescheid": r"bescheid(?!en|ig)",
+    "rechnung": r"(?<!ab)rechnung",
+    "mahnung": r"mahnung|zahlungserinnerung",
+    "angebot": r"angebot|kostenvoranschlag",
+    "kontoauszug": r"kontoausz[uü]g",
+    "gutschrift": r"gutschrift",
+}
+
+
+def guessed(kind, source):
+    """The word of this type is nowhere in the text, not even as part of a longer one."""
+    k = norm(kind)
+    return any(
+        k.endswith(word) and not k.endswith("abrechnung") and not re.search(forms, source)
+        for word, forms in MENTIONED.items()
     )
 
 
@@ -202,10 +263,10 @@ def suggestions(db, pages):
             line = next((x for _, x in first if "abrechnung" in norm(x)), first[0][1])
             add("kind", "Lohnabrechnung", 1, line, "Lohnabrechnung")
     elif not any(f[0] == "kind" for f in found):
-        for page, line in first[:25]:
-            if len(line) <= 60 and re.match(r"\w*bescheinigung\b", norm(line)):
-                add("kind", "Bescheinigung", page, line, "Überschrift")
-                break
+        # An invoice also names the order or the delivery it belongs to.
+        value, line = ("", "") if heading or invoice else title_kind("\n".join(x for _, x in first))
+        if value:
+            add("kind", value, 1, line, "Überschrift")
     if home and any(f == "party" and "stadtwerke" in norm(v) for f, v, *_ in found):
         add("tags", "Wohnen", *home, "Versorger und Stromlieferung")
     found.sort(key=lambda t: 0 if norm(t[4]) == "rechnungsdatum" else 1)
@@ -650,10 +711,12 @@ NAMED_KINDS = [
 ]
 
 
-def kind_supported(k, source, payslip):
+def kind_supported(k, source, payslip, titled=""):
     """The type has to be at the top of the document, or its form has to be unmistakable."""
     top = source[:600]
     if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", top):
+        return True
+    if titled and same_kind(k, titled):
         return True
     if k == "lohnabrechnung":
         return payslip
@@ -669,7 +732,7 @@ def kind_supported(k, source, payslip):
     )
 
 
-def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False):
+def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False, titled=""):
     """Require independent textual support. A model's own confidence is not evidence."""
     source = norm(text)
     if sum(c.isalpha() for c in source) < 80:
@@ -697,7 +760,7 @@ def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False):
         "mitteilung",
     }:
         return "kind"
-    if not letter and not kind_supported(k, source, payslip):
+    if not letter and not kind_supported(k, source, payslip, titled):
         return "kind"
     # A summary that speaks of a contract nobody can find is wrong, whatever else fits.
     if any(
@@ -791,6 +854,7 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
         result["result"]["zusammenfassung"],
         proposed_tags,
         is_payslip(pages[0]["text"]),
+        title_kind(pages[0]["text"])[0],
     )
 
 

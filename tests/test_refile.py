@@ -6,11 +6,13 @@ from archiv import intake, refile, twins
 from archiv.core import change_summary, event, label
 from archiv.processing import (
     ai_evidence,
+    guessed,
     is_payslip,
     process_one,
     record_ai_filing,
     same_kind,
     suggestions,
+    title_kind,
 )
 
 PAYSLIP = """Abrechnung der Brutto/Netto-Bezüge für August 2024
@@ -93,6 +95,72 @@ def test_doubts_stay_in_the_inbox(store):
         # Checked again, but the same reason is not reported twice.
         assert decisions == 1
         assert db.execute("SELECT count(*) FROM filing_checks").fetchone()[0] == 1
+
+
+LETTER = """Muster Verein
+Sehr geehrte Mitglieder,
+für den Monat August fehlen uns Stundenlohn und Auszahlungsbetrag der Muster Fachkräfte GmbH.
+Mit freundlichen Grüßen
+"""
+
+
+@pytest.mark.parametrize(
+    "text,wrong,reason,kind",
+    [
+        # Whatever the AI is called or was told, its guess does not count.
+        ("Muster Klinik\nArztbefund\n" + LETTER, "Bescheid", "kind", "Befund"),
+        ("Muster Klinik\nArztbefund\n" + LETTER, "Bescheid", "conflict", "Befund"),
+        ("Muster Kasse\nMitgliedsbescheinigung\n" + LETTER, "Vertrag", "kind", "Bescheinigung"),
+        (LETTER, "Bescheid", "kind", "Brief"),
+        (LETTER, "Vertrag", "conflict", "Brief"),
+    ],
+)
+def test_guessed_types_are_corrected(store, text, wrong, reason, kind):
+    doc = waiting(store, text, wrong, f"{wrong} Muster Fachkräfte", reason)
+    work(store)
+    d = store.detail(doc)
+    assert (d["state"], d["kind"]) == ("filed", kind), d
+    assert d["title"] == f"{kind} Muster Fachkräfte"
+
+
+def test_corrected_letter_survives_a_new_recognition(store):
+    doc = waiting(store, LETTER, "Bescheid", "Bescheid Verein Sommerfest")
+    work(store)
+    assert (store.detail(doc)["state"], store.detail(doc)["kind"]) == ("inbox", "Brief")
+    with store.connect(True) as db:
+        intake.repeat(db)
+    work(store)
+    assert (store.detail(doc)["state"], store.detail(doc)["kind"]) == ("inbox", "Brief")
+
+
+def test_supported_type_is_not_replaced(store):
+    text = "Muster GmbH\nVertrag über Lieferungen\nLieferschein als Anlage\n" + LETTER
+    doc = waiting(store, text, "Vertrag")
+    work(store)
+    assert store.detail(doc)["kind"] == "Vertrag"
+
+
+@pytest.mark.parametrize(
+    "text,kind",
+    [
+        ("Muster GmbH\nLieferschein\nMenge", "Lieferschein"),
+        ("Auftragsbestatigung\nMuster GmbH", "Auftragsbestätigung"),
+        ("Grundsteuerbescheid\nGemeinde", "Bescheid"),
+        ("Lieferschein Nr. 5\nMuster", ""),
+        ("Angebot vom 3. Mai\nMuster", ""),
+        ("Bescheinigung liegt bei\nMuster", ""),
+        ("Angebotspreise im Mai", ""),
+        ("Befund\nGutachten", ""),
+    ],
+)
+def test_title_lines(text, kind):
+    assert title_kind(text)[0] == kind
+
+
+def test_guessed():
+    assert guessed("Mietvertrag", "wir ziehen um") and guessed("Rechnung", "die abrechnung")
+    assert not guessed("Vertrag", "den verträgen entsprechend")
+    assert not guessed("Lohnabrechnung", "text") and not guessed("Befund", "text")
 
 
 def test_changed_original_is_not_filed(store):
