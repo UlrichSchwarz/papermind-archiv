@@ -248,6 +248,9 @@ def trust(service):
     context = ssl.create_default_context(cadata=service.ca)
     # Also accept the certificate of the computer itself, not only that of its authority.
     context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    # Since Python 3.13 formal details are mandatory that home-made certificates often lack.
+    # Signature, name and expiry are still checked.
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     return context
 
 
