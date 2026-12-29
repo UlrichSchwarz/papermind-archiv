@@ -346,6 +346,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
     selection++;
     current = 0;
     doc = null;
+    $("detail").classList.remove("checking");
     $("detail").innerHTML = empty(
       catalog.total ? "Kein Dokument ausgewählt" : "Das Archiv ist leer",
       catalog.total
@@ -551,6 +552,9 @@ function reviewPanel(d){
     (retry||jump?'<div class="inline">'+(other?jump+retry:retry+jump)+'</div>':"")+
     (details?'<details><summary>Weitere Hinweise</summary>'+details+'</details>':"")+'</section>';
 }
+function reveal(target){
+  for(let box=target.closest("details");box;box=box.parentElement.closest("details"))box.open=true;
+}
 function bindReview(panel,d){
   const guide=panel.querySelector(".reviewGuide");
   if(!guide)return;
@@ -565,11 +569,10 @@ function bindReview(panel,d){
     if(jump==="originalLink")return $("originalLink").click();
     let target;
     if(jump==="fields"||jump==="kind")target=$("editForm").elements.namedItem(jump==="kind"?"kind":"title");
-    else if(jump==="proof"){
-      target=panel.querySelector(".proof");
-      if(target)target.closest("details").open=true;
-    }else target=$(jump);
+    else if(jump==="proof")target=panel.querySelector(".proof");
+    else target=$(jump);
     if(target){
+      reveal(target);
       target.scrollIntoView({block:"center"});
       target.focus({preventScroll:true});
       if(jump==="checkIntegrity"&&!target.disabled)target.click();
@@ -601,15 +604,17 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       !["queued", "working", "quarantine"].includes(d.job));
   const preview = d.files.includes("preview-" + page);
   const file = base(id) + "/file/";
+  panel.classList.toggle("checking", showForm);
   panel.innerHTML =
     '<div class="row"><h2>' +
     (showForm ? "Angaben prüfen" : "Fundstelle") +
     "</h2>" +
-    (data ? nav() : "") +
+    (showForm ? '<div class="inline" id="pageTools"></div>' : data ? nav() : "") +
     "</div>" +
+    (showForm ? '<div id="checkPage"></div><div class="checkFields">' : "") +
     reviewPanel(d) +
     (d.ai_filed?'<p class="muted">Automatisch abgelegt · KI-Vorschlag mit dem Dokumenttext abgeglichen</p>':"") +
-    '<div class="paper"><div class="muted">' +
+    (showForm ? "" : '<div class="paper"><div class="muted">' +
     esc(d.reference || "D-" + id) +
     '</div><h2 class="title">' +
     esc(d.title) +
@@ -650,7 +655,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         page +
         "</small></span>↗</button>" + (preview ? turnButtons() : "")
       : "") +
-    "</div>" +
+    "</div>") +
     (d.review ? "" : [d.note,stages[d.job]]
       .filter(Boolean)
       .map((s) => '<p class="warning">' + esc(s) + "</p>")
@@ -675,6 +680,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         d.tags.map((t) => '<span class="tag">' + esc(t) + "</span>").join("") +
         "</div>" +
         (d.due ? '<p class="muted">Fälligkeit · ' + fmt(d.due) + "</p>" : "")) +
+    (showForm ? '<details class="checkMore"><summary>Original, Prüfung und Freigaben</summary>' : "") +
     '<div class="inline controls">' +
     (!showForm && d.job === "done"
       ? '<button id="edit">Bearbeiten</button>'
@@ -696,7 +702,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       : "") +
     (d.review ? "" : retryButton(d)) +
     "</div>" +
-    "<details><summary>Details und Freigaben</summary><small>" +
+    (showForm ? "<small>" : "<details><summary>Details und Freigaben</summary><small>") +
     esc(d.name) +
     " · D-" +
     id +
@@ -721,7 +727,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
           )
           .join("")
       : "<small>Keine MCP-Clients eingerichtet.</small>") +
-    "</details>";
+    "</details>" + (showForm ? "</div>" : "");
   if ($("alttext"))
     $("alttext").onclick = async () => {
       const r = await api(base(id) + "/legacy");
@@ -810,11 +816,10 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       notice("Freigabe gespeichert.");
     };
   });
-  if (data) {
-    $("backPage").onclick = () =>
-      showForm ? viewPage(id, page - 1) : openDoc(id, page - 1);
-    $("nextPage").onclick = () =>
-      showForm ? viewPage(id, page + 1) : openDoc(id, page + 1);
+  if (showForm) drawCheckPage(d, data);
+  else if (data) {
+    $("backPage").onclick = () => openDoc(id, page - 1);
+    $("nextPage").onclick = () => openDoc(id, page + 1);
     if (preview) bindTurns(panel, d, page);
     $("preview").onclick = () => viewPage(id, page);
   }
@@ -822,6 +827,38 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   bindReview(panel,d);
   if (clicked && matchMedia("(max-width:759px)").matches)
     panel.scrollIntoView({ behavior: "smooth" });
+}
+// The page stands beside the form. Turning it must not touch what is already typed there.
+function drawCheckPage(d, data) {
+  const panel = $("detail"), number = page;
+  const preview = d.files.includes("preview-" + number);
+  $("pageTools").innerHTML = data ? (preview ? turnButtons() : "") + nav() : "";
+  $("checkPage").innerHTML = !data
+    ? '<p class="muted">Keine Vorschau vorhanden.</p>'
+    : preview
+      ? '<button type="button" class="preview" id="preview" title="Seite vergrößern"><img alt="Seite ' + number +
+        ' vergrößern" src="' + base(d.id) + "/file/preview-" + number + '"></button>'
+      : '<div class="excerpt">' + (esc(data.text.trim()) || "Keine Textstelle erkannt.") +
+        '</div><button type="button" class="link" id="preview">Seitentext öffnen</button>';
+  if (!data) return;
+  const step = async (target) => {
+    const n = selection;
+    $("backPage").disabled = $("nextPage").disabled = true;
+    try {
+      const next = await api(base(d.id) + "/pages/" + target);
+      if (n !== selection) return;
+      page = target;
+      history.replaceState(null, "", "#doc-" + d.id + "-page-" + page);
+      drawCheckPage(d, next);
+    } catch (error) {
+      if (n === selection) drawCheckPage(d, data);
+      throw error;
+    }
+  };
+  $("backPage").onclick = () => step(number - 1);
+  $("nextPage").onclick = () => step(number + 1);
+  $("preview").onclick = () => viewPage(d.id, number);
+  if (preview) bindTurns(panel, d, number);
 }
 async function viewPage(id, num, textOnly = false) {
   const data = await api(base(id) + "/pages/" + num);
@@ -865,27 +902,32 @@ function editForm(d) {
     '" value="' +
     esc(d[k]) +
     '"></label>';
+  const origin = (source) =>
+    source ? " · " + esc(source.startsWith("KI-Mac") ? "KI-Vorschlag" : source) : "";
   return (
     '<form id="editForm">' +
     field("title", "required maxlength=400") +
+    '<div class="fields">' +
+    field("party", "list=parties") +
+    field("day", "type=date") +
+    '<div id="kindField">' + field("kind", "list=kinds") + "</div>" +
+    '<div id="invoice">' + field("amount") + "</div>" +
+    "</div>" +
+    (d.job === "done" ? kindButton() : "") +
+    '<details id="moreFields"><summary>Weitere Angaben<small id="moreFilled"></small></summary>' +
     (d.summary || !d.description
-      ? '<label>Zusammenfassung<textarea name="summary" rows="4" maxlength="1400">' +
+      ? "<label>Zusammenfassung" + origin(d.summary_source) +
+        '<textarea name="summary" rows="4" maxlength="1400">' +
         esc(d.summary) + "</textarea></label>"
       : "") +
     (d.description || [".heic", ".jpg", ".png", ".jpeg"].includes(d.ext)
-      ? '<label>Bildbeschreibung<textarea name="description" rows="4" maxlength="1400">' +
+      ? "<label>Bildbeschreibung" + origin(d.description_source) +
+        '<textarea name="description" rows="4" maxlength="1400">' +
         esc(d.description) +
         "</textarea></label>"
       : "") +
     '<div class="fields">' +
-    field("party", "list=parties") +
-    field("day", "type=date") +
-    field("kind", "list=kinds") +
     field("reference") +
-    "</div>" +
-    (d.job === "done" ? kindButton() : "") +
-    '<div id="invoice" class="fields">' +
-    field("amount") +
     field("currency") +
     field("due", "type=date") +
     "</div>" +
@@ -910,7 +952,7 @@ function editForm(d) {
           .join("") +
         "</details>"
       : "") +
-    '<div class="inline"><button class="primary" value="filed"'+
+    '</details><div class="inline checkActions"><button class="primary" value="filed"'+
     (d.review?.reasons.some(r=>r.target==="integrity")?' disabled title="Zuerst das Original prüfen"':'')+'>' +
     (d.job === "error"
       ? "Trotz Fehler ablegen"
@@ -926,6 +968,18 @@ function bindEditor(d) {
   const f = $("editForm"),
     entry = $("tagEntry"),
     chosen = new Set(d.tags);
+  // Folded fields still show what they hold, so nothing is confirmed unseen.
+  const filled = () => {
+    const value = (k) => f.elements.namedItem(k)?.value.trim() || "";
+    $("moreFilled").textContent = [
+      value("summary") && "Zusammenfassung",
+      value("description") && "Bildbeschreibung",
+      value("reference") && "Referenz " + value("reference"),
+      value("currency"),
+      value("due") && "fällig " + fmt(value("due")),
+      ...[...chosen].map((t) => "#" + t),
+    ].filter(Boolean).join(" · ") || "Noch nichts eingetragen";
+  };
   const draw = () => {
     $("chosen").replaceChildren();
     for (const t of chosen) {
@@ -940,6 +994,7 @@ function bindEditor(d) {
       };
       $("chosen").append(b);
     }
+    filled();
   };
   function add() {
     if (entry.value.trim()) chosen.add(entry.value.trim());
@@ -960,7 +1015,12 @@ function bindEditor(d) {
   };
   f.elements.kind.oninput();
   if (d.job === "done") bindKind(d, f);
-  f.oninput = () => (editing = unsaved = true);
+  f.oninput = () => {
+    editing = unsaved = true;
+    filled();
+  };
+  // The browser cannot point to a wrong entry inside a folded section.
+  f.addEventListener("invalid", (e) => reveal(e.target), true);
   f.elements.note.onkeydown = (e) => {
     if (e.key !== "Enter" || e.isComposing) return;
     // The first button of the form would file the document instead.
@@ -1347,6 +1407,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.25.0":"„Angaben prüfen“ passt am Computer auf einen Bildschirm: links die Seite, rechts die wichtigsten Felder. Alles Weitere ist eingeklappt.",
   "0.24.0":"Einen korrigierten Typ übernimmst du jetzt für alle ähnlichen Dokumente auf einmal. Der Knopf dafür steht beim Bearbeiten unter „Typ“. Im Eingang lässt sich die Erkennung für alle Dokumente wiederholen, und mit „Alle ohne Prüfung übernehmen“ legst du alles auf einmal ab.",
   "0.23.0":"Beim Zuordnen führst du jeden Vorschlag direkt zu einem Dokument zusammen. Blätter lassen sich dabei auch drehen.",
   "0.22.1":"„Einstellungen → Scannereingang“ erklärt jetzt, dass Freigaben und Ordner vorher angelegt werden müssen, und wie das geht.",
