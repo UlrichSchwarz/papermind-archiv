@@ -44,7 +44,7 @@ MARK = KEEP / "transaction"
 LOCK = Path("/run/papermind-update.lock")
 LOG = STATE / "protokoll"
 USER = "papermind-app"
-RUNNING = ("preflight", "backup", "installing")
+RUNNING = ("preflight", "waiting-idle", "backup", "installing")
 SERVICE = "papermind.service"
 MAIL = "papermind-mail.timer"
 OWN = ("papermind-update.path", "papermind-update.timer", "papermind-update-recover.service")
@@ -169,6 +169,8 @@ def progress(v, state):
     """One line per version in the history, the newest first."""
     texts = {
         "preflight": "Neue Version wird vorbereitet. Das dauert einige Minuten.",
+        "waiting-idle": "Die neue Version ist vorbereitet. Papermind wartet höchstens 15 Minuten, "
+        "bis kein Dokument verarbeitet und kein Postfach abgerufen wird.",
         "backup": "Papermind wird angehalten und gesichert.",
         "installing": f"Version {v} wird eingesetzt und geprüft.",
     }
@@ -363,9 +365,10 @@ def recover(boot=False):
         call("systemctl", "start", SERVICE, *([MAIL] if mail == "an" else []))
 
 
-def quiet():
+def quiet(v):
     """Wait until no document is being read and no mail is being fetched."""
     end = time.monotonic() + 900
+    told = False
     while time.monotonic() < end:
         busy = active("papermind-mail.service")
         if not busy and active(SERVICE) and DB.exists():
@@ -375,6 +378,9 @@ def quiet():
                 busy = True
         if not busy:
             return
+        if not told:
+            progress(v, "waiting-idle")
+            told = True
         time.sleep(3)
     raise Stop(
         "Papermind verarbeitet gerade Dokumente. Bitte später erneut versuchen. "
@@ -411,7 +417,7 @@ def switch(new, v):
         # No new fetch may start. One that is running gets the time to finish.
         if mail:
             call("systemctl", "stop", MAIL)
-        quiet()
+        quiet(v)
         progress(v, "backup")
         count = database("count") if DB.exists() else None
         call("systemctl", "stop", SERVICE)

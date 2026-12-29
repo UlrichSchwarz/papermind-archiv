@@ -54,7 +54,7 @@ git clone --depth 1 https://github.com/UlrichSchwarz/papermind-archiv.git /root/
 bash /root/papermind-neu/install.sh --update
 ```
 
-Das dauert einige Minuten. Bei „Neue Version wird vorbereitet“ passiert länger nichts Sichtbares. Lass das Fenster offen.
+Das dauert einige Minuten. Bei „Neue Version wird vorbereitet“ passiert länger nichts Sichtbares: Papermind lädt Programmpakete und baut die neue Version. Danach wartet es bis zu 15 Minuten, bis kein Dokument verarbeitet und kein Postfach abgerufen wird. Lass das Fenster offen.
 
 **Geschafft**, wenn eine Zeile wie diese erscheint:
 

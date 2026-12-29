@@ -1404,7 +1404,13 @@ const updateLabels={
   "install-failed":"Installation fehlgeschlagen", failed:"Installation fehlgeschlagen",
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
+const updateHints={preflight:"kann einige Minuten dauern", "waiting-idle":"höchstens 15 Minuten"};
+const updateReasons={
+  preflight:"Papermind lädt Programmpakete aus dem Internet und baut die neue Version. Das dauert meist einige Minuten, bei langsamer Verbindung oder langsamem Server auch länger. Du kannst so lange weiterarbeiten.",
+  "waiting-idle":"Für den Wechsel braucht Papermind einen Moment, in dem es kein Dokument verarbeitet und kein Postfach abruft. Sind viele Dokumente in Arbeit, kann das dauern. Lade bis dahin am besten nichts hoch. Findet sich in 15 Minuten keine Pause, bricht das Update ab und nichts wird geändert. Versuche es dann später erneut."
+};
 const releaseNotes={
+  "0.27.1":"Dauert die Vorbereitung eines Updates länger, erklärt Papermind jetzt den Grund. „Updates“ zeigt auch, wenn die neue Version nur noch auf das Ende der laufenden Verarbeitung wartet.",
   "0.27.0":"Papermind zeigt jetzt, was es im Hintergrund tut: wie viele Dokumente fertig sind, welches gerade an der Reihe ist, welcher Schritt läuft und wie lange es ungefähr noch dauert.",
   "0.26.1":"Rückseiten, auf denen nur Flecken, Falten oder Lochung zu sehen sind, verlangen keine Prüfung mehr. Die Seiten bleiben im Dokument. Auch Briefe und Titel mit Kürzeln oder Rechnungsnummern melden sich seltener. Papermind erkennt jetzt Briefdaten und Referenznummern.",
   "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
@@ -1634,7 +1640,7 @@ function newer(a,b){
   return false;
 }
 function renderUpdates(u,current,version,stamp,line){
-  const last=u.history[0], running=["preflight","backup","installing"].includes(last?.state);
+  const last=u.history[0], running=["preflight","waiting-idle","backup","installing"].includes(last?.state);
   // The page still belongs to the former version when the new one is already running.
   if(updateWish && u.installed && u.installed!==current && !running){location.reload();return}
   if(updateWish && !u.requested && !running && Date.now()-updateWish>8000)updateWish=null;
@@ -1643,7 +1649,7 @@ function renderUpdates(u,current,version,stamp,line){
   const failed=["rolled-back","install-failed"].includes(last?.state);
   const box=$("updateBox");
   box.dataset.state=busy||available?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
-  $("updateNote").textContent=running?updateLabels[last.state]:busy?"Anfrage läuft":
+  $("updateNote").textContent=running?updateLabels[last.state]+(updateHints[last.state]?" · "+updateHints[last.state]:""):busy?"Anfrage läuft":
     available?"v"+u.latest+" ist verfügbar":failed?updateLabels[last.state]:u.error?"Suche prüfen":
     u.checked?"Aktuell":"Noch nicht gesucht";
   const problems=[];
@@ -1664,7 +1670,8 @@ function renderUpdates(u,current,version,stamp,line){
   const offer=document.createElement("div");
   offer.className="updateOffer";
   const text=document.createElement("p");
-  text.textContent=running?(last.state==="preflight"?"Version "+last.version+" wird vorbereitet. Du kannst so lange weiterarbeiten.":
+  text.textContent=running?(updateReasons[last.state]?
+    "Version "+last.version+(last.state==="preflight"?" wird vorbereitet. ":" ist vorbereitet. ")+updateReasons[last.state]:
     updateLabels[last.state]+". Papermind ist gleich kurz nicht erreichbar."):
     busy?"Der Server bearbeitet die Anfrage.":
     available?"Version "+u.latest+" ist verfügbar.":u.checked?"Papermind ist aktuell.":"Noch nicht nach einer neuen Version gesucht.";
