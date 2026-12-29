@@ -8,9 +8,9 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-from . import stains, twins
+from . import kinds, stains, twins
 from .contracts import BlankPages
-from .core import activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
+from .core import BASIC, activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
 from .sheets import MONTHS, several_warning
 
@@ -182,6 +182,16 @@ def invoice_known(db, doc, meta):
 CONFLICT = "Widersprüchliche Angaben. Bitte Fundstellen vergleichen."
 
 
+def conflicting(db, doc, version):
+    return bool(
+        db.execute(
+            """SELECT 1 FROM suggestions WHERE doc=? AND version=? AND decision!='rejected'
+            AND field NOT IN ('tags','title') GROUP BY field HAVING count(DISTINCT value)>1""",
+            (doc, version),
+        ).fetchone()
+    )
+
+
 def version_warning(db, doc, version):
     """What finish() reported for this version, as far as it still applies."""
     pages = db.execute(
@@ -190,11 +200,7 @@ def version_warning(db, doc, version):
     ).fetchall()
     notes = [stains.summary(pages)]
     notes.append(several_warning(db, doc, pages))
-    if db.execute(
-        """SELECT 1 FROM suggestions WHERE doc=? AND version=? AND decision!='rejected'
-        AND field NOT IN ('tags','title') GROUP BY field HAVING count(DISTINCT value)>1""",
-        (doc, version),
-    ).fetchone():
+    if conflicting(db, doc, version):
         notes.append(CONFLICT)
     if twins.partners(db, doc):
         notes.append(twins.NOTICE)
@@ -220,6 +226,9 @@ def finish(db, doc, version, pages, warning, found):
         d["party"] + " · " + d["kind"],
         "Wiedergefundenes Original",
     )
+    own_kind = kinds.chosen(db, doc)
+    if own_kind:
+        meta["kind"] = d["kind"]
     conflicts = set()
     auto = False
     for key, value, page, line, rule in changes:
@@ -230,6 +239,8 @@ def finish(db, doc, version, pages, warning, found):
         )
         # Older entries can still contain ligatures.
         decision = next((r[0] for r in previous if norm(r[1]) == norm(value)), "open")
+        if key == "kind" and own_kind:
+            decision = "accepted" if norm(value) == norm(d["kind"]) else "rejected"
         db.execute(
             "INSERT INTO suggestions VALUES (?,?,?,?,?,?,?,?)",
             (doc, version, key, value, page, line, rule, decision),
@@ -248,6 +259,16 @@ def finish(db, doc, version, pages, warning, found):
                     "SELECT auto FROM rules WHERE id=?", (rule.split()[1].split(".")[0],)
                 ).fetchone()[0]
             )
+    if not d["confirmed"]:
+        # A value from elsewhere, such as the AI, stays when the text says nothing about it.
+        for key in BASIC:
+            if d[key] and not meta.get(key) and key not in conflicts:
+                known = db.execute(
+                    "SELECT 1 FROM suggestions WHERE doc=? AND field=? AND value=?",
+                    (doc, key, d[key]),
+                ).fetchone()
+                if not known:
+                    meta[key] = d[key]
     if conflicts:
         warning = (warning + " · " if warning else "") + CONFLICT
     twins.remember(db, doc, version, found)
