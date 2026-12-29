@@ -91,6 +91,10 @@ class Stop(Exception):
     """Ends the run with a message for the user. Nothing was changed."""
 
 
+class Pending(Exception):
+    """There is a newer version, but it cannot be installed yet. The message says why."""
+
+
 class RolledBack(Exception):
     """The new version did not start. The former one runs again."""
 
@@ -202,7 +206,10 @@ def api(path):
 
 
 def newest(current):
-    """Version and commit of a finished release newer than the installed one, or None."""
+    """Version and commit of a finished release newer than the installed one.
+
+    None means that the installed version is the newest.
+    """
     try:
         repo = api("")
         # The number stays the same. Somebody else could take over a name that has become free.
@@ -212,15 +219,20 @@ def newest(current):
         if number(v) <= number(current):
             return None
         if f"refs/tags/v{v}" not in [r["ref"] for r in api(f"/git/matching-refs/tags/v{v}")]:
-            return None
+            raise Pending(f"Version {v} ist fertig, aber noch nicht veröffentlicht.")
         sha = api(f"/commits/tags/v{v}")["sha"]
         check(re.fullmatch("[0-9a-f]{40}", sha), "Unerwarteter Stand auf GitHub.")
         if api(f"/compare/{sha}...main?per_page=1")["status"] not in ("ahead", "identical"):
-            return None
+            raise Pending(f"Die Veröffentlichung von Version {v} gehört nicht zum Hauptzweig.")
+        page = api(f"/contents/archiv/templates/version.html?ref={sha}")
+        if base64.b64decode(page["content"]).decode().strip() != v:
+            raise Pending(f"Die Veröffentlichung von Version {v} enthält eine andere Version.")
         runs = api(f"/commits/{sha}/check-runs?per_page=100")["check_runs"]
         runs = [r for r in runs if r["app"]["id"] == ACTIONS and r["name"] in CHECKS]
-        if {r["name"] for r in runs} != CHECKS or any(r["conclusion"] != "success" for r in runs):
-            return None
+        if any(r["conclusion"] not in (None, "success") for r in runs):
+            raise Pending(f"Die Tests von Version {v} sind auf GitHub fehlgeschlagen.")
+        if {r["name"] for r in runs} != CHECKS or any(r["conclusion"] is None for r in runs):
+            raise Pending(f"Die Tests von Version {v} laufen auf GitHub noch.")
     except (ValueError, KeyError, TypeError):
         raise Stop("Unerwartete Antwort von GitHub.") from None
     return v, sha
@@ -539,9 +551,18 @@ def requested():
 
 def search():
     current = version(APP)
-    found = newest(current)
-    note(installed=current, checked=int(time.time()), latest=found[0] if found else current)
-    return current, found
+    found, pending = None, ""
+    try:
+        found = newest(current)
+    except Pending as e:
+        pending = str(e)
+    note(
+        installed=current,
+        checked=int(time.time()),
+        latest=found[0] if found else current,
+        pending=pending,
+    )
+    return current, found, pending
 
 
 def run(command, *rest):
@@ -570,10 +591,14 @@ def run(command, *rest):
         )
         install(source, v, *(["--offline"] if offline else []))
         return
-    current, found = search()
+    current, found, pending = search()
     note(error="")
     if not found:
-        say(f"Papermind {current} ist aktuell.")
+        say(
+            f"Installiert ist {current}. {pending} Bitte später erneut versuchen."
+            if pending
+            else f"Papermind {current} ist aktuell."
+        )
         return
     v, sha = found
     say(f"Installiert ist {current}, verfügbar ist {v}.")

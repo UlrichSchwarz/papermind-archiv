@@ -212,13 +212,13 @@ const dockerSteps = (current, latest) => [
 function dockerUpdates(u, current, version, stamp, line) {
   updateWish = null;
   const available = u.latest && newer(u.latest, current) ? u.latest : "", busy = u.requested;
-  $("updateBox").dataset.state = available ? "pending" : u.error || !u.checked ? "stale" : "ok";
+  $("updateBox").dataset.state = available ? "pending" : u.error || !u.checked ? "stale" : u.pending ? "pending" : "ok";
   $("updateNote").textContent = available ? "v" + available + " ist verfügbar" : busy ? "Suche läuft" :
-    u.error ? "Suche prüfen" : u.checked ? "Aktuell" : "Noch nicht gesucht";
+    u.error ? "Suche prüfen" : u.pending ? "Neue Version noch nicht bereit" : u.checked ? "Aktuell" : "Noch nicht gesucht";
   updateTodos([], available);
   clearTimeout(updateTimer);
   if (busy) updateTimer = setTimeout(operationsStatus, 3000);
-  const target = $("updateDetails"), stand = JSON.stringify([available, busy, u.checked, u.error]);
+  const target = $("updateDetails"), stand = JSON.stringify([available, busy, u.checked, u.error, u.pending]);
   // Drawn only after a change, so that a selection and opened details stay.
   if (target.firstElementChild?.dataset.guide === stand) return;
   const open = target.querySelector("details")?.open, steps = available ? dockerSteps(current, available) : [];
@@ -227,7 +227,7 @@ function dockerUpdates(u, current, version, stamp, line) {
     (failed ? helpBox({title: "Suche nach neuer Version hat nicht geklappt", what: u.error,
       step: "Prüfe die Internetverbindung und such später noch einmal. Papermind läuft normal weiter."}) : "") +
     "<p><strong>" + (available ? "Version " + available + " ist verfügbar." : busy ? "Papermind sucht nach einer neuen Version." :
-      u.checked ? "Papermind ist aktuell." : "Noch nicht nach einer neuen Version gesucht.") + "</strong></p>" +
+      u.pending ? esc(u.pending) + " Suche später noch einmal." : u.checked ? "Papermind ist aktuell." : "Noch nicht nach einer neuen Version gesucht.") + "</strong></p>" +
     (available ? "<p>Mit Docker installierst du sie selbst.</p>" +
       "<ol><li>Öffne auf dem Host ein Terminal im Ordner <code>Papermind</code>. Dort liegt die Datei <code>compose.yaml</code>.</li>" +
       steps.map(([title, command, after], i) => "<li>" + title + "<pre>" + esc(command) + "</pre>" +

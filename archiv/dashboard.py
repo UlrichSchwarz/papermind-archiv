@@ -203,6 +203,7 @@ def updates(folder):
             "latest": data.get("latest", ""),
             "checked": int(data.get("checked", 0)),
             "error": str(data.get("error", ""))[:300],
+            "pending": str(data.get("pending", ""))[:300],
             "kept": [str(name)[:80] for name in data.get("kept", [])][:8],
             "history": [
                 {"version": h["version"], "state": str(h["state"])[:30], "at": int(h["at"])}

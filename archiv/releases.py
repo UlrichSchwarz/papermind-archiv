@@ -20,6 +20,7 @@ class Releases:
         self.latest = ""
         self.checked = 0
         self.error = ""
+        self.pending = ""
         self.tried = None
         self.running = False
         self.lock = threading.Lock()
@@ -34,12 +35,14 @@ class Releases:
         threading.Thread(target=self._search, daemon=True).start()
 
     def _search(self):
-        from portable.update import Stop, newest
+        from portable.update import Pending, Stop, newest
 
-        latest, error = "", ""
+        latest, error, pending = "", "", ""
         try:
             found = newest(self.installed)
             latest = found[0] if found else self.installed
+        except Pending as e:
+            latest, pending = self.installed, str(e)
         except Stop as e:
             error = str(e)
         except Exception:  # noqa: BLE001
@@ -49,6 +52,7 @@ class Releases:
             self.error = error
             if latest:
                 self.latest = latest
+                self.pending = pending
                 self.checked = int(time.time())
 
     def report(self):
@@ -63,6 +67,7 @@ class Releases:
                 "latest": self.latest,
                 "checked": self.checked,
                 "error": self.error,
+                "pending": self.pending,
                 "kept": [],
                 "history": [],
                 "requested": self.running,

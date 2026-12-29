@@ -24,6 +24,9 @@ def github(monkeypatch):
         "/git/matching-refs/tags/v0.18.0": [{"ref": "refs/tags/v0.18.0"}],
         "/commits/tags/v0.18.0": {"sha": SHA},
         f"/compare/{SHA}...main?per_page=1": {"status": "identical"},
+        f"/contents/archiv/templates/version.html?ref={SHA}": {
+            "content": base64.b64encode(b"0.18.0\n").decode()
+        },
         f"/commits/{SHA}/check-runs?per_page=100": {
             "check_runs": [run | {"name": name} for name in update.CHECKS]
         },
@@ -37,22 +40,42 @@ def test_only_finished_releases(github):
     assert update.newest("0.18.0") is None
     assert update.newest("0.19.0") is None
     runs = github[f"/commits/{SHA}/check-runs?per_page=100"]["check_runs"]
-    runs[0]["conclusion"] = "failure"
-    assert update.newest("0.17.0") is None
-    runs[0].update(conclusion="success", app={"id": 1})
-    assert update.newest("0.17.0") is None
+    for change, reason in (
+        ({"conclusion": "failure"}, "fehlgeschlagen"),
+        ({"conclusion": None}, "laufen"),
+        ({"conclusion": "success", "app": {"id": 1}}, "laufen"),
+    ):
+        runs[0].update(change)
+        with pytest.raises(update.Pending, match=reason):
+            update.newest("0.17.0")
 
 
 @pytest.mark.parametrize(
-    ("path", "answer"),
+    ("path", "answer", "reason"),
     [
-        ("/git/matching-refs/tags/v0.18.0", [{"ref": "refs/tags/v0.18.01"}]),
-        (f"/compare/{SHA}...main?per_page=1", {"status": "diverged"}),
+        (
+            "/git/matching-refs/tags/v0.18.0",
+            [{"ref": "refs/tags/v0.18.01"}],
+            "noch nicht veröffentlicht",
+        ),
+        (f"/compare/{SHA}...main?per_page=1", {"status": "diverged"}, "Hauptzweig"),
+        (
+            f"/contents/archiv/templates/version.html?ref={SHA}",
+            {"content": base64.b64encode(b"0.17.5\n").decode()},
+            "andere Version",
+        ),
     ],
 )
-def test_tag_must_be_on_main(github, path, answer):
+def test_reason_for_waiting(github, monkeypatch, server, path, answer, reason):
     github[path] = answer
-    assert update.newest("0.17.0") is None
+    with pytest.raises(update.Pending, match=reason):
+        update.newest("0.17.0")
+    assert update.search()[1] is None
+    assert reason in update.load()["pending"] and update.load()["latest"] == "0.17.0"
+    github[path] = {}
+    monkeypatch.setattr(update, "newest", lambda _: None)
+    update.search()
+    assert update.load()["pending"] == ""
 
 
 def test_other_repository(github):
