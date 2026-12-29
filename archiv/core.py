@@ -205,6 +205,10 @@ class Archive:
                 """CREATE TABLE IF NOT EXISTS twin_checks (doc INTEGER PRIMARY KEY,
                 version INTEGER NOT NULL, method INTEGER NOT NULL)"""
             )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS filing_checks (doc INTEGER PRIMARY KEY,
+                version INTEGER NOT NULL, method INTEGER NOT NULL)"""
+            )
             # A restored database arrives without the journal mode from the schema.
             db.commit()
             db.execute("PRAGMA journal_mode=WAL")

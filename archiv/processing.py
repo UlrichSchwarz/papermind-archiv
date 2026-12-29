@@ -21,9 +21,38 @@ MAX_LINES = 20_000
 MAX_VALUES = 50
 # Page warning written by extract.py, which runs only inside the sandbox.
 LATE = "Zeitlimit der Texterkennung erreicht"
+# Asking for a new recognition is no decision about the document.
+REPEATED = "Verarbeitung angefordert"
 
 
 ADDRESSEE = {"herr", "herrn", "frau", "familie", "eheleute", "herrn und frau", "an"}
+
+
+def is_payslip(text):
+    """The form of nearly every German payslip names itself like this, not as a Lohnabrechnung."""
+    lines = [norm(" ".join(line.split())) for line in text.splitlines() if line.strip()]
+    return any(
+        re.search(r"\babrechnung der brutto\s?/?\s?-?\s?netto\s?-?\s?bezüge\b", line)
+        or re.search(r"\bentgeltbescheinigung nach § ?108\b", line)
+        or (
+            i < 25
+            and len(line) <= 60
+            and re.match(
+                r"(?:lohn|gehalts?|entgelt|verdienst|bezüge|lohn\s?-?\s?(?:und|/|u\.)\s?gehalts)-?\s?"
+                r"abrechnung\b(?! (?:für die|ist|wird|wurde|und))",
+                line,
+            )
+        )
+        for i, line in enumerate(lines[:MAX_LINES])
+    )
+
+
+def same_kind(a, b):
+    """A Mietvertrag is a Vertrag. An Abrechnung is no Rechnung."""
+    a, b = sorted((norm(a), norm(b)), key=len)
+    return a == b or bool(
+        a and b.endswith(a) and not (a == "rechnung" and b.endswith("abrechnung"))
+    )
 
 
 def letter_date(line):
@@ -80,7 +109,12 @@ def suggestions(db, pages):
                 or re.fullmatch(r".{2,65}\b(gmbh|ag|kg|e\.v\.|eg|gbr|versicherung)", text)
                 or re.match(r"^(stadtwerke|finanzamt|sparkasse|amtsgericht)\s", text)
             ):
-                add("party", match or line, page, line, "Briefkopf")
+                # The same sender often stands there twice, once with the first half of the name.
+                name = norm(match or line)
+                if not any(
+                    f[0] == "party" and (name in norm(f[1]) or norm(f[1]) in name) for f in found
+                ):
+                    add("party", match or line, page, line, "Briefkopf")
         if re.match(r"^(?:\d+\.\s*)?(mahnung|zahlungserinnerung)\b", text):
             warning = True
             add("kind", "Mahnung", page, line, "Überschrift")
@@ -155,6 +189,18 @@ def suggestions(db, pages):
                 break
     if heading and invoice and not warning:
         add("kind", "Rechnung", *heading, "Überschrift und Rechnungsnummer")
+    first = [(n, line) for n, line in lines if n == 1]
+    if is_payslip("\n".join(line for _, line in first)):
+        # Words like Vertrag also begin lines on a payslip. Only an own rule knows better.
+        found[:] = [f for f in found if f[0] != "kind" or f[4].startswith("Regel ")]
+        if not any(f[0] == "kind" for f in found):
+            line = next((x for _, x in first if "abrechnung" in norm(x)), first[0][1])
+            add("kind", "Lohnabrechnung", 1, line, "Lohnabrechnung")
+    elif not any(f[0] == "kind" for f in found):
+        for page, line in first[:25]:
+            if len(line) <= 60 and re.match(r"\w*bescheinigung\b", norm(line)):
+                add("kind", "Bescheinigung", page, line, "Überschrift")
+                break
     if home and any(f == "party" and "stadtwerke" in norm(v) for f, v, *_ in found):
         add("tags", "Wohnen", *home, "Versorger und Stromlieferung")
     found.sort(key=lambda t: 0 if norm(t[4]) == "rechnungsdatum" else 1)
@@ -222,7 +268,10 @@ def finish(db, doc, version, pages, warning, found):
     manual = db.execute(
         "SELECT tag FROM document_tags WHERE doc=? AND origin='Manuell' ORDER BY tag", (doc,)
     )
-    meta = {"title": d["title"], "tags": [r[0] for r in manual]}
+    proposed = db.execute(
+        "SELECT tag FROM document_tags WHERE doc=? AND origin LIKE 'KI-%' ORDER BY tag", (doc,)
+    )
+    meta = {"title": d["title"], "tags": [r[0] for r in [*manual, *proposed]]}
     own_title = d["title"] not in (
         Path(d["name"]).stem.strip(),
         d["party"] + " · " + d["kind"],
@@ -284,6 +333,11 @@ def finish(db, doc, version, pages, warning, found):
         auto = auto and not warning and meta.get("kind") and meta.get("party") and meta.get("day")
         if meta.get("kind") and meta.get("party") and not own_title:
             meta["title"] = meta["party"] + " · " + meta["kind"]
+        elif d["kind"] and meta.get("kind") and not same_kind(d["kind"], meta["kind"]):
+            # The AI has put its wrong type into the title as well.
+            meta["title"] = re.sub(
+                rf"(?i)\b{re.escape(d['kind'])}\b", lambda _: meta["kind"], d["title"]
+            )
         update_meta(db, doc, meta, "Regel", bool(auto))
         if auto:
             db.execute("UPDATE documents SET state='filed' WHERE id=?", (doc,))
@@ -497,6 +551,9 @@ def resume_late(archive):
 
 
 def worker(archive, stop):
+    # Imported here, because the module uses the rules of this one.
+    from . import refile
+
     cleanup = 0
     try:
         resume_late(archive)
@@ -508,7 +565,10 @@ def worker(archive, stop):
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
             if not (
-                process_one(archive) or stains.check_next(archive) or twins.check_next(archive)
+                process_one(archive)
+                or stains.check_next(archive)
+                or twins.check_next(archive)
+                or refile.check_next(archive)
             ):
                 stop.wait(0.8)
         except Exception:
@@ -570,12 +630,45 @@ def is_letter(source):
     )
 
 
-def ai_evidence(text, kind, title, summary, proposed_tags):
+NAMED_KINDS = [
+    "vertrag",
+    "rechnung",
+    "bescheid",
+    "mahnung",
+    "kündigung",
+    "angebot",
+    "kontoauszug",
+    "quittung",
+    "police",
+    "gutschrift",
+]
+
+
+def kind_supported(k, source, payslip):
+    """The type has to be at the top of the document, or its form has to be unmistakable."""
+    top = source[:600]
+    if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", top):
+        return True
+    if k == "lohnabrechnung":
+        return payslip
+    if k != "rechnung" or re.search(
+        r"mahnung|zahlungserinnerung|gutschrift|storno|abrechnung", source[:1500]
+    ):
+        return False
+    return bool(
+        # Stromrechnung, but not a letter about "Ihre Stromrechnung".
+        re.search(r"(?<!ihre )(?<!ihrer )(?<!\w)\w{3,}rechnung(?!\w)", top)
+        or re.search(r"\brechnungs?\s?-?\s?(?:nummer|nr)\b", source[:1500])
+        and re.search(r"\b(?:rechnungsdatum|rechnungsbetrag|gesamtbetrag|endbetrag)\b", source)
+    )
+
+
+def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False):
     """Require independent textual support. A model's own confidence is not evidence."""
     source = norm(text)
     if sum(c.isalpha() for c in source) < 80:
         return "text"
-    proposal = norm(" ".join([kind, title, summary, *proposed_tags]))
+    proposal = norm(" ".join([kind, title, summary, *(proposed_tags or [])]))
     if re.search(
         r"\b(unklar\w*|unsicher\w*|unbekannt\w*|vermutlich|möglicherweise|wahrscheinlich|eventuell|unleserlich\w*|mutmaßlich\w*|nicht (?:eindeutig|erkennbar|lesbar|ersichtlich|bestimmbar))\b",
         proposal,
@@ -598,8 +691,14 @@ def ai_evidence(text, kind, title, summary, proposed_tags):
         "mitteilung",
     }:
         return "kind"
-    if not letter and not re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", source[:600]):
+    if not letter and not kind_supported(k, source, payslip):
         return "kind"
+    # A summary that speaks of a contract nobody can find is wrong, whatever else fits.
+    if any(
+        re.search(rf"\b{word}\b", norm(f"{title} {summary}")) and word not in source
+        for word in NAMED_KINDS
+    ):
+        return "content"
     if re.search(r"\b(?:kein[e]?|keinerlei|nicht als)\s+" + re.escape(k) + r"\b", source):
         return "conflict"
     stop = {
@@ -636,7 +735,8 @@ def ai_evidence(text, kind, title, summary, proposed_tags):
     if (
         not title_supported(title, text, words(title) & evidence)
         or len(words(summary) & evidence) < 3
-        or not any(words(tag) & words(source) for tag in proposed_tags)
+        or proposed_tags is not None
+        and not any(words(tag) & words(source) for tag in proposed_tags)
         or len(words(title) - words(source)) > len(words(title) & evidence)
     ):
         return "content"
@@ -676,10 +776,15 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
             (i, d["version"]),
         )
     )
-    if any(v and norm(v) != norm(d["kind"]) for v in prior):
+    if any(v and not same_kind(v, d["kind"]) for v in prior):
         return "conflict"
     return ai_evidence(
-        text, d["kind"], d["title"], result["result"]["zusammenfassung"], proposed_tags
+        text,
+        d["kind"],
+        d["title"],
+        result["result"]["zusammenfassung"],
+        proposed_tags,
+        is_payslip(pages[0]["text"]),
     )
 
 
@@ -697,9 +802,9 @@ def record_ai_filing(db, d, reason):
         WHERE id=? AND revision=? AND legacy_id IS NULL AND state='inbox' AND warning='' AND note=''
         AND NOT EXISTS(SELECT 1 FROM trash WHERE doc=documents.id)
         AND NOT EXISTS(SELECT 1 FROM grants WHERE doc=documents.id)
-        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND actor='Nutzer')
+        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND actor='Nutzer' AND action!=?)
         AND EXISTS(SELECT 1 FROM jobs WHERE doc=documents.id AND state='done' AND error='')""",
-            (i, d["revision"]),
+            (i, d["revision"], REPEATED),
         ).rowcount
         != 1
     ):
