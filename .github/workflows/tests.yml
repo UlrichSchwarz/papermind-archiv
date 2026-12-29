@@ -97,3 +97,20 @@ jobs:
           docker exec lxc chown -R root:root /root/alt /root/neu
       - name: Installieren, aktualisieren, zurücknehmen
         run: docker exec lxc python3 -u /root/neu/tests/aktualisierung/ablauf.py /root/alt /root/neu
+
+  # Publishes every new version that reaches main, always the commit that passed the tests.
+  veroeffentlichen:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, container, aktualisierung]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Neue Version veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/veroeffentlichen.py

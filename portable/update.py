@@ -217,6 +217,11 @@ def newest(current):
         page = api("/contents/archiv/templates/version.html?ref=main")
         v = base64.b64decode(page["content"]).decode().strip()
         if number(v) <= number(current):
+            tag = api("/releases/latest")["tag_name"].removeprefix("v")
+            if number(tag) > number(current):
+                raise Pending(
+                    f"Version {tag} ist auf GitHub eingetragen, enthält aber noch Version {v}."
+                )
             return None
         if f"refs/tags/v{v}" not in [r["ref"] for r in api(f"/git/matching-refs/tags/v{v}")]:
             raise Pending(f"Version {v} ist fertig, aber noch nicht veröffentlicht.")
@@ -581,7 +586,11 @@ def run(command, *rest):
     recover("--beim-start" in rest)
     if command == "zuruecksetzen":
         return
-    wish = requested() if command == "anfrage" else set()
+    wish = set()
+    if command == "anfrage":
+        # The dashboard keeps asking until the answer is there. A busy server takes longer.
+        note(searching=int(time.time()))
+        wish = requested()
     if command == "ordner":
         source = Path(rest[0]).resolve()
         v, current = version(source), version(APP)
@@ -645,6 +654,9 @@ def main(args):
         except Exception:
             note(error="Unerwarteter Fehler bei der Aktualisierung. Bitte den Server prüfen.")
             raise
+        finally:
+            if command == "anfrage":
+                note(searching=0)
 
 
 def interrupted(*_):

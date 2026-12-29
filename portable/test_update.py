@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import tarfile
+import time
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ def github(monkeypatch):
         "/contents/archiv/templates/version.html?ref=main": {
             "content": base64.b64encode(b"0.18.0\n").decode()
         },
+        "/releases/latest": {"tag_name": "v0.18.0"},
         "/git/matching-refs/tags/v0.18.0": [{"ref": "refs/tags/v0.18.0"}],
         "/commits/tags/v0.18.0": {"sha": SHA},
         f"/compare/{SHA}...main?per_page=1": {"status": "identical"},
@@ -39,6 +41,9 @@ def test_only_finished_releases(github):
     assert update.newest("0.17.9") == ("0.18.0", SHA)
     assert update.newest("0.18.0") is None
     assert update.newest("0.19.0") is None
+    github["/releases/latest"] = {"tag_name": "v0.19.0"}
+    with pytest.raises(update.Pending, match=r"0\.19\.0 .* enthält aber noch Version 0\.18\.0"):
+        update.newest("0.18.0")
     runs = github[f"/commits/{SHA}/check-runs?per_page=100"]["check_runs"]
     for change, reason in (
         ({"conclusion": "failure"}, "fehlgeschlagen"),
@@ -271,6 +276,10 @@ def test_dashboard(monkeypatch, tmp_path):
     status = {"installed": "0.17.0", "latest": "0.18.0", "checked": 5, "history": [], "x": "y"}
     (tmp_path / "status.json").write_text(json.dumps(status))
     assert not dashboard.updates(tmp_path)["requested"]
+    for age, busy in ((0, True), (400, False)):
+        searching = int(time.time()) - age
+        (tmp_path / "status.json").write_text(json.dumps(status | {"searching": searching}))
+        assert dashboard.updates(tmp_path)["requested"] is busy
     dashboard.request_update("install", tmp_path)
     report = dashboard.updates(tmp_path)
     assert report["requested"] and report["latest"] == "0.18.0" and "x" not in report

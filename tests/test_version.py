@@ -38,3 +38,13 @@ def test_server_scripts_match_application():
                     assert hasattr(source, name), f"{path.name} benötigt {module}.{name}"
                 else:
                     importlib.import_module("archiv." + name)
+
+
+def test_every_release_has_a_text():
+    """The release on GitHub is made from it as soon as the version reaches main."""
+    import runpy
+
+    root = Path(__file__).resolve().parents[1]
+    version = (root / "archiv/templates/version.html").read_text().strip()
+    script = runpy.run_path(str(root / "scripts/veroeffentlichen.py"))
+    assert len(script["notes"](version)) > 20
