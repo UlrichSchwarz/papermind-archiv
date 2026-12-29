@@ -324,6 +324,7 @@ def process_one(archive):
         row = db.execute("""SELECT d.*,j.doc FROM jobs j JOIN documents d ON j.doc=d.id
             WHERE j.state='queued' ORDER BY d.id LIMIT 1""").fetchone()
         if not row:
+            archive.progress.rest("read")
             return False
         doc = row["doc"]
         scanner = (
@@ -356,7 +357,10 @@ def process_one(archive):
             (time.time(), doc),
         )
     try:
-        with tempfile.TemporaryDirectory(dir=archive.home / "tmp") as workdir:
+        with (
+            archive.progress.document("read", doc, "prepare"),
+            tempfile.TemporaryDirectory(dir=archive.home / "tmp") as workdir,
+        ):
             work = Path(workdir)
             inputfile = work / ("input" + src.suffix)
             shutil.copyfile(src, inputfile)
@@ -372,10 +376,12 @@ def process_one(archive):
                         (time.time(), doc),
                     )
 
+            archive.progress.step("prepare", work)
             sandbox(work, inputfile, scanner=scanner, review=ai_review, heartbeat=heartbeat)
             if ai_review:
                 from .blank_ai import review
 
+                archive.progress.step("blank")
                 work, review_note = review(work, inputfile, heartbeat)
             removed = []
             note = work / "removed.json"
@@ -393,6 +399,7 @@ def process_one(archive):
             shown = {f"preview-{p['number']}": work / f"{p['number']}.jpg" for p in pages}
             if any(path.is_symlink() or not path.is_file() for path in shown.values()):
                 raise ValueError("Ungültige Ausgabedatei.")
+            archive.progress.step("stains")
             stains.settle(pages, shown, heartbeat)
             warning = stains.summary(pages)
             with archive.connect() as db:
@@ -439,7 +446,9 @@ def process_one(archive):
             sync_dir(folder)
             sync_dir(folder.parent)
             pictures = {role: str(folder / name) for name, role in names if role != "ocr"}
+            archive.progress.step("compare")
             found = twins.search(archive, doc, version, pages, pictures, heartbeat)
+            archive.progress.step("save")
             with archive.connect(True) as db:
                 db.executemany("INSERT INTO files VALUES (?,?,?,?,?,?)", files)
                 if row["ext"] == ".eml" and version == 1 and not row["legacy_id"]:

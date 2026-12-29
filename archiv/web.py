@@ -827,6 +827,11 @@ def make_app(archive=None, start=True):
                 (SELECT max(id) FROM events WHERE actor IN ('Archiv','Nutzer')) changed FROM documents""").fetchone()
             )
 
+    @app.get("/api/progress")
+    def progress():
+        with store.connect() as db:
+            return store.progress.report(db)
+
     @app.get("/api/integrity")
     def integrity_status():
         from .integrity import status

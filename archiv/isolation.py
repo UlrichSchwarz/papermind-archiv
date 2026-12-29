@@ -10,21 +10,26 @@ from pathlib import Path
 from .core import BASE
 
 
-def document_timeout(work):
-    """Bound even a forged count. Allow two OCR passes, rotation and previews."""
+def page_count(work):
+    """The validated count from the sandbox, or 0. Bound even a forged one."""
     try:
         fd = os.open(work / "page-count", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                return 300
+                return 0
             raw = os.read(fd, 4)
         finally:
             os.close(fd)
     except OSError:
+        return 0
+    return int(raw) if raw.isdigit() and 1 <= int(raw) <= 200 else 0
+
+
+def document_timeout(work):
+    """Allow two OCR passes, rotation and previews."""
+    pages = page_count(work)
+    if not pages:
         return 300
-    if not raw.isdigit() or not 1 <= int(raw) <= 200:
-        return 300
-    pages = int(raw)
     return 300 + (240 if pages > 1 else 0) + 35 * pages
 
 

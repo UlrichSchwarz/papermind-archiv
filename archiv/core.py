@@ -172,6 +172,10 @@ class Archive:
         if self.home.stat().st_mode & 0o077:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
+        # Loaded here, because its parts need this module.
+        from .progress import Progress
+
+        self.progress = Progress()
         for folder in ("originale", "ableitungen", "tmp"):
             (self.home / folder).mkdir(mode=0o700, exist_ok=True)
         with self.connect() as db:

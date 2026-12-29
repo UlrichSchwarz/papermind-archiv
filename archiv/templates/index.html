@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
 <script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script>
 <script defer src="/static/gallery.js"></script>
-<script defer src="/static/why.js"></script>
+<script defer src="/static/why.js"></script><script defer src="/static/progress.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -43,7 +43,7 @@
 <a class="portalLink" href="/portal"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21V19A8 6 0 0 1 20 19V21"/></svg>Dokumentrechte</a>
 <button id="logout"><svg viewBox="0 0 24 24"><path d="M10 4H4V20H10M9 12H21M16 7L21 12L16 17"/></svg>Abmelden</button>
 </nav>
-<div class="status"><i class="dot"></i><div><strong id="status">Papermind</strong><small id="statusInfo">Lokal</small></div></div>
+<div class="status"><i class="dot"></i><div><strong id="status">Papermind</strong><small id="statusInfo">Lokal</small><progress id="statusBar" aria-label="Fortschritt" hidden></progress></div></div>
 </aside>
 <main>
 <header class="row">
@@ -54,6 +54,12 @@
 </div>
 </header>
 <div id="integrityAlert" class="warning" role="alert" hidden></div>
+<section id="progress" class="box" aria-label="Arbeit im Hintergrund" hidden>
+<i class="spinner" aria-hidden="true"></i>
+<strong id="progressTitle"></strong><span id="progressCount"></span>
+<progress id="progressBar" aria-labelledby="progressTitle"></progress>
+<small id="progressNow"></small><small id="progressLater"></small>
+</section>
 <section id="metrics" hidden>
 <div id="operations">
 <div class="tile" data-tile="todo"><button id="todoBox" class="box monitor" type="button" aria-controls="todoPanel" aria-expanded="false">
