@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import local_ai, mail, scanner, twins
+from . import local_ai, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
@@ -55,6 +55,7 @@ class AIService(BaseModel, extra="forbid"):
     # Missing means: keep the stored one.
     key: str | None = Field(default=None, max_length=500)
     ca: str | None = Field(default=None, max_length=60_000)
+    any_kind: bool | None = Field(default=None, strict=True)
 
 
 class Mailbox(BaseModel):
@@ -300,7 +301,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
         """The stored key is never shown. It must not follow to another address either."""
         old = local_ai.Service.load(db)
         try:
-            service = local_ai.Service(**item.model_dump(exclude_none=True))
+            service = local_ai.Service(**item.model_dump(exclude_none=True, exclude={"any_kind"}))
         except ValidationError as exc:
             reason = exc.errors()[0].get("ctx", {}).get("error")
             raise HTTPException(400, str(reason or "Die Eingabe ist ungültig.")) from None
@@ -314,7 +315,9 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
     def show_ai_service():
         with store.connect() as db:
             service = local_ai.Service.load(db)
+            any_kind = refile.tolerant(db)
         return {
+            "any_kind": any_kind,
             "settings": service.model_dump(exclude={"key"}),
             "key": bool(service.key),
             "certificate": service.certificate(),
@@ -340,6 +343,15 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                     "KI geändert",
                     ("eingeschaltet" if service.active else "ausgeschaltet")
                     + (f" · online bei {service.place}" if service.online else ""),
+                    "Nutzer",
+                )
+            if item.any_kind is not None and item.any_kind != refile.tolerant(db):
+                refile.tolerate(db, item.any_kind)
+                event(
+                    db,
+                    None,
+                    "Ablage mit ungeprüftem Typ",
+                    "eingeschaltet" if item.any_kind else "ausgeschaltet",
                     "Nutzer",
                 )
         assistant.changed()

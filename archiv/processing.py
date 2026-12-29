@@ -10,7 +10,19 @@ from pathlib import Path
 
 from . import kinds, stains, twins
 from .contracts import BlankPages
-from .core import BASIC, activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
+from .core import (
+    BASIC,
+    UNCHECKED,
+    activate,
+    checksum,
+    event,
+    label,
+    nfkc,
+    norm,
+    refkey,
+    sync_dir,
+    update_meta,
+)
 from .isolation import read_file, sandbox
 from .pause import updating
 from .sheets import MONTHS, several_warning
@@ -525,8 +537,17 @@ def process_one(archive):
                 late = {
                     r[0]
                     for r in db.execute(
-                        "SELECT number FROM pages WHERE doc=? AND version=? AND warning=?",
-                        (doc, row["version"], LATE),
+                        """SELECT number FROM pages WHERE doc=? AND version=? AND (warning=?
+                        OR warning=? AND ?=(SELECT count(*) FROM pages WHERE doc=? AND version=?))""",
+                        (
+                            doc,
+                            row["version"],
+                            LATE,
+                            stains.NO_TEXT,
+                            len(pages),
+                            doc,
+                            row["version"],
+                        ),
                     )
                 }
             # A page that probably lies sideways is a hint and no reason to refuse a new version.
@@ -755,7 +776,9 @@ def kind_supported(k, source, payslip, titled=""):
     )
 
 
-def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False, titled=""):
+def ai_evidence(
+    text, kind, title, summary, proposed_tags, payslip=False, titled="", any_kind=False
+):
     """Require independent textual support. A model's own confidence is not evidence."""
     source = norm(text)
     if sum(c.isalpha() for c in source) < 80:
@@ -767,7 +790,9 @@ def ai_evidence(text, kind, title, summary, proposed_tags, payslip=False, titled
     ):
         return "uncertain"
     k = norm(kind)
-    letter = k in ("brief", "schreiben") and is_letter(source)
+    # The owner accepts a type that the text does not name, but not one that it contradicts.
+    any_kind = any_kind and bool(k) and (not titled or same_kind(k, titled))
+    letter = any_kind or k in ("brief", "schreiben") and is_letter(source)
     if not letter and k in {
         "",
         "dokument",
@@ -881,7 +906,7 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
     )
 
 
-def record_ai_filing(db, d, reason):
+def record_ai_filing(db, d, reason, unchecked=False):
     """Called under the same write lock as the guarded classification."""
     i = d["id"]
     if reason:
@@ -902,4 +927,11 @@ def record_ai_filing(db, d, reason):
         != 1
     ):
         raise ValueError("Ablagezustand geändert")
-    event(db, i, "KI-Ablage automatisch", "Volltext und Einordnung abgeglichen")
+    detail = "Volltext und Einordnung abgeglichen"
+    if unchecked:
+        detail += " · " + UNCHECKED
+        db.execute(
+            "INSERT OR IGNORE INTO document_tags VALUES (?,?,'Papermind',1)",
+            (i, label(db, "tag", UNCHECKED)),
+        )
+    event(db, i, "KI-Ablage automatisch", detail)

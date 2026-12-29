@@ -39,6 +39,19 @@ def test_missing_text_and_unknown_date(store):
     doc.new_page()
     d = add(store, doc.tobytes())
     assert d["pages"][0]["warning"] == "Kein lesbarer Text"
+    # A page without text has none to lose, so a new attempt is no error.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='queued'")
+    process_one(store)
+    again = store.detail(d["id"])
+    assert (again["job"], again["version"]) == ("done", 2)
+    # Text that was there before still stays.
+    with store.connect(True) as db:
+        db.execute("UPDATE pages SET warning=''")
+        db.execute("UPDATE jobs SET state='queued'")
+    process_one(store)
+    again = store.detail(d["id"])
+    assert (again["job"], again["version"]) == ("error", 2)
     with store.connect() as db:
         assert search(db, year="unknown")["total"] == 1
 

@@ -224,6 +224,8 @@
 </div>
 <label class="check"><input type="checkbox" name="active"> Neue Dokumente von dieser KI einordnen lassen</label>
 <small>Das gilt auch für unbearbeitete Dokumente im Eingang, zu denen es noch keinen KI-Vorschlag gibt. Papermind schickt dafür den erkannten Text an die KI, bei langen Dokumenten einen Auszug.</small>
+<label class="check"><input type="checkbox" name="any_kind" aria-describedby="aiAnyKindHint"> Auch ablegen, wenn nur der Dokumenttyp nicht im Text steht</label>
+<small id="aiAnyKindHint">Titel, Zusammenfassung und Zahlen müssen trotzdem zum Text passen. Der Typ kann falsch sein. Diese Dokumente bekommen das Tag „Typ ungeprüft“, damit du sie wiederfindest. Es verschwindet, sobald du den Typ änderst. Das gilt nach dem Speichern auch für unbearbeitete Dokumente im Eingang.</small>
 <footer><button class="primary">Speichern</button><button type="button" id="aiTest">Verbindung prüfen</button></footer>
 <p id="aiServiceStatus" role="status"></p>
 </form>

@@ -771,6 +771,7 @@ function setAIService(saved){
   address.value=saved.settings.address;
   model.value=saved.settings.model;
   active.checked=saved.settings.active;
+  aiService.elements.any_kind.checked=saved.any_kind;
   aiService.elements.ca.value=saved.settings.ca;
   byId("aiCertificateFile").value="";
   byId("aiCertificate").open=!!saved.certificate;
@@ -790,7 +791,7 @@ async function loadAIService(){
 function aiServiceInput(){
   const {provider,agreed,address,model,active,key}=aiService.elements;
   const online=provider.value!=="local";
-  return {online,agreed:online&&agreed.checked,address:address.value,model:model.value,active:active.checked,ca:online?"":aiService.elements.ca.value,...(key.value?{key:key.value}:{})};
+  return {online,agreed:online&&agreed.checked,address:address.value,model:model.value,active:active.checked,any_kind:aiService.elements.any_kind.checked,ca:online?"":aiService.elements.ca.value,...(key.value?{key:key.value}:{})};
 }
 if(aiForm){
   // Whoever chooses another receiver has to agree again.

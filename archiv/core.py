@@ -57,6 +57,15 @@ def tags(db, doc):
     ]
 
 
+# The tag of what was filed although the text does not name the type.
+UNCHECKED = "Typ ungeprüft"
+
+
+def type_checked(db, doc):
+    """The owner has chosen a type."""
+    db.execute("DELETE FROM document_tags WHERE doc=? AND tag=?", (doc, UNCHECKED))
+
+
 def label(db, category, name):
     key = norm(name)
     if not key:
@@ -533,7 +542,7 @@ class Archive:
     def save(self, doc, meta, revision, action="filed", note=""):
         with self.connect(True) as db:
             row = db.execute(
-                "SELECT revision,version,sha FROM documents WHERE id=?", (doc,)
+                "SELECT revision,version,sha,kind FROM documents WHERE id=?", (doc,)
             ).fetchone()
             if not row or row[0] != revision:
                 raise ValueError("Das Dokument wurde inzwischen geändert. Bitte neu öffnen.")
@@ -545,6 +554,8 @@ class Archive:
             if job[0] in ("working", "queued", "quarantine"):
                 raise ValueError("Zuerst die Verarbeitung abschließen.")
             update_meta(db, doc, meta, "Manuell")
+            if meta.get("kind") is not None and meta["kind"] != row["kind"]:
+                type_checked(db, doc)
             if meta.get("summary") is not None:
                 saved = db.execute(
                     "SELECT body FROM summaries_fts WHERE rowid=?", (doc,)
