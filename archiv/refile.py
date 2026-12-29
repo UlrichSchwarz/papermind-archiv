@@ -25,6 +25,7 @@ from .processing import (
 METHOD = 3
 # The AI sees 4300 characters of a longer text. Up to here that is about two thirds.
 MAX_TEXT = 6600
+TOLERANT = "ai_any_kind"
 CORRECTED = "Typ am Text berichtigt"
 AI = "'KI-Scan eingeordnet'"
 DECIDED = "'KI-Prüfung erforderlich','KI-Ablage automatisch'"
@@ -38,7 +39,21 @@ AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND actor='Nutzer' AND actio
 AND (c.doc IS NULL OR c.version!=d.version OR c.method!={METHOD})"""
 
 
-def verdict(db, d):
+def tolerant(db):
+    """Whether the owner wants to file what only lacks the type in its text."""
+    row = db.execute("SELECT value FROM settings WHERE key=?", (TOLERANT,)).fetchone()
+    return bool(row and row[0] == "1")
+
+
+def tolerate(db, value):
+    db.execute(
+        "INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", (TOLERANT, str(int(value)))
+    )
+    # Judge everything that waits again with this answer.
+    db.execute("DELETE FROM filing_checks")
+
+
+def verdict(db, d, any_kind=False):
     """The same questions as for a new proposal, but asked of what is stored now."""
     doc, version = d["id"], d["version"]
     if d["warning"]:
@@ -74,7 +89,9 @@ def verdict(db, d):
         return "content"
     tags = [r[0] for r in db.execute("SELECT tag FROM document_tags WHERE doc=?", (doc,))]
     # Earlier versions lost the tags of the AI with every new recognition.
-    return ai_evidence(text, d["kind"], d["title"], summary[0], tags or None, payslip, titled)
+    return ai_evidence(
+        text, d["kind"], d["title"], summary[0], tags or None, payslip, titled, any_kind
+    )
 
 
 def settled(db, doc, source):
@@ -158,6 +175,9 @@ def check_next(archive):
         correct(db, d)
         d = db.execute("SELECT * FROM documents WHERE id=?", (d["id"],)).fetchone()
         reason = verdict(db, d)
+        unchecked = reason == "kind" and tolerant(db) and not verdict(db, d, True)
+        if unchecked:
+            reason = ""
         path = archive.original(db, d["id"]) if not reason else None
     if path:
         try:
@@ -170,8 +190,11 @@ def check_next(archive):
         now = db.execute(f"SELECT d.* {WAITING} AND d.id=?", (d["id"],)).fetchone()
         if not now or now["revision"] != d["revision"] or now["warning"] != d["warning"]:
             return True
+        # The owner may have changed the setting while the original was checked.
+        if unchecked and not reason and not tolerant(db):
+            return True
         if not reason or reason != last(db, d["id"]):
-            record_ai_filing(db, now, reason)
+            record_ai_filing(db, now, reason, unchecked)
         db.execute(
             "INSERT OR REPLACE INTO filing_checks VALUES (?,?,?)", (d["id"], d["version"], METHOD)
         )

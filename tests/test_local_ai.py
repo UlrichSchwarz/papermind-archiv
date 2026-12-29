@@ -15,7 +15,7 @@ from test_portal import ADMIN_PASSWORD, login
 from test_refile import work
 
 from archiv import local_ai
-from archiv.core import event
+from archiv.core import UNCHECKED, event
 from archiv.local_ai import Assistant, BadAnswer, Service, Unavailable, parse
 from archiv.processing import process_one
 from archiv.web import make_app, set_password
@@ -620,3 +620,37 @@ def test_owner_asks_again(store, ai):
         ["Sommerfest", "Verein"],
     )
     assert store.detail(own)["tags"] == ["Falsch"]
+
+
+def test_owner_accepts_a_type_that_the_text_does_not_name(store, ai):
+    ai.answer = ANSWER | {"typ": "Bescheinigung"}
+    doc = add(store)
+    headed = add(store, "Lieferschein\n" + LETTER + "Zweiter Text")
+    ai.answer |= {"titel": "Sommerfest Muster Verein"}
+    switch(store, ai)
+    assistant = Assistant(store)
+    while assistant.step():
+        ai.answer = ANSWER | {"typ": "Bescheinigung", "titel": "Rakete Mondbasis"}
+    wrong = add(store, LETTER + "Dritter Text")
+    assert assistant.step()
+    work(store)
+    assert {store.detail(i)["state"] for i in (doc, wrong)} == {"inbox"}
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = "/portal/ai-service"
+    data = {"address": ai.url, "model": "modell-a", "active": True}
+    assert admin.get(url).json()["any_kind"] is False
+    assert admin.put(url, json=data | {"any_kind": True}).json()["any_kind"] is True
+    # Whoever does not mention it keeps it.
+    assert admin.put(url, json=data).json()["any_kind"] is True
+    work(store)
+    d = store.detail(doc)
+    assert (d["state"], d["kind"]) == ("filed", "Bescheinigung")
+    assert UNCHECKED in d["tags"]
+    assert store.detail(wrong)["state"] == "inbox"
+    assert UNCHECKED not in store.detail(headed)["tags"]
+    store.save(doc, d | {"day": "2024-08-01"}, d["revision"])
+    d = store.detail(doc)
+    assert UNCHECKED in d["tags"]
+    store.save(doc, d | {"kind": "Brief"}, d["revision"])
+    assert UNCHECKED not in store.detail(doc)["tags"]

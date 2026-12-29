@@ -2,7 +2,7 @@
 
 import re
 
-from .core import event, index_metadata, label, norm
+from .core import event, index_metadata, label, norm, type_checked
 
 ACTION = "Typ übernommen"
 # Forms of one kind share their printed words. Names, months and amounts differ.
@@ -103,6 +103,7 @@ def assign(db, revisions, kind):
             (kind, title, warning, doc),
         )
         index_metadata(db, doc, dict(d) | {"kind": kind, "title": title})
+        type_checked(db, doc)
         event(db, doc, ACTION, f"{d['kind'] or 'Ohne Typ'} → {kind}", "Nutzer")
         changed += 1
     return {"changed": changed, "kind": kind}
