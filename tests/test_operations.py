@@ -1,4 +1,5 @@
 import hashlib
+import os
 import time
 from io import BytesIO
 
@@ -69,6 +70,75 @@ def test_old_version_remains_on_failed_ocr(store, monkeypatch):
         assert search(db, "Stromlieferung")["total"] == 1
 
 
+@pytest.mark.parametrize("whole", [False, True])
+def test_preview_despite_time_limit(store, monkeypatch, tmp_path, whole):
+    """The owner sees the page and can file it, although its text is missing."""
+    from archiv import intake, isolation
+    from archiv.processing import LATE, resume_late
+    from archiv.web import review_info
+
+    # The sandbox runs a copy of extract.py, so the limit is lowered in that copy.
+    base = tmp_path / "code"
+    base.mkdir()
+    code = (isolation.BASE / "extract.py").read_text()
+    slow = (
+        code.replace("return 240 + 20 * (pages - 1)", "return 1 if pages < 200 else 4220")
+        if whole
+        else code.replace('"60",', '"0.01",')
+    )
+    assert slow != code
+    if whole:
+        slow = slow.replace("(ocr_timeout(len(original)),) * 2", "(240, 4220)")
+        slow = slow.replace(
+            '"-m",\n            "ocrmypdf"', '"-c",\n            "import time; time.sleep(30)"'
+        )
+        assert "time.sleep(30)" in slow
+    real = isolation.BASE
+    (base / "extract.py").write_text(slow)
+    monkeypatch.setattr(isolation, "BASE", base)
+    monkeypatch.setenv(
+        "TESSDATA_PREFIX",
+        os.environ.get("TESSDATA_PREFIX", str(real.parent / ".runtime/tessdata")),
+    )
+
+    d = add(store, document(more="", mode="scan"))
+    assert (d["job"], d["version"], d["error"]) == ("done", 1, "")
+    assert d["state"] == "inbox" and "preview-1" in d["files"]
+    assert d["pages"][0]["warning"] == LATE
+    reason = review_info(d)["reasons"][0]
+    assert reason["title"] == LATE and reason["target"] == "page"
+    with store.connect() as db:
+        assert intake.ready(db) == {"items": [], "left": 1}
+
+    # Running out of time again must not turn the document into an error.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='queued'")
+    process_one(store)
+    again = store.detail(d["id"])
+    assert (again["job"], again["version"]) == ("done", 2)
+
+    # With enough time the text replaces the empty page.
+    (base / "extract.py").write_text(code)
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='queued'")
+    process_one(store)
+    done = store.detail(d["id"])
+    assert (done["job"], done["version"]) == ("done", 3)
+    assert LATE not in done["warning"]
+    with store.connect() as db:
+        assert search(db, "Stadtwerke")["total"] == 1
+
+    # Documents that failed before the update get their preview without a click.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='error',error=?", (LATE + " (240 Sekunden)",))
+    resume_late(store)
+    assert store.detail(d["id"])["job"] == "error"
+    with store.connect(True) as db:
+        db.execute("UPDATE documents SET version=0")
+    resume_late(store)
+    assert store.detail(d["id"])["job"] == "queued"
+
+
 def test_repeated_original_after_restart(store):
     orig = document()
     d = add(store, orig)
@@ -85,7 +155,6 @@ def test_source_changed_during_copy(store, monkeypatch):
     p = folder / "Dokument.pdf"
     p.write_bytes(document())
     old = time.time() - 400
-    import os
 
     os.utime(p, (old, old))
     next_file = document("Anderer Beleg")
@@ -195,14 +264,12 @@ def test_ocr_deadlines(tmp_path, monkeypatch):
         raise subprocess.TimeoutExpired(cmd, 620)
 
     monkeypatch.setattr(extract.subprocess, "run", expire)
-    with pytest.raises(ValueError, match="Zeitlimit der Texterkennung.*620 Sekunden"):
-        extract.run_ocr(["ocrmypdf"], 20)
+    assert extract.run_ocr(["ocrmypdf"], list(range(1, 21))) == (None, set(range(1, 21)))
     skipped = subprocess.CompletedProcess(
-        [], 0, stderr=b"[tesseract] took too long to OCR - skipping"
+        [], 0, stderr=b"    2 [tesseract] took too long to OCR - skipping\nPostprocessing...\n"
     )
     monkeypatch.setattr(extract.subprocess, "run", lambda *a, **kw: skipped)
-    with pytest.raises(ValueError, match="Zeitlimit.*einzelne Seite"):
-        extract.run_ocr(["ocrmypdf"], 1)
+    assert extract.run_ocr(["ocrmypdf"], [1, 2]) == (skipped, {2})
 
     count = tmp_path / "page-count"
     assert isolation.document_timeout(tmp_path) == 300

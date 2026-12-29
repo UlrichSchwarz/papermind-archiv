@@ -280,6 +280,13 @@ def review_info(d, ai=False, decision=""):
                 "Vergleiche die Fundstellen, trage den richtigen Wert ein und bestätige die Ablage.",
                 "proof",
             )
+        if job == "done" and "zeitlimit der texterkennung" in text:
+            add(
+                "Zeitlimit der Texterkennung erreicht",
+                "Auf mindestens einer Seite dauerte das Lesen zu lange. Die Seite wird angezeigt, ihr Text fehlt aber.",
+                "Sieh dir die Seite an, ergänze die Angaben und bestätige die Ablage. Oder starte die Erkennung erneut.",
+                "page",
+            )
         if any(
             term in text
             for term in (
@@ -484,6 +491,29 @@ def explain_results(db, result):
             )
             item["review_label"] = review["reasons"][0]["title"]
     return result
+
+
+def inbox_reasons(db):
+    """Why the inbox holds what it holds, counted by the reason each document shows first."""
+    rows = db.execute("""SELECT d.id,d.state,d.party,d.day,d.kind,d.warning,j.state job,j.error
+        FROM documents d JOIN jobs j ON j.doc=d.id
+        WHERE (d.state!='filed' OR j.state!='done') AND d.id NOT IN (SELECT doc FROM trash)""").fetchall()
+    ai = ai_reviews(db, [r["id"] for r in rows])
+    found = {}
+    for r in rows:
+        first = review_info(dict(r), r["id"] in ai, ai.get(r["id"]))["reasons"][0]
+        entry = found.setdefault(first["title"], {**first, "count": 0})
+        entry["count"] += 1
+    filed, recent = db.execute(
+        """SELECT count(*),coalesce(sum(at>=datetime('now','-30 days')),0)
+        FROM events WHERE action='KI-Ablage automatisch'"""
+    ).fetchone()
+    return {
+        "reasons": sorted(found.values(), key=lambda entry: -entry["count"]),
+        "ai": bool(filed),
+        "ai_recent": recent,
+        "rules": db.execute("SELECT count(*) FROM rules WHERE active=1 AND auto=1").fetchone()[0],
+    }
 
 
 def make_app(archive=None, start=True):
@@ -885,6 +915,11 @@ def make_app(archive=None, start=True):
                 "clients": [r[0] for r in db.execute("SELECT name FROM clients")],
                 "rules": [dict(r) for r in db.execute("SELECT * FROM rules ORDER BY id DESC")],
             }
+
+    @app.get("/api/inbox/reasons")
+    def reasons():
+        with store.connect() as db:
+            return inbox_reasons(db)
 
     @app.get("/api/documents")
     def query(
