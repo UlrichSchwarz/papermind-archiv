@@ -14,7 +14,7 @@ from typing import Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import filters, sheets, twins
+from . import filters, intake, kinds, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .inbox import Inbox
@@ -123,6 +123,15 @@ class GalleryTags(BaseModel):
     revisions: dict[int, int] = Field(min_length=1, max_length=10000)
     add: list[str] = Field(default_factory=list, max_length=200)
     remove: list[str] = Field(default_factory=list, max_length=10000)
+
+
+class Revisions(BaseModel):
+    revisions: dict[int, int] = Field(min_length=1, max_length=100_000)
+
+
+class KindForMany(BaseModel):
+    kind: str = Field(min_length=1, max_length=250)
+    revisions: dict[int, int] = Field(min_length=1, max_length=kinds.MAX_FOUND)
 
 
 class GalleryEdit(BaseModel):
@@ -439,10 +448,15 @@ def ai_reviews(db, ids):
     reviews = {}
     for doc, action, detail in db.execute(
         f"""SELECT doc,action,detail FROM events WHERE doc IN ({marks})
-        AND action IN ('KI-Scan eingeordnet','KI-Prüfung erforderlich','KI-Ablage automatisch')
+        AND action IN ('KI-Scan eingeordnet','KI-Prüfung erforderlich','KI-Ablage automatisch',?)
         ORDER BY id""",
-        ids,
+        [*ids, kinds.ACTION],
     ):
+        if action == kinds.ACTION:
+            # The owner has settled the question of the type.
+            if reviews.get(doc) in ("kind", "conflict"):
+                reviews[doc] = ""
+            continue
         reviews[doc] = (
             "filed"
             if action == "KI-Ablage automatisch"
@@ -841,6 +855,8 @@ def make_app(archive=None, start=True):
             counts = db.execute("""SELECT count(*) total,coalesce(sum(d.state!='filed' OR j.state!='done'),0) inbox,
               coalesce(sum(j.state IN ('working','queued')),0) busy FROM documents d JOIN jobs j ON d.id=j.doc WHERE d.id not in (select doc from trash)""").fetchone()
             return dict(counts) | {
+                "repeatable": len(intake.select(db, intake.REPEATABLE)),
+                "ready": len(intake.select(db, intake.READY)),
                 "filters": filters.saved(db),
                 "periods": filters.periods(),
                 "summaries": db.execute("SELECT count(*) FROM summaries_fts").fetchone()[0],
@@ -1030,6 +1046,16 @@ def make_app(archive=None, start=True):
             event(db, b, "Dublette · beide behalten", f"D-{a}", "Nutzer")
         return {"ok": True}
 
+    @app.get("/api/documents/{doc}/alike")
+    def alike(doc: int, kind: str = Query(min_length=1, max_length=250)):
+        with store.connect() as db:
+            return {"items": kinds.similar(db, doc, kind)}
+
+    @app.post("/api/kinds")
+    def assign_kind(item: KindForMany):
+        with store.connect(True) as db:
+            return kinds.assign(db, item.revisions, item.kind)
+
     @app.get("/api/sheets")
     def sheet_proposal(
         filed: bool = False, first: int = 0, duplex: Literal["auto", "yes", "no"] = "auto"
@@ -1069,6 +1095,21 @@ def make_app(archive=None, start=True):
                 raise ValueError("Auftrag bereits aktiv.")
             event(db, doc, "Verarbeitung angefordert", actor="Nutzer")
         return {"ok": True}
+
+    @app.post("/api/inbox/retry")
+    def retry_inbox():
+        with store.connect(True) as db:
+            return intake.repeat(db)
+
+    @app.get("/api/inbox/ready")
+    def ready_inbox():
+        with store.connect() as db:
+            return intake.ready(db)
+
+    @app.post("/api/inbox/file")
+    def file_inbox(item: Revisions):
+        with store.connect(True) as db:
+            return intake.file(db, item.revisions)
 
     @app.post("/api/documents/{doc}/version/{version}")
     def version(doc: int, version: int):

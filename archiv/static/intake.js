@@ -1,0 +1,48 @@
+"use strict";
+// Two shortcuts for the whole inbox: read everything again, or file it as it was recognised.
+$("repeatInbox").onclick = async e => {
+  const button = e.currentTarget;
+  if (!mayLeave()) return;
+  if (!confirm("Erkennung für " + plural(catalog.repeatable, "Dokument", "Dokumente") +
+    " im Eingang wiederholen? Das kann eine Weile dauern. Was du selbst eingetragen hast, bleibt erhalten.")) return;
+  button.disabled = true;
+  try {
+    const {count} = await api("/api/inbox/retry", "POST");
+    editing = false;
+    await refresh();
+    notice(plural(count, "Dokument wird", "Dokumente werden") + " neu gelesen.");
+  } finally {
+    button.disabled = false;
+  }
+};
+
+$("fileInbox").onclick = async () => {
+  if (!mayLeave()) return;
+  editing = false;
+  const {items, left} = await api("/api/inbox/ready");
+  if (!items.length) return notice("Im Eingang ist gerade nichts, das sich ablegen lässt.");
+  const noted = items.filter(item => item.noted).length, plain = items.length - noted;
+  show("Alle ohne Prüfung übernehmen",
+    "<p>" + plural(items.length, "Dokument wird mit den erkannten Angaben abgelegt.", "Dokumente werden mit den erkannten Angaben abgelegt.") +
+    " Fehler darin fallen dann nicht mehr im Eingang auf. Jedes Dokument lässt sich später weiter bearbeiten.</p>" +
+    (noted ? "<p>" + plural(noted, "Dokument hat", "Dokumente haben") + " einen Hinweis, zum Beispiel wegen einer möglichen Dublette oder schlecht lesbarem Text.</p>" : "") +
+    (left ? '<p class="muted">' + plural(left, "weiteres Dokument bleibt", "weitere Dokumente bleiben") + " im Eingang, weil es zurückgestellt, gesperrt, fehlerhaft oder noch in Arbeit ist.</p>" : "") +
+    (catalog.clients.length ? '<p class="muted">Agenten, die alle Ablagen lesen dürfen, sehen die Dokumente danach auch.</p>' : "") +
+    '<div class="inline fileChoice"><button type="button" class="primary" data-file="all">' + (items.length === 1 ? "Ablegen" : "Alle " + items.length + " ablegen") + "</button>" +
+    (noted && plain ? '<button type="button" data-file="plain">Nur ' + plain + " ohne Hinweis ablegen</button>" : "") + "</div>");
+  const buttons = $("modalBody").querySelectorAll("[data-file]");
+  for (const button of buttons) button.onclick = async () => {
+    const chosen = items.filter(item => button.dataset.file === "all" || !item.noted);
+    buttons.forEach(b => b.disabled = true);
+    try {
+      const {count} = await api("/api/inbox/file", "POST", {revisions: Object.fromEntries(chosen.map(item => [item.id, item.revision]))});
+      modal.close();
+      offset = 0;
+      await refresh(0, 1);
+      notice(plural(count, "Dokument", "Dokumente") + " abgelegt." +
+        (count < chosen.length ? " Der Rest wurde inzwischen geändert und bleibt im Eingang." : ""));
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  };
+};

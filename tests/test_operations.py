@@ -73,7 +73,7 @@ def test_old_version_remains_on_failed_ocr(store, monkeypatch):
 @pytest.mark.parametrize("whole", [False, True])
 def test_preview_despite_time_limit(store, monkeypatch, tmp_path, whole):
     """The owner sees the page and can file it, although its text is missing."""
-    from archiv import isolation
+    from archiv import intake, isolation
     from archiv.processing import LATE, resume_late
     from archiv.web import review_info
 
@@ -107,6 +107,8 @@ def test_preview_despite_time_limit(store, monkeypatch, tmp_path, whole):
     assert d["pages"][0]["warning"] == LATE
     reason = review_info(d)["reasons"][0]
     assert reason["title"] == LATE and reason["target"] == "page"
+    with store.connect() as db:
+        assert intake.ready(db) == {"items": [], "left": 1}
 
     # Running out of time again must not turn the document into an error.
     with store.connect(True) as db:

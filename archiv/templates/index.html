@@ -3,7 +3,7 @@
 <meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
 <link rel="stylesheet" href="/static/style.css"><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
-<script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script>
+<script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script>
 <script defer src="/static/gallery.js"></script>
 </head>
 <body>
@@ -165,6 +165,7 @@
 </section>
 <div class="stage">
 <section class="box results"><div class="row pad"><h2><span class="diamond">◇</span> <span id="listTitle">Zuletzt abgelegt</span></h2><span class="muted" id="total"></span></div>
+<div id="inboxTools" class="inline"><button type="button" id="repeatInbox" title="Text und Angaben aus den Originalen neu lesen" hidden>Erkennung für alle wiederholen</button><button type="button" id="fileInbox" title="Alles mit den erkannten Angaben ablegen" hidden>Alle ohne Prüfung übernehmen</button></div>
 <div id="list" aria-live="polite"></div><div class="row" id="paging" hidden><button id="prev">Zurück</button><button id="next">Weiter</button></div></section>
 <section class="box detail" id="detail" aria-label="Dokumentansicht"></section>
 </div>
