@@ -211,6 +211,8 @@ class Archive:
                 version INTEGER NOT NULL, method INTEGER NOT NULL)"""
             )
             db.execute(usage.TABLE)
+            # Documents for which the owner wants a second opinion of the AI.
+            db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")
             # A restored database arrives without the journal mode from the schema.
             db.commit()
             db.execute("PRAGMA journal_mode=WAL")

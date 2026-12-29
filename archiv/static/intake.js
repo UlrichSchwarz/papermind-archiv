@@ -1,5 +1,5 @@
 "use strict";
-// Two shortcuts for the whole inbox: read everything again, or file it as it was recognised.
+// Shortcuts for the whole inbox: read everything again, ask the AI again, or file it as it is.
 $("repeatInbox").onclick = async e => {
   const button = e.currentTarget;
   if (!mayLeave()) return;
@@ -11,6 +11,25 @@ $("repeatInbox").onclick = async e => {
     editing = false;
     await refresh();
     notice(plural(count, "Dokument wird", "Dokumente werden") + " neu gelesen.");
+  } finally {
+    button.disabled = false;
+  }
+};
+
+$("askInbox").onclick = async e => {
+  const button = e.currentTarget, {count, model, place, origin} = catalog.ask;
+  if (!mayLeave()) return;
+  if (!confirm(plural(count, "Dokument", "Dokumente") + " noch einmal von der KI „" + model + "“ einordnen lassen?\n\n" +
+    (place ? "Achtung: Die erkannten Texte verlassen dein Netzwerk und gehen an " + place + ". Das kann dort Geld kosten.\n\n" :
+      "Die Texte bleiben in deinem Netzwerk.\n\n") +
+    "Titel, Typ, Zusammenfassung und Tags der bisherigen KI werden ersetzt. Klare Fälle legt Papermind danach selbst ab. " +
+    "Dokumente, die du selbst bearbeitet hast, bleiben unverändert.")) return;
+  button.disabled = true;
+  try {
+    const result = await api("/api/inbox/ask", "POST", {origin});
+    editing = false;
+    await refresh();
+    notice(plural(result.count, "Dokument wartet", "Dokumente warten") + " auf die KI. Das läuft im Hintergrund weiter.");
   } finally {
     button.disabled = false;
   }

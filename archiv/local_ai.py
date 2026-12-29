@@ -199,12 +199,26 @@ class Service(Contract):
             "until": first.not_valid_after_utc.date().isoformat(),
         }
 
+    @property
+    def ready(self):
+        return self.active and (self.agreed or not self.online)
+
+    @property
+    def origin(self):
+        """Stands at everything that comes from this AI."""
+        return f"KI-Vorschlag · {self.model}" + (
+            f" · online bei {self.place}" if self.online else ""
+        )
+
     @classmethod
     def load(cls, db):
         row = db.execute("SELECT value FROM settings WHERE key=?", (SETTING,)).fetchone()
         return cls.model_validate_json(row[0]) if row else cls()
 
     def save(self, db):
+        # The owner has agreed to ask the AI that was named, not the next one.
+        if Service.load(db).origin != self.origin:
+            db.execute("DELETE FROM ai_requests")
         db.execute(
             "INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
             (SETTING, self.model_dump_json()),
@@ -447,14 +461,48 @@ def ask(service, text, timeout, used=lambda tokens: None):
     return parse(content)
 
 
-# Only what nobody has touched and no AI has seen, whether Papermind asked it or someone else.
-CANDIDATES = f"""SELECT d.* FROM documents d JOIN jobs j ON j.doc=d.id
-WHERE d.state='inbox' AND d.confirmed=0 AND d.legacy_id IS NULL AND d.note='' AND d.version>0
-AND j.state='done' AND j.error='' AND d.id NOT IN (SELECT doc FROM trash)
-AND NOT EXISTS (SELECT 1 FROM grants WHERE doc=d.id)
-AND NOT EXISTS (SELECT 1 FROM summaries_fts WHERE rowid=d.id)
-AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND
-    (action='KI-Scan eingeordnet' OR actor='Nutzer' AND action!='{REPEATED}'))"""
+# Waiting in the inbox without a change, a note or a share.
+UNTOUCHED = """d.state='inbox' AND d.confirmed=0 AND d.legacy_id IS NULL AND d.note=''
+AND d.version>0 AND j.state='done' AND j.error='' AND d.id NOT IN (SELECT doc FROM trash)
+AND NOT EXISTS (SELECT 1 FROM grants WHERE doc=d.id)"""
+# What no AI has seen, whether Papermind asked it or someone else, or what the owner wants again.
+CANDIDATES = f"""SELECT d.* FROM documents d JOIN jobs j ON j.doc=d.id WHERE {UNTOUCHED}
+AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND actor='Nutzer' AND action!='{REPEATED}')
+AND (d.id IN (SELECT doc FROM ai_requests)
+OR NOT EXISTS (SELECT 1 FROM summaries_fts WHERE rowid=d.id)
+AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND action='KI-Scan eingeordnet'))"""
+# Another proposal can only help where the last one was the problem.
+DOUBTS = ("kind", "content", "uncertain", "conflict")
+
+
+def again(db, service):
+    """Waiting documents with a doubtful proposal of another AI than the present one."""
+    if not service.ready:
+        return []
+    waiting = db.execute(
+        f"""SELECT d.id FROM documents d JOIN jobs j ON j.doc=d.id WHERE {UNTOUCHED}
+        AND d.warning='' AND d.id NOT IN (SELECT doc FROM ai_requests) ORDER BY d.id"""
+    ).fetchall()
+    # One pass over the events. The page asks for this number all the time.
+    origins, verdicts, touched = {}, {}, set()
+    for doc, actor, action, detail in db.execute(
+        """SELECT doc,actor,action,detail FROM events WHERE doc IS NOT NULL AND (actor='Nutzer'
+        OR action IN ('KI-Scan eingeordnet','KI-Prüfung erforderlich')) ORDER BY id"""
+    ):
+        if action == "KI-Scan eingeordnet":
+            origins[doc] = detail
+            verdicts.pop(doc, None)
+        elif action == "KI-Prüfung erforderlich":
+            verdicts[doc] = detail
+        elif action != REPEATED:
+            touched.add(doc)
+    return [
+        doc
+        for (doc,) in waiting
+        if doc not in touched
+        and origins.get(doc, service.origin) != service.origin
+        and verdicts.get(doc) in DOUBTS
+    ]
 
 
 class Assistant:
@@ -473,7 +521,7 @@ class Assistant:
         """For the dashboard. The address and the key stay here."""
         service, current = Service.load(db), self.current
         return {
-            "active": service.active and (service.agreed or not service.online),
+            "active": service.ready,
             "model": service.model,
             "place": service.place,
             "paused": updating(),
@@ -492,6 +540,26 @@ class Assistant:
         self.failed.clear()
         self.error = ""
         self.wake.set()
+
+    def offer(self, db):
+        """For the button in the inbox."""
+        service = Service.load(db)
+        return {
+            "count": len(again(db, service)),
+            "model": service.model,
+            "place": service.place,
+            "origin": service.origin,
+        }
+
+    def repeat(self, db, origin):
+        service = Service.load(db)
+        if service.origin != origin:
+            raise ValueError("Die KI wurde inzwischen geändert. Öffne den Eingang bitte neu.")
+        docs = again(db, service)
+        db.executemany("INSERT OR IGNORE INTO ai_requests VALUES (?)", [(doc,) for doc in docs])
+        if docs:
+            event(db, None, "Erneute KI-Einordnung", f"{len(docs)} · {origin}", "Nutzer")
+        return {"count": len(docs)}
 
     def next(self, db):
         for d in db.execute(CANDIDATES + " ORDER BY d.id"):
@@ -515,7 +583,7 @@ class Assistant:
         """One document. Returns False if there is nothing to do."""
         with self.store.connect() as db:
             service = Service.load(db)
-            if not service.active or service.online and not service.agreed:
+            if not service.ready:
                 return False
             found = self.next(db)
             if not found:
@@ -545,14 +613,16 @@ class Assistant:
 
     def apply(self, db, d, answer, service):
         doc = d["id"]
-        origin = "KI-Vorschlag · " + service.model
-        if service.online:
-            origin += " · online bei " + service.place
+        origin = service.origin
         kind = answer["kind"] or d["kind"]
         # Without a type of its own, the AI leaves the one from the text.
         if kind == UNCLEAR:
             kind = d["kind"]
         kind = label(db, "kind", kind)
+        # Those of an earlier proposal go with it.
+        db.execute(
+            "DELETE FROM document_tags WHERE doc=? AND confirmed=0 AND origin LIKE 'KI-%'", (doc,)
+        )
         for tag in answer["tags"]:
             db.execute(
                 "INSERT OR IGNORE INTO document_tags VALUES (?,?,?,0)",
@@ -566,6 +636,7 @@ class Assistant:
         index_metadata(db, doc, d | {"title": answer["title"], "kind": kind})
         # refile.py judges the proposal next, with the same rules for every AI.
         db.execute("DELETE FROM filing_checks WHERE doc=?", (doc,))
+        db.execute("DELETE FROM ai_requests WHERE doc=?", (doc,))
         event(db, doc, "KI-Scan eingeordnet", origin)
 
     def run(self, stop):

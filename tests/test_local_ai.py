@@ -578,3 +578,45 @@ def test_running_request_is_visible(store, ai, monkeypatch):
     monkeypatch.setattr(local_ai, "ask", ask)
     assert assistant.step()
     assert seen == [{"doc": doc, "seconds": 0}] and assistant.current is None
+
+
+def test_owner_asks_again(store, ai):
+    ai.answer = ANSWER | {"typ": "Mitteilung", "tags": ["Falsch"]}
+    doc, own = add(store), add(store, LETTER + "Zweiter Text")
+    switch(store, ai, model="alt")
+    old = Assistant(store)
+    assert old.step() and old.step()
+    work(store)
+    assert store.detail(doc)["state"] == "inbox"
+    with store.connect(True) as db:
+        event(db, own, "Bearbeitet", actor="Nutzer")
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    # The same AI would only say the same again.
+    assert admin.get("/api/catalog").json()["ask"]["count"] == 0
+    switch(store, ai, model="neu")
+    ai.answer, assistant = ANSWER, Assistant(store)
+    assert not assistant.step()
+    offer = admin.get("/api/catalog").json()["ask"]
+    assert (offer["count"], offer["model"], offer["place"]) == (1, "neu", "")
+    body = {"origin": offer["origin"]}
+    assert admin.post("/api/inbox/ask", json={"origin": "Andere"}).status_code == 400
+    assert admin.post("/api/inbox/ask", json=body).json() == {"count": 1}
+    assert admin.post("/api/inbox/ask", json=body).json() == {"count": 0}
+    # Consent was for this AI. Another one gets nothing.
+    switch(store, ai, model="dritte")
+    assert not assistant.step()
+    switch(store, ai, model="neu")
+    assert admin.post("/api/inbox/ask", json=body).json() == {"count": 1}
+    ai.answer = "Unsinn"
+    assert assistant.step() and store.detail(doc)["tags"] == ["Falsch"]
+    ai.answer = ANSWER
+    assert assistant.step() and not assistant.step()
+    work(store)
+    d = store.detail(doc)
+    assert (d["state"], d["kind"], sorted(d["tags"])) == (
+        "filed",
+        "Brief",
+        ["Sommerfest", "Verein"],
+    )
+    assert store.detail(own)["tags"] == ["Falsch"]

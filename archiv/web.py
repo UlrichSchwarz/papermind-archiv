@@ -131,6 +131,10 @@ class Revisions(BaseModel):
     revisions: dict[int, int] = Field(min_length=1, max_length=100_000)
 
 
+class AskAgain(BaseModel):
+    origin: str = Field(min_length=1, max_length=1000)
+
+
 class KindForMany(BaseModel):
     kind: str = Field(min_length=1, max_length=250)
     revisions: dict[int, int] = Field(min_length=1, max_length=kinds.MAX_FOUND)
@@ -894,6 +898,7 @@ def make_app(archive=None, start=True):
             return dict(counts) | {
                 "repeatable": len(intake.select(db, intake.REPEATABLE)),
                 "ready": len(intake.select(db, intake.READY)),
+                "ask": assistant.offer(db),
                 "filters": filters.saved(db),
                 "periods": filters.periods(),
                 "summaries": db.execute("SELECT count(*) FROM summaries_fts").fetchone()[0],
@@ -1142,6 +1147,13 @@ def make_app(archive=None, start=True):
     def retry_inbox():
         with store.connect(True) as db:
             return intake.repeat(db)
+
+    @app.post("/api/inbox/ask")
+    def ask_inbox(item: AskAgain):
+        with store.connect(True) as db:
+            result = assistant.repeat(db, item.origin)
+        assistant.changed()
+        return result
 
     @app.get("/api/inbox/ready")
     def ready_inbox():
