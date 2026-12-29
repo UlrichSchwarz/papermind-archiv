@@ -12,6 +12,7 @@ from . import kinds, stains, twins
 from .contracts import BlankPages
 from .core import BASIC, activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
+from .pause import updating
 from .sheets import MONTHS, several_warning
 
 # A document that takes the whole service down must not do so after every restart.
@@ -507,7 +508,10 @@ def worker(archive, stop):
             if time.monotonic() >= cleanup:
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
-            if not (
+            if updating():
+                # The queue stays as it is and goes on after the update, whatever its outcome.
+                stop.wait(1)
+            elif not (
                 process_one(archive) or stains.check_next(archive) or twins.check_next(archive)
             ):
                 stop.wait(0.8)

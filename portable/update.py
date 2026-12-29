@@ -169,8 +169,8 @@ def progress(v, state):
     """One line per version in the history, the newest first."""
     texts = {
         "preflight": "Neue Version wird vorbereitet. Das dauert einige Minuten.",
-        "waiting-idle": "Die neue Version ist vorbereitet. Papermind wartet höchstens 15 Minuten, "
-        "bis kein Dokument verarbeitet und kein Postfach abgerufen wird.",
+        "waiting-idle": "Die neue Version ist vorbereitet. Papermind beginnt keine neuen Dokumente "
+        "und wartet höchstens 15 Minuten, bis das laufende fertig ist.",
         "backup": "Papermind wird angehalten und gesichert.",
         "installing": f"Version {v} wird eingesetzt und geprüft.",
     }
@@ -368,7 +368,9 @@ def recover(boot=False):
 def quiet(v):
     """Wait until no document is being read and no mail is being fetched."""
     end = time.monotonic() + 900
-    told = False
+    # The application reads this state and begins no further document. The pause lets it notice.
+    progress(v, "waiting-idle")
+    time.sleep(2)
     while time.monotonic() < end:
         busy = active("papermind-mail.service")
         if not busy and active(SERVICE) and DB.exists():
@@ -378,12 +380,10 @@ def quiet(v):
                 busy = True
         if not busy:
             return
-        if not told:
-            progress(v, "waiting-idle")
-            told = True
         time.sleep(3)
     raise Stop(
-        "Papermind verarbeitet gerade Dokumente. Bitte später erneut versuchen. "
+        "Das laufende Dokument oder der Mailabruf wurde nicht rechtzeitig fertig. "
+        "Bitte später erneut versuchen. "
         "Es wurde nichts geändert."
     )
 

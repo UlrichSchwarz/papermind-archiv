@@ -1404,13 +1404,12 @@ const updateLabels={
   "install-failed":"Installation fehlgeschlagen", failed:"Installation fehlgeschlagen",
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
-const updateHints={preflight:"kann einige Minuten dauern", "waiting-idle":"höchstens 15 Minuten"};
 const updateReasons={
   preflight:"Papermind lädt Programmpakete aus dem Internet und baut die neue Version. Das dauert meist einige Minuten, bei langsamer Verbindung oder langsamem Server auch länger. Du kannst so lange weiterarbeiten.",
-  "waiting-idle":"Für den Wechsel braucht Papermind einen Moment, in dem es kein Dokument verarbeitet und kein Postfach abruft. Sind viele Dokumente in Arbeit, kann das dauern. Lade bis dahin am besten nichts hoch. Findet sich in 15 Minuten keine Pause, bricht das Update ab und nichts wird geändert. Versuche es dann später erneut."
+  "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
-  "0.27.1":"Dauert die Vorbereitung eines Updates länger, erklärt Papermind jetzt den Grund. „Updates“ zeigt auch, wenn die neue Version nur noch auf das Ende der laufenden Verarbeitung wartet.",
+  "0.28.0":"Bei einem Update zeigt ein Balken jeden Schritt bis zum Neustart und erklärt, warum er länger dauern kann. Wartende Dokumente halten das Update nicht mehr auf: Papermind macht das laufende fertig und die übrigen nach dem Update.",
   "0.27.0":"Papermind zeigt jetzt, was es im Hintergrund tut: wie viele Dokumente fertig sind, welches gerade an der Reihe ist, welcher Schritt läuft und wie lange es ungefähr noch dauert.",
   "0.26.1":"Rückseiten, auf denen nur Flecken, Falten oder Lochung zu sehen sind, verlangen keine Prüfung mehr. Die Seiten bleiben im Dokument. Auch Briefe und Titel mit Kürzeln oder Rechnungsnummern melden sich seltener. Papermind erkennt jetzt Briefdaten und Referenznummern.",
   "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
@@ -1633,7 +1632,21 @@ function renderOperations(result){
     line("Automatische Updates",on(host.update_timer),!host.update_timer));
 }
 // Installations made with install.sh. A click only leaves a request, the server does the rest.
-let updateWish=null;
+let updateWish=null, updateSeen=null, updateLost=null;
+const updateSteps={
+  request:[1,"Neue Version wird geladen"], preflight:[2,"Neue Version wird vorbereitet"],
+  "waiting-idle":[3,"Laufendes Dokument wird beendet"], backup:[4,"Papermind wird gesichert"],
+  installing:[5,"Neue Version startet"], restart:[5,"Papermind startet neu"]
+};
+function drawUpdate(name,at){
+  const bar=$("updateBar");
+  bar.hidden=!name;
+  if(!name)return;
+  const [step,label]=updateSteps[name], minutes=at?Math.floor((Date.now()/1000-at)/60):0;
+  // The step that is running counts half. How long it takes depends on network and server.
+  bar.value=step-.5;
+  $("updateNote").textContent="Schritt "+step+" von 5 · "+label+(minutes>0?" · seit "+minutes+" Min.":"");
+}
 function newer(a,b){
   const x=a.split(".").map(Number),y=b.split(".").map(Number);
   for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];
@@ -1642,16 +1655,19 @@ function newer(a,b){
 function renderUpdates(u,current,version,stamp,line){
   const last=u.history[0], running=["preflight","waiting-idle","backup","installing"].includes(last?.state);
   // The page still belongs to the former version when the new one is already running.
-  if(updateWish && u.installed && u.installed!==current && !running){location.reload();return}
+  if((updateWish||updateSeen) && u.installed && u.installed!==current && !running){location.reload();return}
+  updateLost=null;updateSeen=running?last.state:null;
   if(updateWish && !u.requested && !running && Date.now()-updateWish>8000)updateWish=null;
   const busy=running||u.requested||!!updateWish;
   const available=u.latest && newer(u.latest,current);
   const failed=["rolled-back","install-failed"].includes(last?.state);
   const box=$("updateBox");
   box.dataset.state=busy||available?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
-  $("updateNote").textContent=running?updateLabels[last.state]+(updateHints[last.state]?" · "+updateHints[last.state]:""):busy?"Anfrage läuft":
+  $("updateNote").textContent=running?updateLabels[last.state]:busy?"Anfrage läuft":
     available?"v"+u.latest+" ist verfügbar":failed?updateLabels[last.state]:u.error?"Suche prüfen":
     u.checked?"Aktuell":"Noch nicht gesucht";
+  const installing=running || updateWish && updateAction==="install";
+  drawUpdate(installing?(running?last.state:"request"):null,running?last.at:0);
   const problems=[];
   if(!busy && failed)problems.push({title:"Letztes Update hat nicht geklappt",
     what:last.state==="rolled-back"?"Version "+last.version+" ist nicht sauber gestartet. Papermind hat die vorherige Version samt Datenbank wiederhergestellt.":
@@ -1689,12 +1705,12 @@ function renderUpdates(u,current,version,stamp,line){
   clearTimeout(updateTimer);
   if(busy)updateTimer=setTimeout(operationsStatus,3000);
 }
-let updateTimer;
+let updateTimer, updateAction="";
 async function askForUpdate(action,latest){
   if(action==="install" && !confirm("Version "+latest+" jetzt installieren?\n\nDie Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden."))return;
   try {
     await api("/api/update/"+action,"POST");
-    updateWish=Date.now();
+    updateWish=Date.now();updateAction=action;
   } catch(e) {notice(e.message,e.technical)}
   operationsStatus();
 }
@@ -1704,7 +1720,14 @@ async function operationsStatus(){
   let result;
   try {result=await api("/api/operations");} catch {
     // The server restarts during an update. Keep the last report and ask again.
-    if(updateWish){clearTimeout(updateTimer);updateTimer=setTimeout(operationsStatus,3000);return}
+    if(updateWish||updateSeen){
+      updateLost??=Date.now()/1000;
+      if(Date.now()/1000-updateLost>600){
+        drawUpdate(null);
+        $("updateNote").textContent="Papermind antwortet nicht. Prüfe den Server.";
+      } else if(updateSeen)drawUpdate("restart",updateLost);
+      clearTimeout(updateTimer);updateTimer=setTimeout(operationsStatus,3000);return;
+    }
     result=null;
   }
   if(requestId===opsRequest)renderOperations(result);

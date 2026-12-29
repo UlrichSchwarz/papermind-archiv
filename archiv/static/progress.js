@@ -29,7 +29,7 @@ function drawProgress() {
   $("progress").hidden = !busy || !["inbox", "dashboard"].includes(view);
   $("statusBar").hidden = !busy;
   $("status").closest(".status").classList.toggle("busy", busy);
-  $("status").textContent = busy ? work[p.kind].short : "Papermind bereit";
+  $("status").textContent = busy ? (p.paused && !p.current ? "Pausiert für Update" : work[p.kind].short) : "Papermind bereit";
   $("statusInfo").textContent = busy ? p.done + " von " + p.total + " fertig" : "Lokale Ablage";
   if (!busy) return;
   for (const bar of [$("statusBar"), $("progressBar")]) {
@@ -43,7 +43,7 @@ function drawProgress() {
   $("progressNow").textContent = c
     ? "Gerade: D-" + c.doc + " " + c.title + " · " + steps[c.step] + (c.page ? ", Seite " + c.page + " von " + c.pages : "") +
       (c.seconds >= 10 ? " · seit " + (c.seconds < 120 ? c.seconds + " Sek." : Math.round(c.seconds / 60) + " Min.") : "")
-    : "Das nächste Dokument beginnt gleich.";
+    : p.paused ? "Pausiert für das Update. Danach geht es automatisch weiter." : "Das nächste Dokument beginnt gleich.";
   $("progressNow").title = $("progressNow").textContent;
   const later = Object.entries(p.later).map(([kind, n]) => work[kind].later(n));
   $("progressLater").textContent = later.length ? "Danach: " + later.join(", ") : "";

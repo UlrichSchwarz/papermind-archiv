@@ -118,6 +118,7 @@ def server(monkeypatch, tmp_path):
     monkeypatch.setattr(update, "call", lambda *args, **_: calls.append(args) or b"")
     monkeypatch.setattr(update, "active", lambda unit: unit == update.MAIL)
     monkeypatch.setattr(update.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(update.time, "sleep", lambda _: None)
 
     def database(action, source=None, target=None):
         if action == "read":
@@ -225,7 +226,6 @@ def test_waiting_for_documents_is_visible(server, monkeypatch):
     states = []
     monkeypatch.setattr(update, "active", lambda unit: unit == update.SERVICE)
     monkeypatch.setattr(update, "database", lambda action, **_: left.pop(0))
-    monkeypatch.setattr(update.time, "sleep", lambda _: None)
     monkeypatch.setattr(update, "progress", lambda v, state: states.append((v, state)))
     update.quiet("0.18.0")
     assert states == [("0.18.0", "waiting-idle")] and not left
