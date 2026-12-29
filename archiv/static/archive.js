@@ -1407,6 +1407,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.25.1":"Dauert die Texterkennung zu lange, zeigt Papermind die Seiten trotzdem an. Du kannst das Dokument ansehen und ablegen, auch wenn der Text fehlt.",
   "0.25.0":"„Angaben prüfen“ passt am Computer auf einen Bildschirm: links die Seite, rechts die wichtigsten Felder. Alles Weitere ist eingeklappt.",
   "0.24.0":"Einen korrigierten Typ übernimmst du jetzt für alle ähnlichen Dokumente auf einmal. Der Knopf dafür steht beim Bearbeiten unter „Typ“. Im Eingang lässt sich die Erkennung für alle Dokumente wiederholen, und mit „Alle ohne Prüfung übernehmen“ legst du alles auf einmal ab.",
   "0.23.0":"Beim Zuordnen führst du jeden Vorschlag direkt zu einem Dokument zusammen. Blätter lassen sich dabei auch drehen.",

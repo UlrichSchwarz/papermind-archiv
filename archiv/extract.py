@@ -26,22 +26,21 @@ def ocr_timeout(pages):
     return 240 + 20 * (pages - 1)
 
 
+# Also shown as a page warning. The owner still sees the page and decides without its text.
+LATE = "Zeitlimit der Texterkennung erreicht"
+
+
 def run_ocr(command, pages):
-    seconds = ocr_timeout(pages)
+    """Return the result and the pages without text because time ran out."""
     try:
-        result = subprocess.run(command, capture_output=True, timeout=seconds, check=False)
-    except subprocess.TimeoutExpired:
-        raise ValueError(
-            f"Zeitlimit der Texterkennung erreicht ({seconds} Sekunden für "
-            f"{pages} {'Seite' if pages == 1 else 'Seiten'}). Das Original ist gespeichert."
-        ) from None
-    # OCRmyPDF may return success after skipping a timed-out page.
-    if b"[tesseract] took too long to OCR" in result.stderr:
-        raise ValueError(
-            "Zeitlimit der Texterkennung für eine einzelne Seite erreicht (60 Sekunden). "
-            "Das Original ist gespeichert."
+        result = subprocess.run(
+            command, capture_output=True, timeout=ocr_timeout(len(pages)), check=False
         )
-    return result
+    except subprocess.TimeoutExpired:
+        return None, set(pages)
+    # OCRmyPDF skips a page that takes too long and may still return success.
+    late = re.findall(rb"^\s*(\d+) \[tesseract\] took too long to OCR", result.stderr, re.MULTILINE)
+    return result, {int(n) for n in late}
 
 
 def without_edge_shadows(image):
@@ -652,6 +651,7 @@ def run():
             if changed:
                 current = Path("aligned.pdf")
                 aligned.save(current)
+    late = set()
     for pages, mode in [(scans, "force"), (mixed, "redo")]:
         if not pages:
             continue
@@ -685,7 +685,10 @@ def run():
         ]
         if mode == "force":
             args.append("--deskew")
-        result = run_ocr([*args, str(current), str(target)], len(pages))
+        result, skipped = run_ocr([*args, str(current), str(target)], pages)
+        late |= skipped
+        if result is None:
+            continue
         if result.returncode:
             if os.environ.get("ARCHIV_DEBUG") == "1":
                 sys.stderr.buffer.write(result.stderr[-1800:])
@@ -700,12 +703,16 @@ def run():
     keep = list(range(len(doc)))
     if len(doc) > 1 and sys.argv[2:] == ["scanner"] and not original.is_repaired:
         # Check the original raster too: OCR deskew may have clipped marginal notes.
-        selected = [n for n in keep if doc[n].get_text().strip() or not blank_scan(original[n])]
+        selected = [
+            n
+            for n in keep
+            if n + 1 in late or doc[n].get_text().strip() or not blank_scan(original[n])
+        ]
         if selected and len(selected) < len(keep):
             keep = selected
     if len(doc) > 1 and sys.argv[2:] == ["review"] and not original.is_repaired:
         for idx in keep:
-            if not doc[idx].get_text().strip():
+            if idx + 1 not in late and not doc[idx].get_text().strip():
                 candidate(original[idx], idx + 1)
     result = []
     for new_number, idx in enumerate(keep, 1):
@@ -716,7 +723,9 @@ def run():
         if number in mixed and len(text) < len(original[number - 1].get_text().strip()) * 0.75:
             raise ValueError("Digitaler Text auf Mischseite unvollständig.")
         warning = ""
-        if not text:
+        if number in late:
+            warning = LATE
+        elif not text:
             warning = "Kein lesbarer Text"
         elif text.count("�") > max(1, len(text) * 0.02):
             warning = "Auffällige Zeichen"
