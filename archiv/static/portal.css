@@ -134,3 +134,4 @@ body.portal{overflow:auto;height:auto}
 .agentCard button{grid-column:1;grid-row:auto;margin-top:10px}
 }
 #agentNetwork{container:agentPanel / inline-size}
+#agentHint{margin-bottom:16px}

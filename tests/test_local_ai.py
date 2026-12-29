@@ -59,13 +59,14 @@ def ai():
             content = server.answer
             if not isinstance(content, str):
                 content = json.dumps(content)
-            self.reply(server.status, {"choices": [{"message": {"content": content}}]})
+            data = {"choices": [{"message": {"content": content}}]}
+            self.reply(server.status, data | server.extra)
 
         def log_message(self, *args):
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.seen, server.headers, server.status = [], {}, 200
+    server.seen, server.headers, server.status, server.extra = [], {}, 200, {}
     server.answer, server.plain = ANSWER, False
     server.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -519,3 +520,61 @@ def test_small_model_refuses_long_answers(store, ai, monkeypatch):
     monkeypatch.setattr(local_ai, "call", call)
     assert local_ai.ask(Service(model="klein"), LETTER, 9)["title"] == ANSWER["titel"]
     assert seen[0]["max_tokens"] == local_ai.MAX_TOKENS and len(seen) == 3
+
+
+def test_usage(store, ai):
+    set_password(store, ADMIN_PASSWORD)
+    app = make_app(store, False)
+    client = login(app, "archiv", ADMIN_PASSWORD)
+
+    def live():
+        return client.get("/api/dashboard").json()["ai"]
+
+    empty = {"requests": 0, "silent": 0, "prompt": 0, "completion": 0}
+    assert not live()["active"] and live()["today"] == empty
+    assistant = Assistant(store)
+    switch(store, ai, key="geheim")
+    ai.extra = {"usage": {"prompt_tokens": 900, "completion_tokens": 100}}
+    # A useless answer has cost tokens as well.
+    ai.answer = "Das weiß ich nicht."
+    add(store)
+    assert assistant.step()
+    ai.answer = ANSWER
+    assert assistant.step() and assistant.current is None
+    # Without or with a wrong number, only the request counts.
+    for n, extra in enumerate(({}, {"usage": {"prompt_tokens": -5, "completion_tokens": True}})):
+        ai.extra = extra
+        add(store, LETTER + "Ausgabe " + "ab"[n])
+        assert assistant.step()
+    # A failed request reports nothing.
+    ai.status = 500
+    add(store, LETTER + "Ausgabe c")
+    with pytest.raises(Unavailable):
+        assistant.step()
+    total = {"requests": 4, "silent": 2, "prompt": 1800, "completion": 200}
+    report = live()
+    assert report["active"] and report["today"] == report["month"] == total
+    assert report["models"] == [{"model": "modell-a", "place": ""} | total]
+    assert "geheim" not in json.dumps(report) and ai.url not in json.dumps(report)
+    with store.connect(True) as db:
+        db.execute("UPDATE ai_usage SET day=date('now','-20 days')")
+    assert live()["today"] == empty and live()["month"] == total
+    with store.connect(True) as db:
+        db.execute("UPDATE ai_usage SET day=date('now','-40 days')")
+    assert live()["month"] == empty and live()["models"] == []
+
+
+def test_running_request_is_visible(store, ai, monkeypatch):
+    doc = add(store)
+    switch(store, ai)
+    assistant = Assistant(store)
+    seen = []
+
+    def ask(*args):
+        with store.connect() as db:
+            seen.append(assistant.live(db)["current"])
+        raise BadAnswer("nein")
+
+    monkeypatch.setattr(local_ai, "ask", ask)
+    assert assistant.step()
+    assert seen == [{"doc": doc, "seconds": 0}] and assistant.current is None

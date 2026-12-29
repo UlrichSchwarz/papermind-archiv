@@ -1258,3 +1258,26 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 @media(min-width:1051px) and (min-height:600px) and (max-height:719px) {
   main:has(.stage:not([hidden])>.checking):has(#progress:not([hidden])) #inboxWhy {display:none}
 }
+
+/* KI und Agenten */
+.aiBox {margin:0}
+.aiSides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px;margin-top:14px}
+.aiSides h3 {margin:0 0 6px;padding:0;color:var(--type);font-size:15px}
+#metrics .aiSides small {display:block;overflow-wrap:anywhere}
+#metrics .aiSides h3 small {display:inline;margin-left:6px;font-weight:400}
+.aiState {display:block;font-size:20px;line-height:1.3}
+.aiState::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);vertical-align:.14em;margin-right:9px}
+.aiState[data-state=ok]::before {background:var(--green)}
+.aiState[data-state=error]::before {background:var(--amber)}
+.aiState[data-state=running]::before {background:var(--cyan);animation:pulse 1.6s ease-in-out infinite}
+.aiTokens {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.aiTokens p {margin:0}
+.aiTokens strong {display:block;font-size:clamp(24px,2vw,32px);line-height:1.2;letter-spacing:-.03em}
+.aiLine {display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--stroke);font-size:14px}
+.aiLine span {overflow-wrap:anywhere}
+.aiLine strong {flex:none;font-weight:500}
+#aiModels:not(:empty),#agentRows:not(:empty) {margin:10px 0}
+#agentRows {max-height:230px;overflow:auto}
+@media(max-width:920px){.aiSides {grid-template-columns:1fr}}
+@media(max-width:430px){.aiTokens {grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce) {.aiState[data-state=running]::before {animation:none}}

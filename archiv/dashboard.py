@@ -209,7 +209,9 @@ def updates(folder):
                 {"version": h["version"], "state": str(h["state"])[:30], "at": int(h["at"])}
                 for h in data.get("history", [])[:6]
             ],
-            "requested": any((folder / "request" / n).exists() for n in ("install", "check")),
+            # A search that was killed must not look busy forever.
+            "requested": any((folder / "request" / n).exists() for n in ("install", "check"))
+            or 0 <= time.time() - int(data.get("searching", 0)) < 300,
         }
         versions = [report["installed"], report["latest"]] + [
             h["version"] for h in report["history"]

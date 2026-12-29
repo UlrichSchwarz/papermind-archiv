@@ -109,6 +109,8 @@ Hast du keine eigene KI, kannst du einen Online-Anbieter mit OpenAI-Schnittstell
 
 Für andere Anbieter wähle **Online: anderer Anbieter** und trage die Adresse aus deren Anleitung ein. Kosten und Datenschutz regelt der jeweilige Anbieter. Hetzner beschreibt beides in seiner [Dokumentation](https://docs.hetzner.com/ai/inference-api/data-protection/). Bei welchem Anbieter ein Vorschlag entstanden ist, steht im Ereignisprotokoll des Dokuments. Zum Abschalten entferne den Haken bei **Neue Dokumente von dieser KI einordnen lassen**.
 
+**Tokenverbrauch:** Die Dashboard-Kachel **KI und Agenten** zeigt, ob gerade eine Anfrage läuft und wie viele Tokens die KI heute und in den letzten 30 Tagen gebraucht hat. Gezählt wird, was die KI mit jeder Antwort selbst meldet, Papermind schätzt nichts. Abgebrochene Anfragen fehlen, für die Kosten zählt die Abrechnung des Anbieters. Ein getrennt eingerichteter KI-Dienst wird nicht erfasst.
+
 Unter der Verbindung stellst du die Wartezeit für eine Anfrage ein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
 
 Wähle die Modellgröße und eine Beispielgröße und klicke auf **Richtwert übernehmen**, um einen festen Wert vorzuschlagen. Im Automatikmodus entscheidet die tatsächliche Seitenzahl der erkannten Fassung. Die Beispielgröße zeigt dann nur eine Vorschau. Klicke auf **Speichern**, um die Auswahl ab der nächsten Anfrage zu verwenden.
@@ -129,6 +131,8 @@ Fotobeschreibungen gehören nicht dazu, sie brauchen einen **separaten lokalen K
 Für die **PDF/A-Archivierung** erzeugt und prüft ein separater Dienst bei Bedarf zusätzliche Archivkopien für Scans und E-Mail-Importe. Das Dashboard zeigt den Prüfstand. PDF/A dient der langfristigen Lesbarkeit. Ob eine Datei seit der Archivierung verändert wurde, prüft Papermind gesondert.
 
 ### Lokale Agenten anbinden
+
+Ein angebundener Agent stellt selbst Anfragen an Papermind: Er sucht Dokumente, ruft ihre Angaben ab und liest mit deiner Erlaubnis ihren Text. Bei der [KI](#ki-und-langzeitarchivierung) ist es umgekehrt, dort fragt Papermind. Wie viele Tokens ein Agent verbraucht, erfährt Papermind nicht. Das Dashboard zeigt deshalb die Zahl seiner Anfragen.
 
 Die Grafik unter **Einstellungen → Agenten** zeigt den letzten erfolgreichen MCP-Kontakt und die Anzahl der erfolgreichen Anfragen der letzten 24 Stunden pro Zugang. Die Anzeige aktualisiert sich alle vier Sekunden, solange die Seite sichtbar ist. Grün kennzeichnet eine gerade laufende Anfrage, Türkis einen erfolgreichen Kontakt in den letzten fünf Minuten. Bei längeren Pausen markiert eine gestrichelte violette Linie den zuletzt aktiven Zugang. Kurze Anfragen können zwischen zwei Aktualisierungen enden. Der Kontaktverlauf beginnt nach einem Schlüsselwechsel neu.
 
