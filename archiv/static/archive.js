@@ -1409,6 +1409,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.28.1":"Papermind bewertet wartende Dokumente neu, nach dem Update und nach jeder erneuten Erkennung. Klare Fälle legt es selbst ab. Lohnabrechnungen erkennt es jetzt am Text, und Tags der KI bleiben beim erneuten Erkennen erhalten.",
   "0.28.0":"Bei einem Update zeigt ein Balken jeden Schritt bis zum Neustart und erklärt, warum er länger dauern kann. Wartende Dokumente halten das Update nicht mehr auf: Papermind macht das laufende fertig und die übrigen nach dem Update.",
   "0.27.0":"Papermind zeigt jetzt, was es im Hintergrund tut: wie viele Dokumente fertig sind, welches gerade an der Reihe ist, welcher Schritt läuft und wie lange es ungefähr noch dauert.",
   "0.26.1":"Rückseiten, auf denen nur Flecken, Falten oder Lochung zu sehen sind, verlangen keine Prüfung mehr. Die Seiten bleiben im Dokument. Auch Briefe und Titel mit Kürzeln oder Rechnungsnummern melden sich seltener. Papermind erkennt jetzt Briefdaten und Referenznummern.",

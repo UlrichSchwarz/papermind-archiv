@@ -1,7 +1,7 @@
 """What the owner can do with the whole inbox at once."""
 
 from .core import event
-from .processing import LATE
+from .processing import LATE, REPEATED
 
 HERE = "d.id NOT IN (SELECT doc FROM trash)"
 # A file that was never released stays untouched.
@@ -21,7 +21,7 @@ def repeat(db):
     docs = [r[0] for r in select(db, REPEATABLE)]
     for doc in docs:
         db.execute("UPDATE jobs SET state='queued',error='',attempts=0 WHERE doc=?", (doc,))
-        event(db, doc, "Verarbeitung angefordert", "Ganzer Eingang", "Nutzer")
+        event(db, doc, REPEATED, "Ganzer Eingang", "Nutzer")
     return {"count": len(docs)}
 
 
