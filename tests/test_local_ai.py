@@ -451,6 +451,22 @@ def test_own_certificate(ai, tmp_path, home):
         local_ai.models(Service(address=ai.url.replace("localhost", "ki"), ca=pem(home[0])))
 
 
+def test_certificate_without_formal_details(ai, tmp_path, home, monkeypatch):
+    """Home-made ones often lack the identifier that Python requires since 3.13."""
+    real = ssl.create_default_context
+
+    def strict(**kwargs):
+        context = real(**kwargs)
+        context.verify_flags |= ssl.VERIFY_X509_STRICT
+        return context
+
+    monkeypatch.setattr(local_ai.ssl, "create_default_context", strict)
+    encrypt(ai, tmp_path, *issue("localhost", home))
+    assert local_ai.models(Service(address=ai.url, ca=pem(home[0])))
+    # Without an own certificate, everything stays as strict as Python has it.
+    assert local_ai.trust(Service()).verify_flags & ssl.VERIFY_X509_STRICT
+
+
 def test_expired_certificate(ai, tmp_path, home):
     encrypt(ai, tmp_path, *issue("localhost", home, days=-1))
     with pytest.raises(Unavailable, match="abgelaufen"):

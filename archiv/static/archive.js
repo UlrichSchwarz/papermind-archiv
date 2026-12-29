@@ -1409,6 +1409,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.30.3":"Papermind lehnt selbst erstellte Zertifikate einer KI im eigenen Netzwerk nicht mehr ab, nur weil ihnen eine Formangabe fehlt. Aussteller, Name und Ablaufdatum prüft es weiterhin.",
   "0.30.2":"Läuft deine KI im eigenen Netzwerk mit einem selbst ausgestellten Zertifikat, kannst du es jetzt unter Einstellungen → KI eintragen. Am Server musst du dafür nichts ändern. KI-Modelle, die vor der Antwort länger nachdenken, haben jetzt mehr Platz.",
   "0.30.1":"Gibt es eine neue Version, die sich noch nicht installieren lässt, nennt „Updates“ jetzt den Grund, zum Beispiel laufende Tests. Bisher stand dort nur „Papermind ist aktuell“.",
   "0.30.0":"Unter Einstellungen → KI kannst du jetzt auch einen Online-Anbieter einrichten, zum Beispiel Hetzner. Das ist ausgeschaltet, bis du ausdrücklich zustimmst, denn dabei verlassen die Texte deiner Dokumente das eigene Netzwerk. Eine KI im eigenen Netzwerk arbeitet unverändert weiter.",
