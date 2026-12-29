@@ -1409,6 +1409,7 @@ const updateLabels={
   stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
 };
 const releaseNotes={
+  "0.26.1":"Rückseiten, auf denen nur Flecken, Falten oder Lochung zu sehen sind, verlangen keine Prüfung mehr. Die Seiten bleiben im Dokument. Auch Briefe und Titel mit Kürzeln oder Rechnungsnummern melden sich seltener. Papermind erkennt jetzt Briefdaten und Referenznummern.",
   "0.26.0":"Der Eingang erklärt jetzt, warum Dokumente dort liegen, welche Gründe es gerade gibt und was Papermind selbst ablegt.",
   "0.25.1":"Dauert die Texterkennung zu lange, zeigt Papermind die Seiten trotzdem an. Du kannst das Dokument ansehen und ablegen, auch wenn der Text fehlt.",
   "0.25.0":"„Angaben prüfen“ passt am Computer auf einen Bildschirm: links die Seite, rechts die wichtigsten Felder. Alles Weitere ist eingeklappt.",

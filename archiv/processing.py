@@ -5,14 +5,14 @@ import re
 import shutil
 import tempfile
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
-from . import kinds, twins
+from . import kinds, stains, twins
 from .contracts import BlankPages
 from .core import BASIC, activate, checksum, event, nfkc, norm, refkey, sync_dir, update_meta
 from .isolation import read_file, sandbox
-from .sheets import several_warning
+from .sheets import MONTHS, several_warning
 
 # A document that takes the whole service down must not do so after every restart.
 MAX_ATTEMPTS = 3
@@ -21,6 +21,27 @@ MAX_LINES = 20_000
 MAX_VALUES = 50
 # Page warning written by extract.py, which runs only inside the sandbox.
 LATE = "Zeitlimit der Texterkennung erreicht"
+
+
+ADDRESSEE = {"herr", "herrn", "frau", "familie", "eheleute", "herrn und frau", "an"}
+
+
+def letter_date(line):
+    """The date line of a letter: a place and a date, and nothing else."""
+    m = re.fullmatch(
+        r"[^\W\d_][^\d,;:]{1,40},?\s+(?:(?:den|am)\s+)?(\d{1,2})\.\s?(?:(\d{1,2})\.|([^\W\d_]{3,9})\.?)\s?(\d{4})",
+        line,
+    )
+    # Without a comma this could be any sentence that ends with a date.
+    if not m or not re.search(r",|\bden\b", line[: m.start(1)]):
+        return ""
+    if m[3] and norm(m[3]) not in MONTHS:
+        return ""
+    try:
+        month = MONTHS[norm(m[3])] if m[3] else int(m[2])
+        return date(int(m[4]), month, int(m[1])).isoformat()
+    except ValueError:
+        return ""
 
 
 def suggestions(db, pages):
@@ -51,7 +72,8 @@ def suggestions(db, pages):
     home = None
     for i, (page, line) in enumerate(lines):
         text = norm(line)
-        if i < 7 and page == 1:
+        # After "Herrn" or "Frau" comes the recipient, even if the archive knows the name.
+        if i < 7 and page == 1 and not (i and norm(lines[i - 1][1]) in ADDRESSEE):
             match = next((v for k, v in known if text == k), None)
             if (
                 match
@@ -115,6 +137,22 @@ def suggestions(db, pages):
                     same = (r["field"], norm(r["value"]))
                     found[:] = [f for f in found if (f[0], norm(f[1])) != same]
                 add(r["field"], r["value"], page, line, f"Regel {r['id']}.{r['version']}")
+    # Only if nothing more precise was found, so that no contradiction arises.
+    if not any(f[0] == "day" for f in found):
+        for page, line in lines[:40]:
+            if page == 1 and (day := letter_date(line)):
+                add("day", day, page, line, "Briefdatum")
+                break
+    # Several letters can share a reference. The date tells them apart.
+    if any(f[0] == "day" for f in found) and not any(f[0] == "reference" for f in found):
+        for page, line in lines[:60]:
+            m = re.match(
+                r"(?i:referenz(?:nummer|\s?-?\s?nr\.?))\s*:?\s*((?:[A-Z]{1,5} )?[\w./-]*\d[\w./-]*)$",
+                line,
+            )
+            if page == 1 and m:
+                add("reference", m[1], page, line, "Referenznummer")
+                break
     if heading and invoice and not warning:
         add("kind", "Rechnung", *heading, "Überschrift und Rechnungsnummer")
     if home and any(f == "party" and "stadtwerke" in norm(v) for f, v, *_ in found):
@@ -162,7 +200,7 @@ def version_warning(db, doc, version):
         "SELECT number,text,source,warning FROM pages WHERE doc=? AND version=? ORDER BY number",
         (doc, version),
     ).fetchall()
-    notes = [", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])]
+    notes = [stains.summary(pages)]
     notes.append(several_warning(db, doc, pages))
     if conflicting(db, doc, version):
         notes.append(CONFLICT)
@@ -352,7 +390,11 @@ def process_one(archive):
                 range(1, len(pages) + 1)
             ):
                 raise ValueError("Unvollständige Seitenfolge.")
-            warning = ", ".join(f"S. {p['number']} {p['warning']}" for p in pages if p["warning"])
+            shown = {f"preview-{p['number']}": work / f"{p['number']}.jpg" for p in pages}
+            if any(path.is_symlink() or not path.is_file() for path in shown.values()):
+                raise ValueError("Ungültige Ausgabedatei.")
+            stains.settle(pages, shown, heartbeat)
+            warning = stains.summary(pages)
             with archive.connect() as db:
                 # These pages have no text to lose, so any new attempt may replace them.
                 late = {
@@ -456,7 +498,9 @@ def worker(archive, stop):
             if time.monotonic() >= cleanup:
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
-            if not process_one(archive) and not twins.check_next(archive):
+            if not (
+                process_one(archive) or stains.check_next(archive) or twins.check_next(archive)
+            ):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")
@@ -479,6 +523,44 @@ AI_REVIEW = {
 }
 
 
+# Legal forms and currencies are no names.
+NO_NAME = {"AG", "KG", "SE", "UG", "EV", "EG", "NR", "EUR", "USD", "CHF", "PDF"}
+
+
+def title_supported(title, text, words):
+    """Two parts of the title have to be in the text, and one of them has to be a name.
+
+    Words are compared before. Short names like DZR and reference numbers count here as well.
+    """
+    short = set(re.findall(r"\b[A-ZÄÖÜ]{2,3}\b", nfkc(title))) - NO_NAME
+    if any(not re.search(rf"\b{name}\b", nfkc(text)) for name in short):
+        return False
+    numbers = set()
+    for number in re.findall(r"(?<![\w./-])[\w./-]*\d[\w./-]*", norm(title)):
+        number = number.strip("./-")
+        if sum(c.isdigit() for c in number) < 5 or re.fullmatch(
+            r"\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d\d-\d\d", number
+        ):
+            continue
+        if re.search(r"(?<![\w/-])" + re.escape(number) + r"(?![\w/-])", norm(text)):
+            numbers.add(number)
+    names = (words - {"gmbh"}) | short
+    return bool(names) and len(names | words | numbers) >= 2
+
+
+def is_letter(source):
+    """The word itself is not on a letter. The salutation is, and no other type at the top."""
+    return bool(
+        re.search(r"\b(?:sehr geehrte[rs]?|guten tag|liebe[rs]?|hallo)\b", source)
+        and re.search(r"\b(?:grüssen?|gruss|hochachtungsvoll)\b", source)
+        and not re.search(
+            r"\b\w*(?:rechnung|mahnung|zahlungserinnerung|vertrag|bescheid|kontoauszug|kündigung"
+            r"|angebot|gutschrift|police|quittung|lieferschein|bescheinigung)\b",
+            source[:600],
+        )
+    )
+
+
 def ai_evidence(text, kind, title, summary, proposed_tags):
     """Require independent textual support. A model's own confidence is not evidence."""
     source = norm(text)
@@ -491,7 +573,8 @@ def ai_evidence(text, kind, title, summary, proposed_tags):
     ):
         return "uncertain"
     k = norm(kind)
-    if k in {
+    letter = k in ("brief", "schreiben") and is_letter(source)
+    if not letter and k in {
         "",
         "dokument",
         "sonstiges",
@@ -506,7 +589,7 @@ def ai_evidence(text, kind, title, summary, proposed_tags):
         "mitteilung",
     }:
         return "kind"
-    if not re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", source[:600]):
+    if not letter and not re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", source[:600]):
         return "kind"
     if re.search(r"\b(?:kein[e]?|keinerlei|nicht als)\s+" + re.escape(k) + r"\b", source):
         return "conflict"
@@ -542,7 +625,7 @@ def ai_evidence(text, kind, title, summary, proposed_tags):
 
     evidence = words(source) - words(k)
     if (
-        len(words(title) & evidence) < 2
+        not title_supported(title, text, words(title) & evidence)
         or len(words(summary) & evidence) < 3
         or not any(words(tag) & words(source) for tag in proposed_tags)
         or len(words(title) - words(source)) > len(words(title) & evidence)
@@ -564,12 +647,14 @@ def ai_filing_reason(db, d, result, previous_kind, proposed_tags):
     if result.get("auszug") is not False:
         return "excerpt"
     pages = db.execute(
-        "SELECT text,warning FROM pages WHERE doc=? AND version=? ORDER BY number",
+        "SELECT text,warning,source FROM pages WHERE doc=? AND version=? ORDER BY number",
         (i, d["version"]),
     ).fetchall()
-    if not pages or any(w or not text.strip() for text, w in pages):
+    if not pages or any(
+        w or not (text.strip() or source.endswith(stains.NOTE)) for text, w, source in pages
+    ):
         return "text"
-    text = " ".join(" ".join(t.split()) for t, _ in pages).strip()
+    text = " ".join(" ".join(t.split()) for t, *_ in pages).strip()
     if result.get("zeichen") != len(text) or len(text) > 4400:
         return "changed"
     if twins.partners(db, i):
