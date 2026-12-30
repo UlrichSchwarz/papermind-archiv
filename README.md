@@ -95,13 +95,17 @@ Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch 
 
 Unter **Einstellungen → Dateigröße** legen Administratoren fest, wie groß eine Datei sein darf. Üblich sind 100 MB, möglich sind 50 bis 500 MB. Das Limit gilt für den Scannereingang, den Import im Browser und die Übernahme aus Paperless. Große Dateien belegen beim Verarbeiten ein Mehrfaches ihrer Größe auf dem Speicher. Je Datei bleiben höchstens 200 Seiten möglich, je E-Mail 40 MB. Ein separater Scannerverteiler muss das Limit über `scanner_bridge` abfragen, sonst gilt dort sein eigenes.
 
+### Aussehen
+
+Unter **Einstellungen → Aussehen** wählen Administratoren Theme, Akzentfarbe und Hintergrund. Zur Wahl stehen Glut, Ozean, Wald, Nordlicht, Graphit, das helle Theme Papier und Klassisch, das Aussehen bis Version 0.35. Die Seite zeigt jede Auswahl sofort als Vorschau, sie gilt erst nach **Speichern**, dann für alle Seiten, Geräte und Benutzer, auch für die Anmeldeseite. Eigene Farben passt Papermind in der Helligkeit an, damit Texte lesbar bleiben. **Einfarbig** schaltet den leuchtenden Hintergrund ab. Schrift und Bilder liegen in Papermind, es wird nichts aus dem Internet geladen. Die Schrift Geist steht unter der [SIL Open Font License](archiv/static/geist-LICENSE.txt).
+
 ### Eigener Name
 
 Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.
 
 ### Einstellungen und Ansichten sichern
 
-Unter **Einstellungen → Sichern und Wiederherstellen** speichern Administratoren alle Einstellungen und Ansichten als benannten Stand, zum Beispiel vor einem Umbau. Enthalten sind Kacheln und ihre Größe, Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, der Name, die KI-Verbindung ohne Schlüssel und die Auswahl der Suchläufe. Ein Stand lässt sich als Datei speichern und auf einem anderen Papermind einspielen. Vor jedem Wiederherstellen sichert Papermind den bisherigen Stand von selbst.
+Unter **Einstellungen → Sichern und Wiederherstellen** speichern Administratoren alle Einstellungen und Ansichten als benannten Stand, zum Beispiel vor einem Umbau. Enthalten sind Aussehen, Kacheln und ihre Größe, Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, der Name, die KI-Verbindung ohne Schlüssel und die Auswahl der Suchläufe. Ein Stand lässt sich als Datei speichern und auf einem anderen Papermind einspielen. Vor jedem Wiederherstellen sichert Papermind den bisherigen Stand von selbst.
 
 Nicht enthalten sind Passwörter, Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben, der Scannerordner und Dokumente. Dafür brauchst du eine [Sicherung des Archivs](#sicherungen-und-wiederanlauf). Weicht die Adresse der KI von der jetzigen ab, bleibt die KI nach dem Wiederherstellen ausgeschaltet, bis du sie selbst einschaltest.
 
@@ -282,6 +286,8 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 Mit **Anpassen** richtest du das Dashboard ein: Kacheln ziehen, mit **−** entfernen, mit **Kachel hinzufügen** zurückholen und unten in der Kachel die Größe wählen. Größere Kacheln zeigen mehr, wie Widgets auf dem iPhone. Dieselbe Auswahl steht unter **Einstellungen → Dashboard**. Die Anordnung wird im Archiv gespeichert und gilt auf allen Geräten.
 
 Die Kachel **Aufgaben** sammelt, was auf dich wartet: Dokumente zur Prüfung, Blätter zum Zuordnen, Fehler, Updates und Hinweise zur Sicherung. Aufgeklappt führt ein Klick auf eine Aufgabe direkt dorthin. Die Berichte darunter zeigen das Wichtigste, alles Genaue steht unter **Details**. Das kleine **i** an jeder Kachel erklärt sie in einfachen Worten. Unter **Sicherheit** führen Links zu Anleitungen für die automatische Prüfung, das Notfallpaket und PDF/A.
+
+Die Leiste **Dokumenttypen** zeigt, woraus das Archiv besteht: die fünf häufigsten Typen nach Anteil, alle seltenen zusammen unter **Weitere**. Ein Klick auf ein Feld öffnet die Dokumente. Sie lässt sich wie jede Kachel verschieben oder entfernen.
 
 Die Übersicht zeigt Archivbestand, Verarbeitung, Systemlast, Speicher und ein nach Kategorien filterbares Ereignisprotokoll. Die Bereiche Sicherheit, Sicherungen und Updates öffnen die jeweiligen Prüfberichte, sofern die zugehörigen Dienste eingerichtet sind.
 

@@ -2,11 +2,11 @@
 // Shortcuts for the whole inbox: read everything again, ask the AI again, or file it as it is.
 $("repeatInbox").onclick = async e => {
   const button = e.currentTarget;
-  if (!mayLeave()) return;
-  if (!confirm("Erkennung für " + plural(catalog.repeatable, "Dokument", "Dokumente") +
-    " im Eingang wiederholen?\n\nPapermind liest dabei nur den Text neu. Der Vorschlag der KI bleibt. " +
+  if (!await mayLeave()) return;
+  if (!await ask("Erkennung für " + plural(catalog.repeatable, "Dokument", "Dokumente") +
+    " im Eingang wiederholen?", "Papermind liest dabei nur den Text neu. Der Vorschlag der KI bleibt. " +
     "Das hilft bei schlecht erkanntem Text, aber selten bei einem unklaren Dokumenttyp.\n\n" +
-    "Das kann mehrere Stunden dauern. Was du selbst eingetragen hast, bleibt erhalten.")) return;
+    "Das kann mehrere Stunden dauern. Was du selbst eingetragen hast, bleibt erhalten.", "Wiederholen")) return;
   button.disabled = true;
   try {
     const {count} = await api("/api/inbox/retry", "POST");
@@ -20,12 +20,12 @@ $("repeatInbox").onclick = async e => {
 
 async function askAgain(button, count, why = "") {
   const {model, place, origin} = catalog.ask;
-  if (!mayLeave()) return;
-  if (!confirm(plural(count, "Dokument", "Dokumente") + " noch einmal von der KI „" + model + "“ einordnen lassen?\n\n" +
+  if (!await mayLeave()) return;
+  if (!await ask(plural(count, "Dokument", "Dokumente") + " noch einmal von der KI „" + model + "“ einordnen lassen?",
     (place ? "Achtung: Die erkannten Texte verlassen dein Netzwerk und gehen an " + place + ". Das kann dort Geld kosten.\n\n" :
       "Die Texte bleiben in deinem Netzwerk.\n\n") +
     "Titel, Typ, Zusammenfassung und Tags der bisherigen KI werden ersetzt. Klare Fälle legt Papermind danach selbst ab. " +
-    "Dokumente, die du selbst bearbeitet hast, bleiben unverändert.")) return;
+    "Dokumente, die du selbst bearbeitet hast, bleiben unverändert.", "KI fragen")) return;
   button.disabled = true;
   try {
     const result = await api("/api/inbox/ask", "POST", {origin, cause: why});
@@ -39,7 +39,7 @@ async function askAgain(button, count, why = "") {
 $("askInbox").onclick = e => askAgain(e.currentTarget, catalog.ask.count);
 
 async function fileAll(why = "") {
-  if (!mayLeave()) return;
+  if (!await mayLeave()) return;
   editing = false;
   const {items, left} = await api("/api/inbox/ready?" + new URLSearchParams({cause: why}));
   if (!items.length) return notice("Im Eingang ist gerade nichts, das sich ablegen lässt.");

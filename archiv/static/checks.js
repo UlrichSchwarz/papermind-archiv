@@ -105,7 +105,7 @@ function bindChecks(r) {
   on("unignore", async () => { await api("/api/checks/ignore", "DELETE"); await loadChecks(); });
   on("restore", async doc => { await api(base(doc) + "/pages/restore", "POST"); await loadChecks(); notice("Die Seiten kommen zurück, sobald der Text neu gelesen ist."); });
   on("trash", async (doc, button) => {
-    if (!confirm("Dieses leere Dokument in den Papierkorb verschieben?")) return;
+    if (!await ask("Dieses leere Dokument in den Papierkorb verschieben?", "", "In den Papierkorb", true)) return;
     await api("/portal/trash/" + doc + "?" + new URLSearchParams({restore: false, revision: button.dataset.revision}), "PUT");
     await loadChecks();
   });

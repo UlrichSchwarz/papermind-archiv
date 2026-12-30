@@ -1451,3 +1451,10 @@ button.tileLine:hover {color:var(--cyan)}
 .folderStart {display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
 .folderStart span {min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px){.folderFiles li {grid-template-columns:minmax(0,1fr) auto auto}.folderFiles label {grid-column:1/-1}.folderFiles li > small {text-align:left}}
+/* Questions before a step, above every other window. */
+.ask {width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;box-shadow:0 20px 60px #0006}
+.ask h2 {font-size:20px;line-height:1.35;overflow-wrap:anywhere}
+.ask p {margin-top:12px;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.askButtons {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:24px}
+.askButtons .danger {border-color:var(--amber);color:var(--amber)}
+@media(max-width:480px){.ask {padding:18px}.askButtons button {flex:1}}

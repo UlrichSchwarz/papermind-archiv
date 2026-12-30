@@ -55,8 +55,8 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   messageTimer,
   debounce;
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-function mayLeave() {
-  if (unsaved && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
+async function mayLeave() {
+  if (unsaved && !await ask("Ungespeicherte Änderungen verwerfen?", "Was du eingetragen hast, geht dabei verloren.", "Verwerfen", true)) return false;
   unsaved = false;
   return true;
 }
@@ -323,7 +323,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
       thumb.src = base(d.id) + "/file/preview-1?small=true";
       b.prepend(thumb);
     }
-    b.onclick = () => { if (mayLeave()) openDoc(d.id, d.page || 1, true); };
+    b.onclick = async () => { if (await mayLeave()) openDoc(d.id, d.page || 1, true); };
     list.append(b);
   }
   if (!r.items.length)
@@ -364,8 +364,8 @@ async function refresh(id = current, p = page, background = 0) {
   await load(id, p, background);
 }
 function searchView() { return view === "gallery" ? "gallery" : "all"; }
-function reset(next, tag = "", preset = null) {
-  if (!mayLeave()) return;
+async function reset(next, tag = "", preset = null) {
+  if (!await mayLeave()) return;
   if (next === "gallery" || view === "gallery") {
     selection++;
     current = 0;
@@ -390,8 +390,8 @@ function reset(next, tag = "", preset = null) {
 $("summaries").onclick = () => reset("summaries");
 $("photos").onclick = () => reset("photos");
 $("inbox").onclick = $("review").onclick = () => reset("inbox");
-$("search").onclick = () => {
-  reset("all");
+$("search").onclick = async () => {
+  await reset("all");
   filter.q.focus();
 };
 async function turnPage(step) {
@@ -582,14 +582,14 @@ function reveal(target){
 function bindReview(panel,d){
   const guide=panel.querySelector(".reviewGuide");
   if(!guide)return;
-  guide.onclick=e=>{
+  guide.onclick=async e=>{
     const b=e.target.closest("[data-jump],[data-review-page]");
     if(!b)return;
     const {jump,reviewPage}=b.dataset;
     if(reviewPage)return viewPage(d.id,Number(reviewPage));
     if(jump==="page")return viewPage(d.id,d.pages.find(p=>p.warning)?.number||1);
     if(jump==="sheets")return openSheets(d.id);
-    if(jump==="similar"){if(mayLeave())openCompare(d.id,d.similar[0]);return;}
+    if(jump==="similar"){if(await mayLeave())openCompare(d.id,d.similar[0]);return;}
     if(jump==="originalLink")return $("originalLink").click();
     let target;
     if(jump==="fields"||jump==="kind")target=$("editForm").elements.namedItem(jump==="kind"?"kind":"title");
@@ -783,7 +783,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     $("retry").onclick = async e => {
       const button=e.currentTarget;
       if(button.disabled)return;
-      if(editing && !confirm("Ungespeicherte Änderungen gehen verloren. Trotzdem erneut erkennen?"))return;
+      if(editing && !await ask("Trotzdem erneut erkennen?","Ungespeicherte Änderungen gehen verloren.","Erneut erkennen",true))return;
       button.disabled=true;
       const label=button.textContent;
       button.textContent="Erkennung startet …";
@@ -802,7 +802,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     $("version").value = d.version;
     $("version").onchange = async (e) => {
       try {
-        if (!mayLeave()) throw failure("Speichere zuerst deine Änderungen.");
+        if (!await mayLeave()) throw failure("Speichere zuerst deine Änderungen.");
         await api(base(id) + "/version/" + e.target.value, "POST");
       } catch (error) {
         e.target.value = d.version;
@@ -813,7 +813,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   }
   panel
     .querySelectorAll(".similar")
-    .forEach((b) => (b.onclick = () => { if (mayLeave()) openCompare(id, Number(b.dataset.ref)); }));
+    .forEach((b) => (b.onclick = async () => { if (await mayLeave()) openCompare(id, Number(b.dataset.ref)); }));
   catalog.clients.forEach((c, i) => {
     const select = $("grant" + i);
     select.value = Object.hasOwn(d.grants, c)
@@ -1143,7 +1143,7 @@ $("add").onclick = () => {
   offerFolder();
   $("upload").onsubmit = async (e) => {
     e.preventDefault();
-    if (!mayLeave()) return;
+    if (!await mayLeave()) return;
     const upload = e.target, button = e.submitter, trusted = $("trusted").checked;
     button.disabled = true;
     const results = [], failed = [];
@@ -1250,7 +1250,7 @@ function setupFilters() {
     row.innerHTML = "<strong>" + esc(item.name) + "</strong><button>Bearbeiten</button><button>Löschen</button>";
     row.children[1].onclick = () => edit(item);
     row.children[2].onclick = async () => {
-      if (!confirm("Filter „"+item.name+"“ löschen? Die Dokumente bleiben erhalten.")) return;
+      if (!await ask("Filter „"+item.name+"“ löschen?", "Die Dokumente bleiben erhalten.", "Löschen", true)) return;
       await api("/api/filters/"+item.id, "DELETE", {});
       if (activeFilter?.id === item.id) await reset(searchView());
       else await info();
@@ -1418,7 +1418,7 @@ async function init() {
 window.onhashchange = async () => {
   const target = linked();
   if (!target) return;
-  if (!mayLeave()) {
+  if (!await mayLeave()) {
     history.replaceState(null, "", "#doc-" + current + "-page-" + page);
     return;
   }
@@ -1478,6 +1478,8 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.36.0":"Papermind hat ein neues Aussehen mit Glasflächen und leuchtendem Hintergrund. Unter Einstellungen → Aussehen wählst du aus sieben Themes, darunter ein helles und das bisherige, dazu Akzentfarbe und Hintergrund. Auf dem Dashboard zeigt eine neue Leiste, aus welchen Dokumenttypen dein Archiv besteht. Ein Klick auf ein Feld öffnet die Dokumente.",
+  "0.35.1":"Rückfragen, zum Beispiel vor einem Update oder vor dem Löschen, erscheinen jetzt in einem eigenen Fenster im Papermind-Design. Der Knopf sagt, was danach passiert.",
   "0.35.0":"Du kannst jetzt ganze Ordner importieren: Papermind zeigt dir vorher alle Dateien, du wählst aus und vergleichst gleichnamige mit dem Archiv. Wie groß eine Datei sein darf, legst du unter Einstellungen → Dateigröße fest, bis 500 MB. Bei abgelehnten Scans steht jetzt, ob die Datei leer oder zu groß ist. Klare Fälle legt Papermind jetzt schon ab, während andere Dokumente noch auf die Texterkennung warten. Im Eingang siehst du die übrigen Dokumente nach Grund, mit Anzahl und passender Korrektur.",
   "0.34.0":"Das Dashboard gehört jetzt dir: Mit „Anpassen“ verschiebst, entfernst und vergrößerst du Kacheln, größere zeigen mehr. Unter „Suchläufe“ findest und korrigierst du Dubletten, fehlerhafte Dokumente, verdrehte und leere Seiten. Drehungen bleiben dauerhaft gespeichert. Die KI sucht jetzt auch Absender, Datum, Nummer und Beträge, wenn sie fehlen. Alle Einstellungen und Ansichten kannst du sichern und wiederherstellen.",
   "0.33.0":"In den KI-Einstellungen kannst du erlauben, dass Papermind auch Dokumente ablegt, bei denen nur der Typ nicht im Text steht. Sie bekommen das Tag „Typ ungeprüft“, damit du sie später leicht findest. Dokumente mit einer Seite ohne lesbaren Text enden bei erneuter Erkennung nicht mehr mit einem Fehler.",
@@ -1791,7 +1793,7 @@ function renderUpdates(u,current,version,stamp,line){
 }
 let updateTimer, updateAction="";
 async function askForUpdate(action,latest){
-  if(action==="install" && !confirm("Version "+latest+" jetzt installieren?\n\nDie Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden."))return;
+  if(action==="install" && !await ask("Version "+latest+" jetzt installieren?","Die Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden.","Installieren"))return;
   try {
     await api("/api/update/"+action,"POST");
     updateWish=Date.now();updateAction=action;

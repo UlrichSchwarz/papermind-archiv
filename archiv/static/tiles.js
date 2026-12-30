@@ -258,8 +258,8 @@ function arrange(on) {
 }
 $("dashEdit").onclick = () => arrange(true);
 $("editDone").onclick = () => arrange(false);
-$("tileReset").onclick = () => {
-  if (!confirm("Alle Kacheln wie am Anfang anordnen?")) return;
+$("tileReset").onclick = async () => {
+  if (!await ask("Alle Kacheln wie am Anfang anordnen?", "Deine eigene Anordnung geht dabei verloren.", "Zurücksetzen", true)) return;
   layout.tiles = layout.standard.map(t => ({...t}));
   placeTiles();
   arrange(true);

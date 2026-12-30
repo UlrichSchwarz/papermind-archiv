@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="de" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>Einstellungen · {{ archive_name or 'Papermind' }}</title>
-<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css">{% include 'look.html' %}<script defer src="/static/portal.js"></script></head>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css">{% include 'look.html' %}<script defer src="/static/ask.js"></script><script defer src="/static/portal.js"></script></head>
 <body class="portal"><div class="shell">
 <aside>{% include 'brand.html' %}
 {% if admin %}<a class="portalLink" href="/">← Zum Archiv</a>{% endif %}
