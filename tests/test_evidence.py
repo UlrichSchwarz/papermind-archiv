@@ -80,6 +80,9 @@ def test_recipient_is_not_the_sender(store):
         ("Kiel, 5. März 2024", "2024-03-05"),
         ("Bad Beispiel, den 05.03.2024", "2024-03-05"),
         ("Kiel den 5. März 2024", "2024-03-05"),
+        ("Kiel, 05.03.13", "2013-03-05"),
+        ("Kiel, den 5. März 98", "1998-03-05"),
+        ("Zahlbar bis, 05.03.13", ""),
         ("Kiel, 31.02.2024", ""),
         ("Kiel, 5. Monat 2024", ""),
         ("Ihr Vertrag endet am 05.03.2024", ""),
@@ -105,3 +108,29 @@ def test_date_and_reference_of_a_letter(store):
         ("reference", "R-77"),
     ]
     assert values("Referenznummer ABC 730155") == []
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Datum: 02.04.13", [("day", "2013-04-02")]),
+        ("Datum: 02.04.13 14:20", [("day", "2013-04-02")]),
+        ("Rechnungsdatum 2. 4. 98", [("day", "1998-04-02")]),
+        ("Fällig am 02.04.13", [("due", "2013-04-02")]),
+        ("Datum: 31.02.13", []),
+        ("Datum: 02.04.134", []),
+        ("Datum: 02.04.13 bis 05.04.13", []),
+        ("Kaufvertrag H1\nKaufdatum: 25.03.13", [("day", "2013-03-25")]),
+        ("Kaufvertrag H1\nVertragsdatum: 25.03.2013", [("day", "2013-03-25")]),
+        ("Kaufvertrag H1\nAnzahlung: EUR 30.00 bis 02.04.13", []),
+        # The document's own date counts more. Two dates would be a contradiction.
+        ("Kaufvertrag H1\nKaufdatum: 25.03.13\nDatum: 26.03.13", [("day", "2013-03-26")]),
+        ("Kaufvertrag H1\nKaufdatum: 25.03.13\nKiel, 26.03.13", [("day", "2013-03-26")]),
+        # A letter only mentions the contract.
+        ("Guten Tag\nVertragsdatum: 25.03.2013", []),
+    ],
+)
+def test_short_years_and_dates_of_contracts(store, text, expected):
+    with store.connect() as db:
+        rows = suggestions(db, [{"number": 1, "text": text}])
+    assert [(key, value) for key, value, *_ in rows if key in ("day", "due")] == expected

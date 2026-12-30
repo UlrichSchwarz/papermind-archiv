@@ -1470,6 +1470,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.40.0":"Papermind erkennt beim Dokumentdatum jetzt auch kurze Jahreszahlen wie 02.04.13 und in Verträgen und Kaufbelegen die Angaben Kaufdatum und Vertragsdatum. Fristen wie „bis 02.04.13“ gelten nicht mehr als Dokumentdatum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.39.1":"In Safari zeigt der Hintergrund jetzt die Farbverläufe statt einer hellen Fläche. Im Eingang bleiben Liste und Angaben innerhalb der Seite, auch wenn darüber viele Hinweise stehen.",
   "0.39.0":"Der Hintergrund zeigt jetzt fließende Farbverläufe mit einem hellen Lichtbogen, immer in der Farbe deines Themes. Unter Einstellungen → Aussehen wählst du, wie dunkel er ist: Leuchtend, Gedämpft, Dunkel, Sehr dunkel oder Einfarbig.",
   "0.38.0":"Es gibt zwölf neue Themes in Pastelltönen: Rosé, Pfirsich, Vanille, Minze, Himmel und Lavendel, jeweils dunkel und hell. Du findest sie unter Einstellungen → Aussehen. Dein jetziges Aussehen bleibt, bis du etwas anderes wählst.",
