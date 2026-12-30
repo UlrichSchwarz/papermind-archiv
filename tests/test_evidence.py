@@ -134,3 +134,102 @@ def test_short_years_and_dates_of_contracts(store, text, expected):
     with store.connect() as db:
         rows = suggestions(db, [{"number": 1, "text": text}])
     assert [(key, value) for key, value, *_ in rows if key in ("day", "due")] == expected
+
+
+def read(store, text):
+    with store.connect() as db:
+        return {key: value for key, value, *_ in suggestions(db, [{"number": 1, "text": text}])}
+
+
+CERTIFICATE = """BEISPIEL
+FACHKRAFTE
+MUBEL Fachkräfte GmbH & Co. KG - Hafenstraße 20-22 - 24103 Kiel
+Herrn
+Max Mustermann
+Lindenweg 14
+24103 Kiel
+19. Februar 2016
+Nachweis Einsatzorte 2015
+Herr Mustermann, geb. am 01.02.1970, hat vom 05.01.2015 bis
+18.12.2015 dort gearbeitet.
+Freundliche Grüße aus Kiel
+MÜBEL Fachkräfte GmbH & Co. KG
+i. A. Erika Beispiel"""
+
+
+def test_sender_and_date_without_a_label(store):
+    values = read(store, CERTIFICATE)
+    # The small print has lost its umlaut, the signature has not.
+    assert values["party"] == "MÜBEL Fachkräfte GmbH & Co. KG"
+    assert values["day"] == "2016-02-19"
+    # Without the line above the address, the signature is left.
+    lines = [x for x in CERTIFICATE.splitlines() if "Hafenstraße" not in x]
+    assert read(store, "\n".join(lines))["party"] == "MÜBEL Fachkräfte GmbH & Co. KG"
+
+
+def test_insurance_bill(store):
+    values = read(
+        store,
+        """Es betreut Sie Frau
+Beispiel SparkassenVersicherung – Postfach 80 04 62 – 99030 Erfurt
+Herrn
+Max Mustermann
+Erfurt, im Dezember 2016
+Beitragsrechnung vom 01.01.2017 bis 01.01.2018
+Gesamt-Beitrag (inkl. Versicherungsteuer) fällig zum 01.01.2017 474,29 EUR""",
+    )
+    assert values["party"] == "Beispiel SparkassenVersicherung"
+    assert (values["amount"], values["currency"]) == ("474,29", "EUR")
+    # A month alone is no date.
+    assert "day" not in values
+
+
+@pytest.mark.parametrize(
+    "text,party",
+    [
+        # What the recognition makes of a logo beside the name, or of handwriting above it.
+        ("{}Beispieltechnik GmbH Tel\n24103 Kiel, Hafenweg 3\nTelefon (04 31) 44-0", True),
+        ("{}Beispieltechnik GmbH\nHafenweg 3\n24103 Kiel\ninfo@example.org", True),
+        # That could be the recipient.
+        ("{}Beispieltechnik GmbH\nHafenweg 3\n24103 Kiel\nIhre Bestellung", False),
+        ("{}Firma\nBeispieltechnik GmbH\n24103 Kiel\nTelefon 44", False),
+        ("{}Mit freundlichen Grüßen\nIhre Beispiel\nTechnik AG", "Beispiel Technik AG"),
+        ("{}Mit freundlichen Grüßen\nMax Mustermann", False),
+        ("{}Versicherter: Max Mustermann, Lindenweg 14, 24103 Kiel\nHerrn", False),
+        ("{}Herr Max Mustermann, Lindenweg 14, 24103 Kiel\nHerrn", False),
+        ("{}Erika Beispiel, Lindenweg 14, 24103 Kiel\nHerrn\nMax Mustermann", "Erika Beispiel"),
+        ("{}Erika Beispiel, Lindenweg 14, 24103 Kiel\nEin Satz.", False),
+    ],
+)
+def test_sender_below_the_first_lines(store, text, party):
+    expected = "Beispieltechnik GmbH" if party is True else party or None
+    assert read(store, text.format("x\n" * 8)).get("party") == expected
+
+
+@pytest.mark.parametrize(
+    "text,day",
+    [
+        ("Herrn\nMax Mustermann\n19.02.2016\nSehr geehrter Herr", "2016-02-19"),
+        ("Herrn\nMax Mustermann\nSehr geehrter Herr\n19.02.2016", None),
+        ("Herrn\nMax Mustermann\nGeburtsdatum:\n19. Februar 1970", None),
+        ("Herrn\nMax Mustermann\ngültig bis\n19. Februar 2016", None),
+        # Two dates would be a guess, and without an address it is no letter.
+        ("Herrn\nMax Mustermann\n19. Februar 2016\n20. Februar 2016", None),
+        ("Wartungsplan\n19. Februar 2016", None),
+    ],
+)
+def test_lone_date(store, text, day):
+    assert read(store, text).get("day") == day
+
+
+@pytest.mark.parametrize(
+    "line,amount",
+    [
+        ("Gesamtbeitrag 1.474,29 €", "1.474,29"),
+        ("Gesamt-Beitrag fällig zum 01.01.2017", None),
+        ("Gesamtbeitrag 12,50 EUR\nGesamtbeitrag 13,50 EUR", None),
+        ("Gesamtbeitrag 12,50 EUR\nRechnungsbetrag 13,50 EUR", "13,50"),
+    ],
+)
+def test_total_premium(store, line, amount):
+    assert read(store, line).get("amount") == amount

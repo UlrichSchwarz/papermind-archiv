@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 import time
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -188,6 +189,121 @@ def letter_date(line):
         return ""
 
 
+COMPANY = re.compile(r".{2,65}\b(gmbh|ag|kg|e\.v\.|eg|gbr|versicherung)")
+AUTHORITY = re.compile(r"(stadtwerke|finanzamt|sparkasse|amtsgericht)\s")
+# The small line above the address: a name, then a street or a post office box, then the town.
+RETURN_LINE = re.compile(
+    r"(.{2,80}?)(?:\s[-–—]\s|\s?[·•|,*]\s)\s?"
+    r"(?:postfach\b|[^\W\d][^,|·•:]{1,40}?\s\d{1,4}\s?[a-z]?\b).{0,40}\b\d{5}\s[^\W\d].{0,40}",
+    re.IGNORECASE,
+)
+SALUTATION = re.compile(r"(?:sehr geehrte[rs]?|guten tag|hallo|liebe[rs]?)\b")
+GREETING = re.compile(
+    r"(?:mit )?(?:freundliche[nr]?|beste[nr]?|herzliche[nr]?|viele[n]?) gr[üu](?:ß|ss)en?\b"
+)
+# On the line before, these words say that a date is not the one of the letter.
+OTHER_DAY = re.compile(r"(?::|\b(?:geb\w*|geburtsdatum|von|vom|ab|am|bis|zum|seit|\w*termin))\.?$")
+
+
+def spelled(name, lines):
+    """The name as the page writes it best. Small print often loses the dots of an umlaut."""
+
+    def bare(value):
+        return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in value)
+
+    spellings = [name]
+    for line in lines:
+        at = bare(line).find(bare(name))
+        if at >= 0:
+            spellings.append(line[at : at + len(name)])
+    return max(spellings, key=lambda v: sum(c in "äöüÄÖÜ" for c in v))
+
+
+def return_address(lines):
+    """The sender in the small line above the address, with that line."""
+    for i, line in enumerate(lines[:40]):
+        if SALUTATION.match(norm(line)):
+            break
+        m = RETURN_LINE.fullmatch(line)
+        if not m or i and norm(lines[i - 1]) in ADDRESSEE:
+            continue
+        name = m[1].strip(" -–—·•|,*")
+        text = norm(name)
+        if ":" in name or re.search(r"\d$", name) or re.match(r"(?:herrn?|frau|familie)\b", text):
+            continue
+        company = COMPANY.fullmatch(text) or AUTHORITY.match(text) or "versicherung" in text
+        if company or any(norm(x) in ADDRESSEE | {"firma"} for x in lines[i + 1 : i + 9]):
+            return spelled(name, lines), line
+    return "", ""
+
+
+def letterhead(lines):
+    """A company above its own address and telephone number, with that line.
+
+    Next to a logo or on a grey background, the recognition adds characters to the name or puts
+    it further down. The address of a recipient has no telephone number.
+    """
+    for i, line in enumerate(lines[:40]):
+        m = re.match(r"(.{2,65}\b(?:GmbH|AG|KG|OHG|UG|GbR|eG|e\.\s?V\.))(?!\w).{0,12}$", line)
+        if not m or i and norm(lines[i - 1]) in ADDRESSEE | {"firma"}:
+            continue
+        below = [norm(x) for x in lines[i + 1 : i + 5]]
+        if any(re.search(r"\b\d{5}\s[^\W\d]", x) for x in below[:2]) and any(
+            re.search(r"\b(?:tel|telefon|telefax|fax)\b|www\.|@", x) for x in below
+        ):
+            return m[1], line
+    return "", ""
+
+
+def signature(lines):
+    """The company below the greeting at the end of a letter, with that line."""
+    for i, line in enumerate(lines):
+        if not GREETING.match(norm(line)):
+            continue
+        below = lines[i + 1 : i + 5]
+        for k, name in enumerate(below):
+            whole = re.sub(r"(?i)^ihre?\s", "", name)
+            # "Ihre" belongs to the name, which can go on in the next line.
+            if whole != name and not COMPANY.fullmatch(norm(whole)) and below[k + 1 :]:
+                whole += " " + below[k + 1]
+            if COMPANY.fullmatch(norm(whole)) or AUTHORITY.match(norm(whole)):
+                return whole, name
+    return "", ""
+
+
+def lone_date(lines):
+    """A date that stands alone in the head of a letter, unless there are several."""
+    found = {}
+    addressed = greeted = False
+    for i, line in enumerate(lines[:40]):
+        greeted = greeted or bool(SALUTATION.match(norm(line)))
+        written = re.fullmatch(r"\d{1,2}\.\s?[^\W\d_]{3,9}\.?\s?\d{4}", line)
+        # Numbers alone may also come from a table. Only above the salutation they are clear.
+        numbers = not greeted and re.fullmatch(r"\d{1,2}\.\s?\d{1,2}\.\s?\d{4}", line)
+        # With a place in front it is the same line that letter_date() knows.
+        day = letter_date("Ort, " + line) if addressed and (written or numbers) else ""
+        if day and not OTHER_DAY.search(norm(lines[i - 1])):
+            found.setdefault(day, line)
+        addressed = addressed or norm(line) in ADDRESSEE
+    return next(iter(found.items())) if len(found) == 1 else ("", "")
+
+
+def total_premium(lines):
+    """The amount of an insurance bill, which stands behind the day when it is due."""
+    found = {}
+    for page, line in lines:
+        m = re.match(
+            r"(?i)gesamt\s?-?\s?beitrag\b\s*(?:\([^)]{0,60}\))?\s*"
+            r"(?:(?:fällig|zahlbar)\s+(?:zum|am|bis)\s+(?:zum\s+)?" + DAY + r")?"
+            r"\s*:?\s*(EUR|€)?\s*(-?\d[\d. ]*,\d\d)(?![.,]?\d)\s*(€|EUR|CHF)?",
+            line,
+        )
+        if m:
+            currency = (m[4] or m[2] or "").upper().replace("€", "EUR")
+            found.setdefault(m[3], (page, line, currency))
+    return next(iter(found.items())) if len(found) == 1 else ("", ())
+
+
 def suggestions(db, pages):
     found = []
 
@@ -219,11 +335,7 @@ def suggestions(db, pages):
         # After "Herrn" or "Frau" comes the recipient, even if the archive knows the name.
         if i < 7 and page == 1 and not (i and norm(lines[i - 1][1]) in ADDRESSEE):
             match = next((v for k, v in known if text == k), None)
-            if (
-                match
-                or re.fullmatch(r".{2,65}\b(gmbh|ag|kg|e\.v\.|eg|gbr|versicherung)", text)
-                or re.match(r"^(stadtwerke|finanzamt|sparkasse|amtsgericht)\s", text)
-            ):
+            if match or COMPANY.fullmatch(text) or AUTHORITY.match(text):
                 # The same sender often stands there twice, once with the first half of the name.
                 name = norm(match or line)
                 if not any(
@@ -290,6 +402,31 @@ def suggestions(db, pages):
             if page == 1 and (day := letter_date(line)):
                 add("day", day, page, line, "Briefdatum")
                 break
+    first = [(n, line) for n, line in lines if n == 1]
+    head = [line for _, line in first]
+    if not any(f[0] == "day" for f in found):
+        day, line = lone_date(head)
+        add("day", day, 1, line, "Briefdatum")
+    if not any(f[0] == "party" for f in found):
+        name, line = return_address(head)
+        page, rule = 1, "Zeile über der Anschrift"
+        if not name:
+            rule = "Briefkopf"
+            name, line = letterhead(head)
+        if not name:
+            rule = "Unterschrift"
+            for page in dict.fromkeys(n for n, _ in lines):
+                name, line = signature([x for n, x in lines if n == page])
+                if name:
+                    break
+        add("party", next((v for k, v in known if norm(name) == k), name), page, line, rule)
+    if not any(f[0] == "amount" for f in found):
+        value, place = total_premium(lines)
+        if value:
+            page, line, currency = place
+            add("amount", value.strip(), page, line, "Gesamtbeitrag")
+            if not any(f[0] == "currency" for f in found):
+                add("currency", currency, page, line, "Währung")
     # Several letters can share a reference. The date tells them apart.
     if any(f[0] == "day" for f in found) and not any(f[0] == "reference" for f in found):
         for page, line in lines[:60]:
@@ -302,7 +439,6 @@ def suggestions(db, pages):
                 break
     if heading and invoice and not warning:
         add("kind", "Rechnung", *heading, "Überschrift und Rechnungsnummer")
-    first = [(n, line) for n, line in lines if n == 1]
     if is_payslip("\n".join(line for _, line in first)):
         # Words like Vertrag also begin lines on a payslip. Only an own rule knows better.
         found[:] = [f for f in found if f[0] != "kind" or f[4].startswith("Regel ")]
