@@ -97,7 +97,7 @@ Unter **Einstellungen → Dateigröße** legen Administratoren fest, wie groß e
 
 ### Aussehen
 
-Unter **Einstellungen → Aussehen** wählen Administratoren Theme, Akzentfarbe und Hintergrund. Zur Wahl stehen Glut, Ozean, Wald, Nordlicht, Graphit, das helle Theme Papier und Klassisch, das Aussehen bis Version 0.35. Die Seite zeigt jede Auswahl sofort als Vorschau, sie gilt erst nach **Speichern**, dann für alle Seiten, Geräte und Benutzer, auch für die Anmeldeseite. Eigene Farben passt Papermind in der Helligkeit an, damit Texte lesbar bleiben. **Einfarbig** schaltet den leuchtenden Hintergrund ab. Schrift und Bilder liegen in Papermind, es wird nichts aus dem Internet geladen. Die Schrift Geist steht unter der [SIL Open Font License](archiv/static/geist-LICENSE.txt).
+Unter **Einstellungen → Aussehen** wählen Administratoren Theme, Akzentfarbe und Hintergrund. Zur Wahl stehen Glut, Ozean, Wald, Nordlicht, Graphit, das helle Theme Papier und Klassisch, das Aussehen bis Version 0.35. Dazu kommen Rosé, Pfirsich, Vanille, Minze, Himmel und Lavendel in Pastelltönen, jeweils dunkel und hell. Die Seite zeigt jede Auswahl sofort als Vorschau, sie gilt erst nach **Speichern**, dann für alle Seiten, Geräte und Benutzer, auch für die Anmeldeseite. Eigene Farben passt Papermind in der Helligkeit an, damit Texte lesbar bleiben. **Einfarbig** schaltet den leuchtenden Hintergrund ab. Schrift und Bilder liegen in Papermind, es wird nichts aus dem Internet geladen. Die Schrift Geist steht unter der [SIL Open Font License](archiv/static/geist-LICENSE.txt).
 
 ### Sprache
 

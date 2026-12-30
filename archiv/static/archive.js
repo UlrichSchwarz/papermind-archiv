@@ -1470,6 +1470,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.38.0":"Es gibt zwölf neue Themes in Pastelltönen: Rosé, Pfirsich, Vanille, Minze, Himmel und Lavendel, jeweils dunkel und hell. Du findest sie unter Einstellungen → Aussehen. Dein jetziges Aussehen bleibt, bis du etwas anderes wählst.",
   "0.37.0":"Papermind gibt es jetzt in fünf Sprachen. Unter Einstellungen → Sprache wählst du Englisch, Deutsch, Französisch, Spanisch oder Italienisch, für alle Benutzer und die Anmeldeseite. Neue Installationen starten auf Englisch, deine bleibt bei Deutsch, bis du etwas anderes wählst. Deine Dokumente, ihre Typen und Tags ändern sich nicht.",
   "0.36.0":"Papermind hat ein neues Aussehen mit Glasflächen und leuchtendem Hintergrund. Unter Einstellungen → Aussehen wählst du aus sieben Themes, darunter ein helles und das bisherige, dazu Akzentfarbe und Hintergrund. Auf dem Dashboard zeigt eine neue Leiste, aus welchen Dokumenttypen dein Archiv besteht. Ein Klick auf ein Feld öffnet die Dokumente.",
   "0.35.1":"Rückfragen, zum Beispiel vor einem Update oder vor dem Löschen, erscheinen jetzt in einem eigenen Fenster im Papermind-Design. Der Knopf sagt, was danach passiert.",

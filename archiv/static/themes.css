@@ -27,6 +27,56 @@
   --silk-a:#f3b48f; --silk-b:#f7cba6; --rim:#fff; --steel:#8f9aa3;
 }
 
+/* Pastel tones, each one dark and light */
+[data-theme="rose"] {
+  --glow:#ffe9e4;--accent:#f4a9bd; --second:#f9d0c4; --ink:#fdf3f5; --deep:#0d0709;
+  --silk-a:#6b3446; --silk-b:#d98aa2; --rim:#ffe4ea; --steel:#9c949b;
+}
+[data-theme="peach"] {
+  --glow:#fff0d2;--accent:#f7b596; --second:#fbdcae; --ink:#fdf5f0; --deep:#0d0805;
+  --silk-a:#6e3d2a; --silk-b:#dd9878; --rim:#ffeada; --steel:#a09890;
+}
+[data-theme="vanilla"] {
+  --glow:#fffbe6;--accent:#f0d88f; --second:#f7ecc4; --ink:#fcf9ee; --deep:#0b0a05;
+  --silk-a:#5f5127; --silk-b:#cdb469; --rim:#fff6d8; --steel:#9d9b90;
+}
+[data-theme="mint"] {
+  --glow:#effde0;--accent:#9fdcc0; --second:#d3eeb8; --ink:#f0faf5; --deep:#050b08;
+  --silk-a:#275745; --silk-b:#7dbda2; --rim:#e2fbef; --steel:#929e99;
+}
+[data-theme="sky"] {
+  --glow:#e6fbff;--accent:#a3cdf3; --second:#bfeaf0; --ink:#f1f7fd; --deep:#05090d;
+  --silk-a:#2a4c6e; --silk-b:#80aed8; --rim:#e0f2ff; --steel:#939ca6;
+}
+[data-theme="lavender"] {
+  --glow:#fbe6fb;--accent:#c6b3f5; --second:#f0c6ea; --ink:#f6f3fd; --deep:#09070e;
+  --silk-a:#463a72; --silk-b:#a08fd6; --rim:#eee6ff; --steel:#9a97a8;
+}
+[data-theme="rose-light"] {
+  --glow:#ffe9e4;--accent:#f4a9bd; --second:#f9d0c4; --ink:#2a1a20; --deep:#f6eaed;
+  --silk-a:#f2b3c4; --silk-b:#f8d3cf; --rim:#fff; --steel:#9c949b;
+}
+[data-theme="peach-light"] {
+  --glow:#fff0d2;--accent:#f7b596; --second:#fbdcae; --ink:#2a1d16; --deep:#f7ece5;
+  --silk-a:#f5b99c; --silk-b:#fadcb8; --rim:#fff; --steel:#a09890;
+}
+[data-theme="vanilla-light"] {
+  --glow:#fffbe6;--accent:#f0d88f; --second:#f7ecc4; --ink:#26210f; --deep:#f5f0df;
+  --silk-a:#edd488; --silk-b:#f6e9bd; --rim:#fff; --steel:#9d9b90;
+}
+[data-theme="mint-light"] {
+  --glow:#effde0;--accent:#9fdcc0; --second:#d3eeb8; --ink:#14241d; --deep:#e6f1ec;
+  --silk-a:#9edbbf; --silk-b:#cdeccb; --rim:#fff; --steel:#929e99;
+}
+[data-theme="sky-light"] {
+  --glow:#e6fbff;--accent:#a3cdf3; --second:#bfeaf0; --ink:#15202b; --deep:#e7eff6;
+  --silk-a:#a2cbf0; --silk-b:#c4e6f2; --rim:#fff; --steel:#939ca6;
+}
+[data-theme="lavender-light"] {
+  --glow:#fbe6fb;--accent:#c6b3f5; --second:#f0c6ea; --ink:#1f1a2c; --deep:#edeaf5;
+  --silk-a:#c0aff0; --silk-b:#e6c8ec; --rim:#fff; --steel:#9a97a8;
+}
+
 [data-accent] {--glow:color-mix(in oklab,var(--accent) 35%,#fff)}
 
 /* All other colors follow from the few above. --violet and --cyan are the names from the time
@@ -50,11 +100,17 @@
 @supports (color:oklab(from red l a b)) {
   [data-theme]:not([data-theme="classic"]),
   [data-accent] {
-    --violet:oklab(from var(--accent) max(l,.71) a b);
+    --violet:oklab(from var(--accent) max(l,.73) a b);
     --primary-from:oklab(from var(--accent) min(l,.36) calc(a*.8) calc(b*.8));
     --primary-to:oklab(from var(--accent) min(l,.53) a b);
   }
-  [data-theme="paper"][data-theme] {--violet:oklab(from var(--accent) min(l,.52) a b)}
+  :is([data-theme="paper"],[data-theme$="-light"])[data-theme] {--violet:oklab(from var(--accent) min(l,.52) a b)}
+  /* Darkened, a pastel tone turns gray. It gets some of its color back. */
+  [data-theme$="-light"][data-theme]:not([data-accent]) {
+    --violet:oklab(from var(--accent) .5 calc(a*1.2) calc(b*1.2));
+    --primary-from:oklab(from var(--accent) .46 calc(a*1.05) calc(b*1.05));
+    --primary-to:oklab(from var(--accent) .53 calc(a*1.2) calc(b*1.2));
+  }
 }
 [data-theme]:not([data-theme="classic"]) {
   --type:var(--ink);
@@ -98,27 +154,28 @@
   --corner:color-mix(in oklab,var(--rim) 46%,transparent);
   --lift:linear-gradient(180deg,color-mix(in oklab,var(--ink) 27%,var(--panel)),color-mix(in oklab,var(--ink) 17%,var(--panel)));
 }
-[data-theme="paper"][data-theme] {
+:is([data-theme="paper"],[data-theme$="-light"])[data-theme] {
   color-scheme:light;
-  --panel:#fffaf5;
-  --rail:#f8f1ea;
-  --canvas:#e6ddd4;
-  --veil:#4a382c66;
-  --cover:#fffaf5a8;
-  --cover-hover:#fffaf580;
+  --panel:color-mix(in oklab,var(--deep) 32%,#fff);
+  --rail:color-mix(in oklab,var(--deep) 75%,#fff);
+  --canvas:color-mix(in oklab,var(--deep) 93%,#000);
+  --veil:color-mix(in oklab,var(--ink) 42%,transparent);
+  --cover:color-mix(in oklab,var(--panel) 66%,transparent);
+  --cover-hover:color-mix(in oklab,var(--panel) 50%,transparent);
   --accent-soft:color-mix(in oklab,var(--accent) 15%,var(--panel));
   --accent-strong:color-mix(in oklab,var(--accent) 34%,var(--panel));
   --green:#157a4b;
   --amber:#8a5a00;
   --danger:#b3261e;
-  --page:#fffaf5b8;
-  --glass:linear-gradient(180deg,#ffffffd9,#fffaf5bf);
+  --page:color-mix(in oklab,var(--panel) 72%,transparent);
+  --glass:linear-gradient(180deg,#ffffffd9,color-mix(in oklab,var(--panel) 75%,transparent));
   --glass-line:color-mix(in oklab,var(--accent) 20%,transparent);
   --spark:color-mix(in oklab,var(--accent) 80%,transparent);
   --corner:color-mix(in oklab,var(--accent) 48%,transparent);
   --glass-edge:#fff;
   --lift:linear-gradient(180deg,#fff,color-mix(in oklab,var(--ink) 5%,#fff));
 }
+[data-theme$="-light"][data-theme] {--shade:color-mix(in oklab,var(--accent) 82%,var(--ink));--partner:var(--second);--cyan:color-mix(in oklab,var(--violet) 72%,var(--ink))}
 
 :root:not([data-theme="classic"]) {
   --frame:clamp(12px,2.4vw,52px);
@@ -141,7 +198,7 @@
   background:var(--rim);
   mask:url("/static/rim.webp") 0 0/cover no-repeat;mask-mode:luminance;
 }
-:root:is([data-theme="graphite"],[data-theme="paper"])[data-backdrop="full"] body::before {opacity:.8}
+:root:is([data-theme="graphite"],[data-theme="paper"],[data-theme$="-light"])[data-backdrop="full"] body::before {opacity:.8}
 :root[data-backdrop="soft"] body::before {opacity:.38}
 :root[data-backdrop="soft"] body::after {opacity:.2}
 
@@ -202,7 +259,7 @@
   background:var(--lift);color:var(--type);border-color:transparent;box-shadow:inset 0 1px 0 var(--glass-edge);
 }
 :root:not([data-theme="classic"]) .brand img {filter:grayscale(1) brightness(1.7) contrast(.9)}
-:root[data-theme="paper"] .brand img {filter:grayscale(1) brightness(.62)}
+:root:is([data-theme="paper"],[data-theme$="-light"]) .brand img {filter:grayscale(1) brightness(.62)}
 :root:not([data-theme="classic"]) .wordmark span {color:var(--accent-text)}
 :root:not([data-theme="classic"]) .check input[type="checkbox"]:not(.pick *) {
   appearance:none;position:relative;width:38px;height:22px;min-height:22px;padding:0;border:0;border-radius:20px;background:var(--idle);cursor:pointer;transition:background .15s;
@@ -211,6 +268,7 @@
   content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0006;transition:transform .15s;
 }
 :root:not([data-theme="classic"]) .check input[type="checkbox"]:checked {background:var(--accent)}
+:root[data-theme$="-light"][data-theme] .check input[type="checkbox"]:checked {background:var(--violet)}
 :root:not([data-theme="classic"]) .check input[type="checkbox"]:checked::before {transform:translateX(16px)}
 :root:not([data-theme="classic"]) .check input[type="checkbox"]:indeterminate::before {transform:translateX(8px)}
 :root:not([data-theme="classic"]) .check input[type="checkbox"]:disabled {opacity:.45;cursor:default}
@@ -233,7 +291,7 @@
 .mixPart i {
   --tone:var(--accent,var(--violet));--hot:color-mix(in oklab,var(--tone) 28%,var(--glow,#bfeaff));--threads:.8;
   display:block;position:relative;overflow:hidden;height:104px;border-radius:12px;
-  background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,#000),var(--tone) 78%,color-mix(in oklab,var(--tone) 70%,var(--hot)));
+  background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,var(--shade,#000)),var(--tone) 78%,color-mix(in oklab,var(--tone) 70%,var(--hot)));
   box-shadow:0 0 30px color-mix(in oklab,var(--tone) 34%,transparent);
 }
 .mixPart i::before {
@@ -251,14 +309,15 @@
   box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--hot) 48%,transparent),inset 0 1px 1px #ffffff80,inset 0 -1px 2px color-mix(in oklab,var(--hot) 90%,transparent),inset 0 -12px 18px -10px color-mix(in oklab,var(--hot) 70%,transparent),inset 9px 0 12px -9px #fff5,inset -9px 0 12px -9px #fff5;
 }
 /* The light is strongest next to the label. */
-.mixPart.top i {background:linear-gradient(90deg,transparent 45%,color-mix(in oklab,var(--hot) 82%,transparent)),linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,#000),var(--tone) 78%,color-mix(in oklab,var(--tone) 60%,var(--hot)));box-shadow:0 0 38px color-mix(in oklab,var(--tone) 55%,transparent)}
+.mixPart.top i {background:linear-gradient(90deg,transparent 45%,color-mix(in oklab,var(--hot) 82%,transparent)),linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,var(--shade,#000)),var(--tone) 78%,color-mix(in oklab,var(--tone) 60%,var(--hot)));box-shadow:0 0 38px color-mix(in oklab,var(--tone) 55%,transparent)}
 .mixPart:nth-child(n+4) i {--threads:.32}
-.mixPart.rest i {--threads:0;background:radial-gradient(ellipse 34% 90% at 52% 22%,#0006,transparent),radial-gradient(ellipse 12% 70% at 6% 20%,#0004,transparent),linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,#000),var(--tone));box-shadow:none}
-.mixPart:nth-child(2) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--cyan))}
-.mixPart:nth-child(3) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 25%,var(--cyan))}
+.mixPart.rest i {--threads:0;background:radial-gradient(ellipse 34% 90% at 52% 22%,#0006,transparent),radial-gradient(ellipse 12% 70% at 6% 20%,#0004,transparent),linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,var(--shade,#000)),var(--tone));box-shadow:none}
+.mixPart:nth-child(2) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--partner,var(--cyan)))}
+.mixPart:nth-child(3) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 25%,var(--partner,var(--cyan)))}
 .mixPart:nth-child(4) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--panel))}
 .mixPart:nth-child(5) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 36%,var(--panel))}
 .mixPart.rest i {--tone:color-mix(in oklab,var(--steel,#8790a0) 72%,var(--panel))}
+[data-theme$="-light"] .mixPart.rest i {background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 86%,var(--ink)),var(--tone))}
 .mixPart strong,.mixPart small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mixPart strong {margin-top:9px;font-size:16px;font-weight:600}
 /* The label stands above the largest part, or above the one under the pointer. */
@@ -280,16 +339,17 @@
 }
 
 /* Settings: choosing the look */
-.lookGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,44%),1fr));gap:14px;border:0;margin:0;padding:0}
+.lookGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(130px,44%),1fr));gap:14px;border:0;margin:0;padding:0}
 .portal .editor .lookCard {display:block;position:relative;cursor:pointer;color:var(--type)}
 .lookCard input,.swatch input {position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0;padding:0}
-.lookPicture {display:block;position:relative;isolation:isolate;overflow:hidden;height:112px;border-radius:14px;background:var(--base);box-shadow:0 0 0 1px var(--stroke)}
+.lookPicture {display:block;position:relative;isolation:isolate;overflow:hidden;height:100px;border-radius:14px;background:var(--base);box-shadow:0 0 0 1px var(--stroke)}
 .lookPicture::before,.lookPicture::after {position:absolute}
 .lookPicture[data-theme="classic"] {--page:var(--panel);--glass-line:var(--stroke)}
 .lookPicture[data-theme="classic"]::before,.lookPicture[data-theme="classic"]::after {display:none}
 .lookPicture i {position:absolute;inset:20px 18px 0;padding:12px;border-radius:10px 10px 0 0;background:var(--page,var(--panel));box-shadow:inset 0 0 0 1px var(--glass-line,var(--stroke))}
 .lookPicture i::before {content:"";display:block;width:52%;height:7px;border-radius:4px;background:var(--type)}
 .lookPicture i::after {content:"";display:block;height:24px;margin-top:12px;border-radius:6px;background:linear-gradient(90deg,var(--violet) 46%,transparent 46% 49%,var(--cyan) 49% 74%,transparent 74% 77%,var(--idle) 77%)}
+.lookCard .lookPicture[data-theme$="-light"][data-theme] {--violet:var(--accent);--cyan:var(--second)}
 .lookCard:has(:checked) .lookPicture,.swatch:has(:checked) i {box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--violet)}
 .lookCard:has(:focus-visible) .lookPicture,.swatch:has(:focus-visible) i {outline:2px solid var(--type);outline-offset:5px}
 .lookCard strong {display:block;margin-top:9px;font-size:15px}

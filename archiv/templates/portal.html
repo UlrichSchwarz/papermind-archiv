@@ -44,11 +44,16 @@
 <section id="lookView" hidden>
 <h1>Aussehen</h1><p>Wähle Theme, Farbe und Hintergrund. Die Vorschau siehst du sofort. Erst mit „Speichern“ gilt das Aussehen für alle Seiten, Geräte und Benutzer.</p>
 <form method="post" class="box editor" id="lookForm">
-<fieldset class="lookBackdrop"><legend>Theme</legend><div class="lookGrid">
-{% for key,label in [('ember','Glut'),('ocean','Ozean'),('forest','Wald'),('aurora','Nordlicht'),('graphite','Graphit'),('paper','Papier (hell)'),('classic','Klassisch')] %}
+{% for title,themes in [
+  ('Kräftige Farben',[('ember','Glut'),('ocean','Ozean'),('forest','Wald'),('aurora','Nordlicht'),('graphite','Graphit'),('paper','Papier (hell)'),('classic','Klassisch')]),
+  ('Pastell auf Dunkel',[('rose','Rosé'),('peach','Pfirsich'),('vanilla','Vanille'),('mint','Minze'),('sky','Himmel'),('lavender','Lavendel')]),
+  ('Pastell auf Hell',[('rose-light','Rosé'),('peach-light','Pfirsich'),('vanilla-light','Vanille'),('mint-light','Minze'),('sky-light','Himmel'),('lavender-light','Lavendel')])] %}
+<fieldset class="lookBackdrop"><legend>{{ _(title) }}</legend><div class="lookGrid">
+{% for key,label in themes %}
 <label class="lookCard"><input type="radio" name="theme" value="{{key}}"{% if look.theme==key %} checked{% endif %}><span class="lookPicture" data-theme="{{key}}"><i></i></span><strong>{{ _(label) }}</strong></label>
 {% endfor %}
 </div></fieldset>
+{% endfor %}
 <fieldset class="swatches"><legend>Akzentfarbe</legend>
 <label class="swatch" title="Farbe des Themes" id="themeColor"><input type="radio" name="accent" value="" aria-label="Farbe des Themes"{% if not look.accent %} checked{% endif %}><i data-theme="{{look.theme}}"></i></label>
 {% set colors = [('#f07a3c','Orange'),('#f0b429','Gelb'),('#4fbf7b','Grün'),('#2bb5b0','Türkis'),('#3d9bf0','Blau'),('#a97bff','Violett'),('#ef6a9a','Rosa'),('#e5534b','Rot')] %}

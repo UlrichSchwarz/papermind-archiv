@@ -12,7 +12,11 @@ KEY = "look"
 class Look(Contract):
     """The colors themselves are in static/themes.css."""
 
-    theme: Literal["ember", "ocean", "forest", "aurora", "graphite", "paper", "classic"] = "ember"
+    theme: Literal[
+        "ember", "ocean", "forest", "aurora", "graphite", "paper", "classic",
+        "rose", "peach", "vanilla", "mint", "sky", "lavender",
+        "rose-light", "peach-light", "vanilla-light", "mint-light", "sky-light", "lavender-light",
+    ] = "ember"  # fmt: skip
     # Empty: the color of the theme.
     accent: str = Field(default="", pattern=r"^(#[0-9a-f]{6})?$")
     backdrop: Literal["full", "soft", "off"] = "full"
