@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="{{ lang }}" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>Einstellungen · {{ archive_name or 'Papermind' }}</title>
-<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/ask.js"></script><script defer src="/static/portal.js"></script></head>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css">{% include 'look.html' %}<script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/ask.js"></script><script defer src="/static/portal.js"></script></head>
 <body class="portal"><div class="shell">
 <aside>{% include 'brand.html' %}
 {% if admin %}<a class="portalLink" href="/">← Zum Archiv</a>{% endif %}
@@ -19,6 +19,7 @@
 <a href="/portal#rightsView">Freigaben</a>
 <a href="/portal#dashboardView">Dashboard</a>
 <a href="/portal#copiesView">Sichern und Wiederherstellen</a>
+<a href="/portal#lookView">Aussehen</a>
 <a href="/portal#nameView">Name</a>
 <a href="/portal#languageView">Sprache</a>
 <a href="/portal#passwordView">Mein Passwort</a>
@@ -40,6 +41,31 @@
 <label>Neues Passwort<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
 <button>Speichern und abmelden</button></form></section>
 {% if admin %}
+<section id="lookView" hidden>
+<h1>Aussehen</h1><p>Wähle Theme, Farbe und Hintergrund. Die Vorschau siehst du sofort. Erst mit „Speichern“ gilt das Aussehen für alle Seiten, Geräte und Benutzer.</p>
+<form method="post" class="box editor" id="lookForm">
+<fieldset class="lookBackdrop"><legend>Theme</legend><div class="lookGrid">
+{% for key,label in [('ember','Glut'),('ocean','Ozean'),('forest','Wald'),('aurora','Nordlicht'),('graphite','Graphit'),('paper','Papier (hell)'),('classic','Klassisch')] %}
+<label class="lookCard"><input type="radio" name="theme" value="{{key}}"{% if look.theme==key %} checked{% endif %}><span class="lookPicture" data-theme="{{key}}"><i></i></span><strong>{{ _(label) }}</strong></label>
+{% endfor %}
+</div></fieldset>
+<fieldset class="swatches"><legend>Akzentfarbe</legend>
+<label class="swatch" title="Farbe des Themes" id="themeColor"><input type="radio" name="accent" value="" aria-label="Farbe des Themes"{% if not look.accent %} checked{% endif %}><i data-theme="{{look.theme}}"></i></label>
+{% set colors = [('#f07a3c','Orange'),('#f0b429','Gelb'),('#4fbf7b','Grün'),('#2bb5b0','Türkis'),('#3d9bf0','Blau'),('#a97bff','Violett'),('#ef6a9a','Rosa'),('#e5534b','Rot')] %}
+{% for color,label in colors %}
+<label class="swatch" data-color="{{color}}" title="{{ _(label) }}"><input type="radio" name="accent" value="{{color}}" aria-label="{{ _(label) }}"{% if look.accent==color %} checked{% endif %}><i></i></label>
+{% endfor %}
+{% set own = look.accent and look.accent not in colors|map('first')|list %}
+<label class="ownColor"><input type="radio" name="accent" value="own" hidden{% if own %} checked{% endif %}><input type="color" id="ownColor" value="{{ look.accent if own else '#f07a3c' }}">Eigene Farbe</label>
+</fieldset>
+<small>Der erste Kreis ist die Farbe des Themes. Sehr helle oder dunkle Farben passt Papermind an, damit Texte lesbar bleiben.</small>
+<fieldset class="lookBackdrop"><legend>Hintergrund</legend><div class="segments">
+{% for key,label in [('full','Leuchtend'),('soft','Dezent'),('off','Einfarbig')] %}
+<label><input type="radio" name="backdrop" value="{{key}}"{% if look.backdrop==key %} checked{% endif %}>{{ _(label) }}</label>
+{% endfor %}
+</div></fieldset>
+<p role="status" id="lookStatus"></p>
+<footer><button class="primary">Speichern</button><button type="button" id="lookDefault">Standard wiederherstellen</button></footer></form></section>
 <section id="nameView" hidden>
 <h1>Name</h1><p>Gib diesem Papermind einen eigenen Namen, zum Beispiel um mehrere Installationen zu unterscheiden.</p>
 <form method="post" class="box editor" id="nameForm">
@@ -66,7 +92,7 @@
 <p role="status" id="copyStatus"></p></form>
 <div class="box list" id="copyList"></div>
 <div class="box"><h2>Was enthalten ist</h2>
-<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Sprache, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
+<p>Aussehen, Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Sprache, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
 <h2>Was fehlt</h2>
 <p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben und der Scannerordner. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
 <section id="sizeView" hidden>

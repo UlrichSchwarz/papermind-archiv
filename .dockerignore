@@ -13,3 +13,5 @@
 !archiv/static/*.js
 !archiv/static/*.css
 !archiv/static/*.svg
+!archiv/static/*.webp
+!archiv/static/geist*

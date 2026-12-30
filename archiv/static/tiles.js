@@ -73,8 +73,23 @@ function drawReceived(agents) {
     "<small>" + (items.length ? tr("Agenten rechnen mit ihrer eigenen KI. Modell und Tokens übermitteln sie nicht an Papermind.") : tr("Einrichten unter Einstellungen → Agenten")) + "</small></div>");
 }
 const share = (part, whole) => whole ? Math.round(100 * part / whole) + " %" : "–";
+const MIX = 5;
+function drawMix(s) {
+  const parts = s.types.slice(0, s.types.length > MIX + 1 ? MIX : MIX + 1);
+  const rest = s.total - parts.reduce((n, [, count]) => n + count, 0);
+  const label = (name, count) => "<b>" + esc(share(count, s.total) + " " + name) + "</b><i></i><strong>" + decimal(count) + "</strong><small>" + esc(name) + "</small>";
+  fill("mixBody", !s.total ? tr("Noch keine Dokumente") :
+    '<p class="mixTitle">' + plural(s.total, tr("Dokument"), tr("Dokumente")) + " · " + plural(s.kinds, tr("Typ"), tr("Typen")) + '</p><div class="mixStrip">' +
+    parts.map(([name, count], i) => '<button type="button" class="mixPart' + (i ? "" : " top") + '" data-kind="' + esc(name) + '" data-keep="' + esc(name) + '">' +
+      label(name || tr("Ohne Typ"), count) + "</button>").join("") +
+    (rest > 0 ? '<div class="mixPart rest" title="' + esc(share(rest, s.total)) + '">' + label(tr("Weitere"), rest) + "</div>" : "") + "</div>");
+  // The page allows no style attributes.
+  const counts = [...parts.map(p => p[1]), rest];
+  [...$("mixBody").querySelectorAll(".mixPart")].forEach((part, i) => part.style.flexGrow = counts[i]);
+}
 function drawNumbers({stats: s, load: m, batch}, cpu) {
   const b = batch?.applied ? null : batch;
+  drawMix(s);
   const kinds = s.types.slice(0, 8);
   const cpuText = cpu == null ? (m.cpu == null ? tr("Nicht verfügbar") : tr("Messung läuft")) : decimal(cpu, 1) + " %";
   fill("loadBody", '<div class="s">' + tileRow("CPU", cpu == null ? "–" : decimal(cpu) + " %") + tileRow(tr("Arbeitsspeicher"), m.memory ? share(m.used, m.memory) : "–") +

@@ -1,0 +1,266 @@
+/* Themes: deep colors, glass and a glowing arc behind the page.
+   "classic" is the earlier look. Its colors are at the top of style.css. */
+@font-face {font-family:"Geist";src:url("/static/geist.woff2") format("woff2");font-weight:100 900;font-display:swap}
+
+[data-theme="ember"] {
+  --accent:#f07a3c; --second:#ffb871; --ink:#fdf4ee; --deep:#0a0403;
+  --silk-a:#7a1f08; --silk-b:#e8622a; --rim:#ffe0b4; --steel:#8d9aa0;
+}
+[data-theme="ocean"] {
+  --accent:#3d9bf0; --second:#7fdcff; --ink:#eef6fd; --deep:#02060c;
+  --silk-a:#082f6e; --silk-b:#2585dd; --rim:#c9f1ff; --steel:#9a9fb0;
+}
+[data-theme="forest"] {
+  --accent:#4fbf7b; --second:#c4e38a; --ink:#f0f8f1; --deep:#030805;
+  --silk-a:#0b4a2b; --silk-b:#3aa565; --rim:#eaffc4; --steel:#96a3a0;
+}
+[data-theme="aurora"] {
+  --accent:#a97bff; --second:#ff9fd6; --ink:#f6f1fd; --deep:#07040d;
+  --silk-a:#3a1580; --silk-b:#9a4fe0; --rim:#ffd3f2; --steel:#9599ad;
+}
+[data-theme="graphite"] {
+  --accent:#b9c0cb; --second:#e6eaf0; --ink:#f4f5f7; --deep:#060708;
+  --silk-a:#33383f; --silk-b:#868e99; --rim:#ffffff; --steel:#6f7884;
+}
+[data-theme="paper"] {
+  --accent:#d9622b; --second:#96580f; --ink:#241a15; --deep:#f3ece5;
+  --silk-a:#f3b48f; --silk-b:#f7cba6; --rim:#fff; --steel:#8f9aa3;
+}
+
+/* All other colors follow from the few above. --violet and --cyan are the names from the time
+   when there was only one theme: the first and the second color for text, icons and lines. */
+[data-theme]:not([data-theme="classic"]),
+[data-accent] {
+  --violet:var(--accent);
+  --accent-soft:color-mix(in oklab,var(--accent) 22%,var(--panel));
+  --accent-strong:color-mix(in oklab,var(--accent) 45%,var(--panel));
+  --accent-line:color-mix(in oklab,var(--accent) 50%,var(--panel));
+  --accent-text:color-mix(in oklab,var(--violet) 68%,var(--type));
+  --primary-from:color-mix(in oklab,var(--accent) 48%,#000);
+  --primary-to:color-mix(in oklab,var(--accent) 72%,#000);
+  --primary:linear-gradient(180deg,var(--primary-from),var(--primary-to));
+  --primary-hover:linear-gradient(180deg,var(--primary-to),var(--primary-to));
+  --primary-line:color-mix(in oklab,var(--accent) 75%,#fff);
+  --primary-shadow:0 8px 22px color-mix(in oklab,var(--accent) 22%,transparent);
+  --bar:linear-gradient(95deg,var(--accent),var(--cyan));
+}
+/* Any color can be chosen. Text and buttons keep a readable brightness of it. */
+@supports (color:oklab(from red l a b)) {
+  [data-theme]:not([data-theme="classic"]),
+  [data-accent] {
+    --violet:oklab(from var(--accent) max(l,.71) a b);
+    --primary-from:oklab(from var(--accent) min(l,.36) calc(a*.8) calc(b*.8));
+    --primary-to:oklab(from var(--accent) min(l,.53) a b);
+  }
+  [data-theme="paper"][data-theme] {--violet:oklab(from var(--accent) min(l,.52) a b)}
+}
+[data-theme]:not([data-theme="classic"]) {
+  --type:var(--ink);
+  --cyan:var(--second);
+  --base:var(--deep);
+  --panel:color-mix(in oklab,var(--silk-a) 14%,color-mix(in oklab,var(--deep) 88%,#fff));
+  --rail:color-mix(in oklab,var(--silk-a) 8%,var(--deep));
+  --sunken:color-mix(in oklab,var(--ink) 4%,transparent);
+  --stroke:color-mix(in oklab,var(--ink) 15%,var(--panel));
+  --field:color-mix(in oklab,var(--ink) 8%,var(--panel));
+  --hover:color-mix(in oklab,var(--ink) 15%,var(--panel));
+  --stroke-hover:color-mix(in oklab,var(--ink) 32%,var(--panel));
+  --knob:color-mix(in oklab,var(--ink) 20%,var(--panel));
+  --track:color-mix(in oklab,var(--ink) 16%,var(--panel));
+  --idle:color-mix(in oklab,var(--ink) 28%,var(--panel));
+  --muted:color-mix(in oklab,var(--ink) 68%,var(--panel));
+  --faint:color-mix(in oklab,var(--ink) 60%,var(--panel));
+  --soft:color-mix(in oklab,var(--ink) 82%,var(--panel));
+  --canvas:color-mix(in oklab,var(--deep) 80%,#000);
+  --veil:color-mix(in oklab,var(--deep) 74%,transparent);
+  --cover:color-mix(in oklab,var(--deep) 60%,transparent);
+  --cover-hover:color-mix(in oklab,var(--deep) 44%,transparent);
+  --tint-a:color-mix(in oklab,var(--silk-a) 42%,var(--panel));
+  --tint-b:color-mix(in oklab,var(--silk-a) 16%,var(--panel));
+  --info-soft:color-mix(in oklab,var(--cyan) 10%,var(--panel));
+  --info-line:color-mix(in oklab,var(--cyan) 38%,var(--panel));
+  --info-mark:color-mix(in oklab,var(--cyan) 30%,var(--panel));
+  --info-text:var(--ink);
+  --green:#4fd89a;
+  --amber:#ffd05c;
+  --danger:#ff8d8d;
+  --warn-soft:color-mix(in oklab,var(--amber) 11%,var(--panel));
+  --warn-line:color-mix(in oklab,var(--amber) 38%,var(--panel));
+  --good-soft:color-mix(in oklab,var(--green) 18%,var(--panel));
+  /* Glass: a page that lets the light through, and panels with a bright upper edge */
+  --page:color-mix(in oklab,var(--deep) 84%,transparent);
+  --glass:linear-gradient(180deg,color-mix(in oklab,var(--silk-b) 17%,transparent),color-mix(in oklab,var(--silk-a) 9%,transparent) 70%),color-mix(in oklab,var(--panel) 58%,transparent);
+  --glass-line:color-mix(in oklab,var(--rim) 20%,transparent);
+  --glass-edge:color-mix(in oklab,var(--rim) 42%,transparent);
+  --lift:linear-gradient(180deg,color-mix(in oklab,var(--ink) 27%,var(--panel)),color-mix(in oklab,var(--ink) 17%,var(--panel)));
+}
+[data-theme="paper"][data-theme] {
+  color-scheme:light;
+  --panel:#fffaf5;
+  --rail:#f8f1ea;
+  --canvas:#e6ddd4;
+  --veil:#4a382c66;
+  --cover:#fffaf5a8;
+  --cover-hover:#fffaf580;
+  --accent-soft:color-mix(in oklab,var(--accent) 15%,var(--panel));
+  --accent-strong:color-mix(in oklab,var(--accent) 34%,var(--panel));
+  --green:#157a4b;
+  --amber:#8a5a00;
+  --danger:#b3261e;
+  --page:#fffaf5b8;
+  --glass:linear-gradient(180deg,#ffffffd9,#fffaf5bf);
+  --glass-line:#8a5a3a2e;
+  --glass-edge:#fff;
+  --lift:linear-gradient(180deg,#fff,color-mix(in oklab,var(--ink) 5%,#fff));
+}
+
+:root:not([data-theme="classic"]) {
+  --frame:clamp(12px,2.4vw,52px);
+  font-family:"Geist",-apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;
+}
+:root:not([data-theme="classic"]) :is(h1,h2) {font-weight:560}
+:root:not([data-theme="classic"]) h1 {letter-spacing:-.035em}
+
+/* The light behind the page. The two pictures only say where it shines, the theme gives the color. */
+:root:not([data-theme="classic"]) body {position:relative}
+:root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::before,
+:root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
+.lookPicture::before,.lookPicture::after {
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(115deg,var(--silk-a),var(--silk-b) 30% 75%,var(--silk-a));
+  mask:url("/static/silk.webp") 0 0/cover no-repeat;mask-mode:luminance;
+}
+:root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
+.lookPicture::after {
+  background:var(--rim);
+  mask:url("/static/rim.webp") 0 0/cover no-repeat;mask-mode:luminance;
+}
+:root:is([data-theme="graphite"],[data-theme="paper"])[data-backdrop="full"] body::before {opacity:.8}
+:root[data-backdrop="soft"] body::before {opacity:.38}
+:root[data-backdrop="soft"] body::after {opacity:.2}
+
+/* The page itself */
+:root:not([data-theme="classic"]) .shell {
+  margin:var(--frame);border-radius:24px;background:var(--page);
+  box-shadow:inset 0 0 0 1px var(--glass-line),inset 0 1px 0 var(--glass-edge),0 24px 70px #0006;
+}
+:root[data-backdrop="off"]:not([data-theme="classic"]) {--frame:0px}
+:root[data-backdrop="off"]:not([data-theme="classic"]) .shell {border-radius:0;box-shadow:none}
+:root:not([data-theme="classic"]) .push {min-height:8px}
+:root:not([data-theme="classic"]) aside {background:none;border-color:var(--glass-line);scrollbar-width:thin}
+:root:not([data-theme="classic"]) :is(.box,.status,#markBar,.galleryCard,.agentCard) {
+  background:var(--glass);border-color:var(--glass-line);
+  box-shadow:inset 0 1px 0 var(--glass-edge);
+}
+:root:not([data-theme="classic"]) :is(#markBar,#editBar) {background:var(--panel)}
+:root:not([data-theme="classic"]) .galleryTile:has(:checked) .galleryCard {background:var(--accent-soft);border-color:var(--violet)}
+:root:not([data-theme="classic"]) dialog {border-color:var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),0 30px 80px #0008}
+:root:not([data-theme="classic"]) .monitorTile:is(:has(.monitor:hover),:has([aria-expanded=true])) {border-color:var(--violet)}
+:root:not([data-theme="classic"]) #metrics .monitorTile .monitor {background:none}
+
+/* Controls */
+:root:not([data-theme="classic"]) :is(button,.button).primary {
+  border-color:var(--primary-line);
+  background:radial-gradient(ellipse 80% 70% at 50% 115%,color-mix(in oklab,var(--primary-line) 38%,transparent),transparent),var(--primary);
+}
+:root:not([data-theme="classic"]) :is(button,.button).primary:hover {background:var(--primary-hover)}
+:root:not([data-theme="classic"]) :is(aside button[aria-pressed="true"],.portal aside nav a[aria-current],.item[aria-pressed="true"]) {
+  background:var(--lift);color:var(--type);border-color:transparent;box-shadow:inset 0 1px 0 var(--glass-edge);
+}
+:root:not([data-theme="classic"]) .brand img {filter:grayscale(1) brightness(1.7) contrast(.9)}
+:root[data-theme="paper"] .brand img {filter:grayscale(1) brightness(.62)}
+:root:not([data-theme="classic"]) .wordmark span {color:var(--accent-text)}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]:not(.pick *) {
+  appearance:none;position:relative;width:38px;height:22px;min-height:22px;padding:0;border:0;border-radius:20px;background:var(--idle);cursor:pointer;transition:background .15s;
+}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]::before {
+  content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0006;transition:transform .15s;
+}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]:checked {background:var(--accent)}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]:checked::before {transform:translateX(16px)}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]:indeterminate::before {transform:translateX(8px)}
+:root:not([data-theme="classic"]) .check input[type="checkbox"]:disabled {opacity:.45;cursor:default}
+@media(prefers-reduced-motion:reduce) {:root .check input[type="checkbox"],:root .check input[type="checkbox"]::before {transition:none}}
+@media(forced-colors:active) {:root:root .check input[type="checkbox"] {appearance:auto}:root:root .check input[type="checkbox"]::before {display:none}}
+@media(max-width:759px) {
+  :root:not([data-theme="classic"]) {--frame:8px}
+  :root:not([data-theme="classic"]) .shell {border-radius:18px}
+  .dashTools button {padding-inline:6px;font-size:14px}
+}
+
+/* Dashboard: the strip with the document types */
+#metrics .tile[data-key="mix"] {grid-row:span 1;grid-column:1/-1;contain:none;overflow:visible;padding:18px 20px}
+#mixBody {display:flex;flex-direction:column;flex:1}
+.mixTitle {font-size:clamp(21px,2vw,30px);font-weight:560;letter-spacing:-.035em;line-height:1.2}
+.mixStrip {display:flex;gap:6px;margin-top:44px}
+.mixPart {flex:1 1 0;min-width:44px;display:block;position:relative;padding:0;border:0;background:none;text-align:left;font-weight:400}
+.mixPart:hover {background:none}
+.mixPart i {
+  --tone:var(--accent,var(--violet));
+  display:block;height:92px;border-radius:12px;
+  background:
+    radial-gradient(120% 90% at 90% 110%,color-mix(in oklab,var(--tone) 60%,#fff8),transparent 62%),
+    repeating-linear-gradient(97deg,#fff0 0 13px,#ffffff12 19px,#fff0 27px,#0000000d 38px,#fff0 46px),
+    linear-gradient(180deg,color-mix(in oklab,var(--tone) 72%,#000),var(--tone));
+  box-shadow:inset 0 0 0 1px #ffffff2e,inset 0 1px 0 #ffffff59,inset 0 -14px 24px -14px #ffffff59;
+}
+.mixPart:nth-child(2) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--cyan))}
+.mixPart:nth-child(3) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 25%,var(--cyan))}
+.mixPart:nth-child(4) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--panel))}
+.mixPart:nth-child(5) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 36%,var(--panel))}
+.mixPart.rest i {--tone:color-mix(in oklab,var(--steel,#8790a0) 72%,var(--panel))}
+.mixPart strong,.mixPart small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mixPart strong {margin-top:9px;font-size:16px;font-weight:600}
+/* The label stands above the largest part, or above the one under the pointer. */
+.mixPart b {position:absolute;z-index:2;right:-4px;transform:translateX(50%);bottom:calc(100% + 7px);display:none;padding:4px 11px;border-radius:8px;background:var(--type);color:var(--base);font-size:13.5px;font-weight:600;line-height:1.45;white-space:nowrap}
+.mixPart b::after {content:"";position:absolute;top:100%;left:calc(50% - 1.5px);width:3px;height:104px;border-radius:0 0 3px 3px;background:var(--type)}
+.mixPart:last-child b {right:0;transform:none}
+.mixPart:last-child b::after {left:auto;right:0}
+.mixPart.top b,.mixPart:is(:hover,:focus-visible) b {display:block}
+.mixStrip:has(.mixPart:is(:hover,:focus-visible)) .mixPart.top:not(:hover,:focus-visible) b {display:none}
+.mixPart:hover strong {color:var(--violet)}
+.mixPart:disabled {opacity:1}
+@media(max-width:760px) {
+  .mixStrip {flex-wrap:wrap;gap:4px 10px;margin-top:14px}
+  .mixPart {flex:1 1 40%;display:grid;grid-template-columns:14px auto minmax(0,1fr);align-items:center;gap:8px;min-height:36px}
+  .mixPart i {width:14px;height:14px;border-radius:4px;box-shadow:none}
+  .mixPart strong {margin:0;font-size:15px}
+  .mixPart b {display:none !important}
+}
+
+/* Settings: choosing the look */
+.lookGrid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,44%),1fr));gap:14px;border:0;margin:0;padding:0}
+.portal .editor .lookCard {display:block;position:relative;cursor:pointer;color:var(--type)}
+.lookCard input,.swatch input {position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0;padding:0}
+.lookPicture {display:block;position:relative;isolation:isolate;overflow:hidden;height:112px;border-radius:14px;background:var(--base);box-shadow:0 0 0 1px var(--stroke)}
+.lookPicture::before,.lookPicture::after {position:absolute}
+.lookPicture[data-theme="classic"] {--page:var(--panel);--glass-line:var(--stroke)}
+.lookPicture[data-theme="classic"]::before,.lookPicture[data-theme="classic"]::after {display:none}
+.lookPicture i {position:absolute;inset:20px 18px 0;padding:12px;border-radius:10px 10px 0 0;background:var(--page,var(--panel));box-shadow:inset 0 0 0 1px var(--glass-line,var(--stroke))}
+.lookPicture i::before {content:"";display:block;width:52%;height:7px;border-radius:4px;background:var(--type)}
+.lookPicture i::after {content:"";display:block;height:24px;margin-top:12px;border-radius:6px;background:linear-gradient(90deg,var(--violet) 46%,transparent 46% 49%,var(--cyan) 49% 74%,transparent 74% 77%,var(--idle) 77%)}
+.lookCard:has(:checked) .lookPicture,.swatch:has(:checked) i {box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--violet)}
+.lookCard:has(:focus-visible) .lookPicture,.swatch:has(:focus-visible) i {outline:2px solid var(--type);outline-offset:5px}
+.lookCard strong {display:block;margin-top:9px;font-size:15px}
+.portal .editor .swatches {display:flex;flex-wrap:wrap;align-items:center;gap:14px;border:0;margin:0;padding:0}
+.portal .editor .swatch {position:relative;display:block;flex:none;cursor:pointer}
+.swatch i {display:block;width:34px;height:34px;border-radius:50%;background:var(--accent,#a296ff)}
+.portal .editor label.ownColor {display:flex;align-items:center;gap:10px;flex:none}
+.ownColor input[type=color] {width:52px;height:36px;min-height:0;margin:0;padding:3px;cursor:pointer}
+.portal .editor fieldset legend {padding:0;margin-bottom:12px;font-weight:600;font-size:16px;color:var(--type)}
+.portal .editor .segments {display:inline-flex;flex-wrap:wrap;gap:4px;margin:0;padding:4px;border:0;border-radius:12px;background:var(--field);width:fit-content}
+.portal .editor .lookBackdrop {border:0;margin:0;padding:0}
+.portal .editor .segments label {position:relative;display:block;flex:none;padding:7px 16px;border-radius:9px;cursor:pointer;color:var(--type)}
+.segments input {position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
+.segments label:has(:checked) {background:var(--lift,var(--knob))}
+.segments label:has(:focus-visible) {outline:2px solid var(--violet)}
+.swatch[data-color="#f07a3c"] i {background:#f07a3c}
+.swatch[data-color="#f0b429"] i {background:#f0b429}
+.swatch[data-color="#4fbf7b"] i {background:#4fbf7b}
+.swatch[data-color="#2bb5b0"] i {background:#2bb5b0}
+.swatch[data-color="#3d9bf0"] i {background:#3d9bf0}
+.swatch[data-color="#a97bff"] i {background:#a97bff}
+.swatch[data-color="#ef6a9a"] i {background:#ef6a9a}
+.swatch[data-color="#e5534b"] i {background:#e5534b}
+#lookStatus {color:var(--green)}
+#lookStatus:empty {display:none}

@@ -95,6 +95,10 @@ def dashboard(store, probe, category, before):
                 "select kind,count(*) from documents where id not in (select doc from trash) group by kind collate nocase order by 2 desc,1 limit 8"
             )
         ]
+        stats["kinds"] = db.execute(
+            """select count(distinct kind collate nocase) from documents
+            where kind!='' and id not in (select doc from trash)"""
+        ).fetchone()[0]
         gone = "SELECT doc FROM trash"
         stats["top_tags"] = [
             tuple(r)
