@@ -99,13 +99,19 @@ Unter **Einstellungen → Dateigröße** legen Administratoren fest, wie groß e
 
 Unter **Einstellungen → Aussehen** wählen Administratoren Theme, Akzentfarbe und Hintergrund. Zur Wahl stehen Glut, Ozean, Wald, Nordlicht, Graphit, das helle Theme Papier und Klassisch, das Aussehen bis Version 0.35. Die Seite zeigt jede Auswahl sofort als Vorschau, sie gilt erst nach **Speichern**, dann für alle Seiten, Geräte und Benutzer, auch für die Anmeldeseite. Eigene Farben passt Papermind in der Helligkeit an, damit Texte lesbar bleiben. **Einfarbig** schaltet den leuchtenden Hintergrund ab. Schrift und Bilder liegen in Papermind, es wird nichts aus dem Internet geladen. Die Schrift Geist steht unter der [SIL Open Font License](archiv/static/geist-LICENSE.txt).
 
+### Sprache
+
+Unter **Einstellungen → Sprache** wählen Administratoren Englisch, Deutsch, Französisch, Spanisch oder Italienisch. Die Auswahl gilt für alle Benutzer und für die Anmeldeseite. Eine neue Installation startet auf Englisch, eine bestehende bleibt beim Update auf Deutsch. Dokumente, Dokumenttypen und Tags ändern sich nicht. Die Erkennung und die mitgelieferten Dokumenttypen und Tags sind weiterhin auf deutsche Dokumente ausgelegt, auch der Einrichtungsassistent und die Befehle im Terminal sind deutsch.
+
+Der deutsche Text im Programm ist zugleich der Schlüssel, `archiv/locales/<Code>.json` enthält die Übersetzungen. Für eine weitere Sprache kommt eine solche Datei dazu, dazu je ein Eintrag in `LANGUAGES` (`archiv/i18n.py`) und in `locale` (`archiv/static/i18n.js`). `tests/test_i18n.py` meldet jeden Text, der in einer Sprache fehlt.
+
 ### Eigener Name
 
 Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.
 
 ### Einstellungen und Ansichten sichern
 
-Unter **Einstellungen → Sichern und Wiederherstellen** speichern Administratoren alle Einstellungen und Ansichten als benannten Stand, zum Beispiel vor einem Umbau. Enthalten sind Aussehen, Kacheln und ihre Größe, Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, der Name, die KI-Verbindung ohne Schlüssel und die Auswahl der Suchläufe. Ein Stand lässt sich als Datei speichern und auf einem anderen Papermind einspielen. Vor jedem Wiederherstellen sichert Papermind den bisherigen Stand von selbst.
+Unter **Einstellungen → Sichern und Wiederherstellen** speichern Administratoren alle Einstellungen und Ansichten als benannten Stand, zum Beispiel vor einem Umbau. Enthalten sind Aussehen, Sprache, Kacheln und ihre Größe, Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, der Name, die KI-Verbindung ohne Schlüssel und die Auswahl der Suchläufe. Ein Stand lässt sich als Datei speichern und auf einem anderen Papermind einspielen. Vor jedem Wiederherstellen sichert Papermind den bisherigen Stand von selbst.
 
 Nicht enthalten sind Passwörter, Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben, der Scannerordner und Dokumente. Dafür brauchst du eine [Sicherung des Archivs](#sicherungen-und-wiederanlauf). Weicht die Adresse der KI von der jetzigen ab, bleibt die KI nach dem Wiederherstellen ausgeschaltet, bis du sie selbst einschaltest.
 

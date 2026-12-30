@@ -1398,7 +1398,7 @@
 "Aussehen": "Apparence",
 "Sprache": "Langue",
 "Mein Passwort": "Mon mot de passe",
-"Dokumentrechte": "Droits sur les documents",
+"Dokumentrechte": "Droits d’accès",
 "Abmelden": "Se déconnecter",
 "Lokal": "Local",
 "Fortschritt": "Progression",
@@ -1479,7 +1479,7 @@
 "Eigene Farbe": "Couleur personnalisée",
 "Der erste Kreis ist die Farbe des Themes. Sehr helle oder dunkle Farben passt Papermind an, damit Texte lesbar bleiben.": "Le premier cercle est la couleur du thème. Papermind adapte les couleurs très claires ou très sombres pour que les textes restent lisibles.",
 "Hintergrund": "Arrière-plan",
-"Standard wiederherstellen": "Rétablir la disposition par défaut",
+"Standard wiederherstellen": "Rétablir les valeurs par défaut",
 "Gib diesem Papermind einen eigenen Namen, zum Beispiel um mehrere Installationen zu unterscheiden.": "Donnez à ce Papermind son propre nom, par exemple pour distinguer plusieurs installations.",
 "Angezeigter Name": "Nom affiché",
 "Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.": "Il apparaît en haut à gauche, dans l’onglet du navigateur et sur la page de connexion, où il est visible sans se connecter. Laissez vide pour afficher de nouveau « Papermind ».",
@@ -2232,5 +2232,7 @@
 "Liegt vermutlich nach links gekippt.": "Penche probablement vers la gauche.",
 "Liegt vermutlich auf dem Kopf.": "Est probablement à l’envers.",
 "Liegt vermutlich nach rechts gekippt.": "Penche probablement vers la droite.",
-"S. {0} {1}": "p. {0} {1}"
+"S. {0} {1}": "p. {0} {1}",
+"Unbekannter Prüfgrund": "Motif de vérification inconnu",
+"gefunden": "trouvés"
 }

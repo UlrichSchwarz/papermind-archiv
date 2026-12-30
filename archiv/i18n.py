@@ -79,7 +79,7 @@ def translator(code):
 
 
 def context(code):
-    return {"lang": code, "_": translator(code)}
+    return {"lang": code, "languages": LANGUAGES, "_": translator(code)}
 
 
 def keys(source):

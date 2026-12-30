@@ -1398,7 +1398,7 @@
 "Aussehen": "Appearance",
 "Sprache": "Language",
 "Mein Passwort": "My password",
-"Dokumentrechte": "Document permissions",
+"Dokumentrechte": "Permissions",
 "Abmelden": "Sign out",
 "Lokal": "Local",
 "Fortschritt": "Progress",
@@ -2232,5 +2232,7 @@
 "Liegt vermutlich nach links gekippt.": "Is probably tilted to the left.",
 "Liegt vermutlich auf dem Kopf.": "Is probably upside down.",
 "Liegt vermutlich nach rechts gekippt.": "Is probably tilted to the right.",
-"S. {0} {1}": "p. {0} {1}"
+"S. {0} {1}": "p. {0} {1}",
+"Unbekannter Prüfgrund": "Unknown reason for review",
+"gefunden": "found"
 }

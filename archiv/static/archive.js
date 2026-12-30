@@ -52,7 +52,9 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   selection = 0,
   messageTimer,
   debounce;
-const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+// Only German writes a noun after a number with a capital letter. Abbreviations like PDF stay as they are.
+const inLine = word => LANGUAGE === "de" ? word : word.replace(/^\p{Lu}(?=\p{Ll})/u, first => first.toLowerCase());
+const plural = (n, one, many) => n + " " + inLine(n === 1 ? one : many);
 async function mayLeave() {
   if (unsaved && !await ask(tr("Ungespeicherte Änderungen verwerfen?"), tr("Was du eingetragen hast, geht dabei verloren."), tr("Verwerfen"), true)) return false;
   unsaved = false;
@@ -1166,19 +1168,21 @@ function periodText(key) {
   const [label, start, end] = catalog.periods[key];
   return said(label) + (start ? " · " + fmt(start) + (start === end ? "" : " – " + fmt(end)) : "");
 }
+// A filter named after its period, like the one of a new archive, follows the language.
+const presetName = ({name, period}) => name === catalog.periods[period]?.[0] ? said(name) : name;
 function renderPresets() {
   $("savedFilters").hidden = !catalog.filters.length;
   $("savedFilters").innerHTML = "<h3>" + tr("Meine Filter") + "</h3>";
   for (const item of catalog.filters) {
     const button = document.createElement("button");
-    button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 5H21L14 13V19L10 21V13Z"/></svg>' + esc(item.name);
+    button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 5H21L14 13V19L10 21V13Z"/></svg>' + esc(presetName(item));
     button.setAttribute("aria-pressed", item.id === activeFilter?.id);
     button.onclick = () => reset(searchView(), "", item);
     $("savedFilters").append(button);
   }
   $("activeFilter").hidden = !activeFilter;
   if (activeFilter) {
-    const {name, period, basis} = activeFilter;
+    const {period, basis} = activeFilter, name = presetName(activeFilter);
     $("filterDescription").textContent = name + (period === "any" ? "" :
       " · " + (basis === "day" ? tr("Dokumentdatum") : tr("Eingangsdatum")) + " · " +
       periodText(period).split(" · ").slice(name === said(catalog.periods[period][0]) ? 1 : 0).join(" · "));
@@ -1197,7 +1201,7 @@ function setupFilters() {
         <label>${tr("Name")}<input name="name" placeholder="${tr("z. B. Rechnungen der letzten Woche")}" required maxlength="60"></label>
         <div class="fields">
           <label>${tr("Zeitraum")}<select name="period">${Object.entries(catalog.periods).map(([key,[label]]) =>
-            '<option value="'+esc(key)+'">'+esc(label)+'</option>').join("")}</select></label>
+            '<option value="'+esc(key)+'">'+esc(said(label))+'</option>').join("")}</select></label>
           <label>${tr("Datum")}<select name="basis"><option value="imported">${tr("Eingangsdatum")}</option><option value="day">${tr("Dokumentdatum")}</option></select></label>
         </div>
         <small id="rangePreview" aria-live="polite"></small>
@@ -1235,10 +1239,10 @@ function setupFilters() {
   for (const item of catalog.filters) {
     const row = document.createElement("div");
     row.className = "row entry";
-    row.innerHTML = "<strong>" + esc(item.name) + "</strong><button>" + tr("Bearbeiten") + "</button><button>" + tr("Löschen") + "</button>";
+    row.innerHTML = "<strong>" + esc(presetName(item)) + "</strong><button>" + tr("Bearbeiten") + "</button><button>" + tr("Löschen") + "</button>";
     row.children[1].onclick = () => edit(item);
     row.children[2].onclick = async () => {
-      if (!await ask(tr("Filter „{0}“ löschen?", item.name), tr("Die Dokumente bleiben erhalten."), tr("Löschen"), true)) return;
+      if (!await ask(tr("Filter „{0}“ löschen?", presetName(item)), tr("Die Dokumente bleiben erhalten."), tr("Löschen"), true)) return;
       await api("/api/filters/"+item.id, "DELETE", {});
       if (activeFilter?.id === item.id) await reset(searchView());
       else await info();

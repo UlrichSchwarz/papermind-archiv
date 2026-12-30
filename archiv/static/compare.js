@@ -4,7 +4,7 @@ let compareTurn = 0;
 const twinLater = new Set();
 function drawTwins(s) {
   $("twinCount").textContent = decimal(s.twins);
-  $("twinText").textContent = s.twins ? tr("vermutlich doppelt") : "gefunden";
+  $("twinText").textContent = s.twins ? tr("vermutlich doppelt") : tr("gefunden");
   $("twinState").textContent = s.twins_waiting ? tr("Prüft noch {0}", plural(s.twins_waiting, tr("Dokument"), tr("Dokumente"))) : tr("Alle Dokumente sind geprüft");
   $("twinOpen").hidden = !s.twins;
   $("twinCount").closest("section").dataset.state = s.twins ? "open" : "";

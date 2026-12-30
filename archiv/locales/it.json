@@ -1398,7 +1398,7 @@
 "Aussehen": "Aspetto",
 "Sprache": "Lingua",
 "Mein Passwort": "La mia password",
-"Dokumentrechte": "Permessi dei documenti",
+"Dokumentrechte": "Permessi",
 "Abmelden": "Esci",
 "Lokal": "Locale",
 "Fortschritt": "Avanzamento",
@@ -1479,7 +1479,7 @@
 "Eigene Farbe": "Colore personalizzato",
 "Der erste Kreis ist die Farbe des Themes. Sehr helle oder dunkle Farben passt Papermind an, damit Texte lesbar bleiben.": "Il primo cerchio è il colore del tema. Papermind adatta i colori molto chiari o molto scuri perché i testi restino leggibili.",
 "Hintergrund": "Sfondo",
-"Standard wiederherstellen": "Ripristina la disposizione predefinita",
+"Standard wiederherstellen": "Ripristina valori predefiniti",
 "Gib diesem Papermind einen eigenen Namen, zum Beispiel um mehrere Installationen zu unterscheiden.": "Dai a questo Papermind un nome proprio, per esempio per distinguere più installazioni.",
 "Angezeigter Name": "Nome mostrato",
 "Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.": "Appare in alto a sinistra, nella scheda del browser e nella pagina di accesso, dove si vede anche senza accedere. Lascia vuoto per mostrare di nuovo «Papermind».",
@@ -2232,5 +2232,7 @@
 "Liegt vermutlich nach links gekippt.": "È probabilmente inclinata a sinistra.",
 "Liegt vermutlich auf dem Kopf.": "È probabilmente capovolta.",
 "Liegt vermutlich nach rechts gekippt.": "È probabilmente inclinata a destra.",
-"S. {0} {1}": "pag. {0} {1}"
+"S. {0} {1}": "pag. {0} {1}",
+"Unbekannter Prüfgrund": "Motivo di verifica sconosciuto",
+"gefunden": "trovati"
 }

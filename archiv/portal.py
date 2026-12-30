@@ -158,7 +158,6 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 "archive_name": name,
                 "blank_pages": blank_pages,
                 "file_size": file_size,
-                "languages": i18n.LANGUAGES,
             },
         )
 

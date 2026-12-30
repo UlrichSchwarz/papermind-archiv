@@ -25,7 +25,20 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import causes, checks, edits, filters, i18n, intake, kinds, layout, look, refile, sheets, twins
+from . import (
+    causes,
+    checks,
+    edits,
+    filters,
+    i18n,
+    intake,
+    kinds,
+    layout,
+    look,
+    refile,
+    sheets,
+    twins,
+)
 from .contracts import (
     ArchiveName,
     Document,
