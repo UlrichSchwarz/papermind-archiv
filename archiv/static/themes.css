@@ -3,29 +3,31 @@
 @font-face {font-family:"Geist";src:url("/static/geist.woff2") format("woff2");font-weight:100 900;font-display:swap}
 
 [data-theme="ember"] {
-  --accent:#f07a3c; --second:#ffb871; --ink:#fdf4ee; --deep:#0a0403;
+  --glow:#ffd46e;--accent:#f07a3c; --second:#ffb871; --ink:#fdf4ee; --deep:#0a0403;
   --silk-a:#7a1f08; --silk-b:#e8622a; --rim:#ffe0b4; --steel:#8d9aa0;
 }
 [data-theme="ocean"] {
-  --accent:#3d9bf0; --second:#7fdcff; --ink:#eef6fd; --deep:#02060c;
+  --glow:#8fe9ff;--accent:#3d9bf0; --second:#7fdcff; --ink:#eef6fd; --deep:#02060c;
   --silk-a:#082f6e; --silk-b:#2585dd; --rim:#c9f1ff; --steel:#9a9fb0;
 }
 [data-theme="forest"] {
-  --accent:#4fbf7b; --second:#c4e38a; --ink:#f0f8f1; --deep:#030805;
+  --glow:#dcf28c;--accent:#4fbf7b; --second:#c4e38a; --ink:#f0f8f1; --deep:#030805;
   --silk-a:#0b4a2b; --silk-b:#3aa565; --rim:#eaffc4; --steel:#96a3a0;
 }
 [data-theme="aurora"] {
-  --accent:#a97bff; --second:#ff9fd6; --ink:#f6f1fd; --deep:#07040d;
+  --glow:#ffb3e8;--accent:#a97bff; --second:#ff9fd6; --ink:#f6f1fd; --deep:#07040d;
   --silk-a:#3a1580; --silk-b:#9a4fe0; --rim:#ffd3f2; --steel:#9599ad;
 }
 [data-theme="graphite"] {
-  --accent:#b9c0cb; --second:#e6eaf0; --ink:#f4f5f7; --deep:#060708;
+  --glow:#f6f8fb;--accent:#b9c0cb; --second:#e6eaf0; --ink:#f4f5f7; --deep:#060708;
   --silk-a:#33383f; --silk-b:#868e99; --rim:#ffffff; --steel:#6f7884;
 }
 [data-theme="paper"] {
-  --accent:#d9622b; --second:#96580f; --ink:#241a15; --deep:#f3ece5;
+  --glow:#ffdca6;--accent:#d9622b; --second:#96580f; --ink:#241a15; --deep:#f3ece5;
   --silk-a:#f3b48f; --silk-b:#f7cba6; --rim:#fff; --steel:#8f9aa3;
 }
+
+[data-accent] {--glow:color-mix(in oklab,var(--accent) 35%,#fff)}
 
 /* All other colors follow from the few above. --violet and --cyan are the names from the time
    when there was only one theme: the first and the second color for text, icons and lines. */
@@ -90,8 +92,10 @@
   /* Glass: a page that lets the light through, and panels with a bright upper edge */
   --page:color-mix(in oklab,var(--deep) 84%,transparent);
   --glass:linear-gradient(180deg,color-mix(in oklab,var(--silk-b) 17%,transparent),color-mix(in oklab,var(--silk-a) 9%,transparent) 70%),color-mix(in oklab,var(--panel) 58%,transparent);
-  --glass-line:color-mix(in oklab,var(--rim) 20%,transparent);
+  --glass-line:color-mix(in oklab,var(--rim) 15%,transparent);
   --glass-edge:color-mix(in oklab,var(--rim) 42%,transparent);
+  --spark:color-mix(in oklab,var(--rim) 88%,transparent);
+  --corner:color-mix(in oklab,var(--rim) 46%,transparent);
   --lift:linear-gradient(180deg,color-mix(in oklab,var(--ink) 27%,var(--panel)),color-mix(in oklab,var(--ink) 17%,var(--panel)));
 }
 [data-theme="paper"][data-theme] {
@@ -109,7 +113,9 @@
   --danger:#b3261e;
   --page:#fffaf5b8;
   --glass:linear-gradient(180deg,#ffffffd9,#fffaf5bf);
-  --glass-line:#8a5a3a2e;
+  --glass-line:color-mix(in oklab,var(--accent) 20%,transparent);
+  --spark:color-mix(in oklab,var(--accent) 80%,transparent);
+  --corner:color-mix(in oklab,var(--accent) 48%,transparent);
   --glass-edge:#fff;
   --lift:linear-gradient(180deg,#fff,color-mix(in oklab,var(--ink) 5%,#fff));
 }
@@ -139,23 +145,51 @@
 :root[data-backdrop="soft"] body::before {opacity:.38}
 :root[data-backdrop="soft"] body::after {opacity:.2}
 
+/* Light on the edges of the glass: bright corners, dim sides and a spark where the light passes.
+   Drawn as backgrounds, because tiles scroll and a layer of its own would scroll along. */
+[data-theme="classic"] {
+  --glass-line:#ffffff14;--spark:#d9d3ffd9;--corner:#a9a0ff66;
+}
+.shell,.box,.status,.galleryCard,.agentCard,#markBar,#editBar,dialog {--r:16px;--x:36%;--fill:var(--glass,var(--panel))}
+.status {--r:12px;--fill:var(--glass,var(--sunken))}
+.agentCard {--r:13px;--fill:var(--glass,var(--rail))}
+:is(#markBar,#editBar,dialog) {--fill:var(--panel)}
+[data-theme="classic"] :is(.results,.login,.systemLoad) {--fill:radial-gradient(ellipse at 0 0,var(--tint-a),transparent 58%),radial-gradient(ellipse at 96% 0,var(--tint-b),transparent 50%),var(--panel)}
+[data-theme="classic"] .monitorTile {--fill:linear-gradient(125deg,var(--tint-a),var(--panel) 70%)}
+[data-theme="classic"] .trendBox {--fill:radial-gradient(ellipse at 100% 0,var(--tint-a),transparent 70%),var(--panel)}
+.tile:nth-of-type(4n) {--x:60%}
+.tile:nth-of-type(6n) {--x:46%}
+.tile:nth-of-type(5n) {--x:68%}
+.shell {--r:24px;--x:43%;--fill:var(--page)}
+:root:not([data-theme="classic"]) .shell,
+:root :is(.box,.status,.galleryCard,.agentCard,#markBar,#editBar,dialog:not(#viewer)) {
+  border:1px solid transparent;border-radius:var(--r);box-shadow:none;
+  background:
+    radial-gradient(circle at 100% 100%,transparent calc(var(--r) - 1.6px),var(--corner) calc(var(--r) - .9px) calc(var(--r) - .3px),transparent var(--r)) 0 0/var(--r) var(--r) no-repeat border-box,
+    radial-gradient(circle at 0 100%,transparent calc(var(--r) - 1.6px),var(--corner) calc(var(--r) - .9px) calc(var(--r) - .3px),transparent var(--r)) 100% 0/var(--r) var(--r) no-repeat border-box,
+    radial-gradient(circle at 100% 0,transparent calc(var(--r) - 1.6px),var(--corner) calc(var(--r) - .9px) calc(var(--r) - .3px),transparent var(--r)) 0 100%/var(--r) var(--r) no-repeat border-box,
+    radial-gradient(circle at 0 0,transparent calc(var(--r) - 1.6px),var(--corner) calc(var(--r) - .9px) calc(var(--r) - .3px),transparent var(--r)) 100% 100%/var(--r) var(--r) no-repeat border-box,
+    linear-gradient(90deg,var(--corner),color-mix(in oklab,var(--corner) 75%,transparent) calc(var(--x) - 25%),var(--spark) calc(var(--x) - 3%) calc(var(--x) + 3%),color-mix(in oklab,var(--corner) 75%,transparent) calc(var(--x) + 25%),var(--corner)) 50% 0/calc(100% - 2*var(--r)) 1px no-repeat border-box,
+    linear-gradient(90deg,var(--corner),var(--glass-line) 60px calc(var(--x) - 70px),var(--spark) var(--x),var(--glass-line) calc(var(--x) + 90px) calc(100% - 60px),var(--corner)) 50% 100%/calc(100% - 2*var(--r)) 1px no-repeat border-box,
+    linear-gradient(180deg,var(--corner),var(--glass-line) 46px calc(100% - 34px),var(--corner)) 0 50%/1px calc(100% - 2*var(--r)) no-repeat border-box,
+    linear-gradient(180deg,var(--corner),var(--glass-line) 46px calc(100% - 34px),var(--corner)) 100% 50%/1px calc(100% - 2*var(--r)) no-repeat border-box,
+    radial-gradient(ellipse 150px 34px at var(--x) 0,color-mix(in oklab,var(--spark) 17%,transparent),transparent) border-box,
+    var(--fill);
+}
+:root:not([data-theme="classic"]) .shell {box-shadow:0 24px 70px #0006}
+:root dialog:not(#viewer) {box-shadow:0 30px 80px #0008}
+
 /* The page itself */
 :root:not([data-theme="classic"]) .shell {
-  margin:var(--frame);border-radius:24px;background:var(--page);
-  box-shadow:inset 0 0 0 1px var(--glass-line),inset 0 1px 0 var(--glass-edge),0 24px 70px #0006;
+  margin:var(--frame);
 }
 :root[data-backdrop="off"]:not([data-theme="classic"]) {--frame:0px}
-:root[data-backdrop="off"]:not([data-theme="classic"]) .shell {border-radius:0;box-shadow:none}
+:root[data-backdrop="off"]:not([data-theme="classic"]) .shell {border:0;border-radius:0;box-shadow:none;background:var(--page)}
 :root:not([data-theme="classic"]) .push {min-height:8px}
 :root:not([data-theme="classic"]) aside {background:none;border-color:var(--glass-line);scrollbar-width:thin}
-:root:not([data-theme="classic"]) :is(.box,.status,#markBar,.galleryCard,.agentCard) {
-  background:var(--glass);border-color:var(--glass-line);
-  box-shadow:inset 0 1px 0 var(--glass-edge);
-}
-:root:not([data-theme="classic"]) :is(#markBar,#editBar) {background:var(--panel)}
-:root:not([data-theme="classic"]) .galleryTile:has(:checked) .galleryCard {background:var(--accent-soft);border-color:var(--violet)}
-:root:not([data-theme="classic"]) dialog {border-color:var(--glass-line);box-shadow:inset 0 1px 0 var(--glass-edge),0 30px 80px #0008}
-:root:not([data-theme="classic"]) .monitorTile:is(:has(.monitor:hover),:has([aria-expanded=true])) {border-color:var(--violet)}
+:root .galleryTile:has(:checked) .galleryCard {--fill:var(--accent-soft);border-color:var(--violet)}
+:root:root :is(.monitorTile:has(.monitor:hover),.monitorTile:has([aria-expanded=true]),.galleryCard:hover,#editBar,.tile.dragged) {border-color:var(--violet)}
+:root:root #agentKey {border-color:var(--violet)}
 :root:not([data-theme="classic"]) #metrics .monitorTile .monitor {background:none}
 
 /* Controls */
@@ -184,7 +218,7 @@
 @media(forced-colors:active) {:root:root .check input[type="checkbox"] {appearance:auto}:root:root .check input[type="checkbox"]::before {display:none}}
 @media(max-width:759px) {
   :root:not([data-theme="classic"]) {--frame:8px}
-  :root:not([data-theme="classic"]) .shell {border-radius:18px}
+  .shell {--r:18px}
   .dashTools button {padding-inline:6px;font-size:14px}
 }
 
@@ -195,15 +229,31 @@
 .mixStrip {display:flex;gap:6px;margin-top:44px}
 .mixPart {flex:1 1 0;min-width:44px;display:block;position:relative;padding:0;border:0;background:none;text-align:left;font-weight:400}
 .mixPart:hover {background:none}
+/* Each part is a piece of glass: threads of light that the ends bend, bright edges and a glow around it. */
 .mixPart i {
-  --tone:var(--accent,var(--violet));
-  display:block;height:92px;border-radius:12px;
-  background:
-    radial-gradient(120% 90% at 90% 110%,color-mix(in oklab,var(--tone) 60%,#fff8),transparent 62%),
-    repeating-linear-gradient(97deg,#fff0 0 13px,#ffffff12 19px,#fff0 27px,#0000000d 38px,#fff0 46px),
-    linear-gradient(180deg,color-mix(in oklab,var(--tone) 72%,#000),var(--tone));
-  box-shadow:inset 0 0 0 1px #ffffff2e,inset 0 1px 0 #ffffff59,inset 0 -14px 24px -14px #ffffff59;
+  --tone:var(--accent,var(--violet));--hot:color-mix(in oklab,var(--tone) 28%,var(--glow,#bfeaff));--threads:.8;
+  display:block;position:relative;overflow:hidden;height:104px;border-radius:12px;
+  background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,#000),var(--tone) 78%,color-mix(in oklab,var(--tone) 70%,var(--hot)));
+  box-shadow:0 0 30px color-mix(in oklab,var(--tone) 34%,transparent);
 }
+.mixPart i::before {
+  content:"";position:absolute;inset:0;opacity:var(--threads);
+  background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,var(--hot)),var(--hot));
+  mask:url("/static/threads.webp") 0 0/100% 100% no-repeat;mask-mode:luminance;
+}
+.mixPart i::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  background:
+    linear-gradient(135deg,transparent 5px,#0002 8px,transparent 13px) 4px 4px/20px 20px no-repeat,
+    linear-gradient(225deg,transparent 5px,#ffffff1f 8px,transparent 13px) calc(100% - 4px) 4px/20px 20px no-repeat,
+    linear-gradient(45deg,transparent 5px,#ffffff1f 8px,transparent 13px) 4px calc(100% - 4px)/20px 20px no-repeat,
+    linear-gradient(315deg,transparent 5px,#ffffff1f 8px,transparent 13px) calc(100% - 4px) calc(100% - 4px)/20px 20px no-repeat;
+  box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--hot) 48%,transparent),inset 0 1px 1px #ffffff80,inset 0 -1px 2px color-mix(in oklab,var(--hot) 90%,transparent),inset 0 -12px 18px -10px color-mix(in oklab,var(--hot) 70%,transparent),inset 9px 0 12px -9px #fff5,inset -9px 0 12px -9px #fff5;
+}
+/* The light is strongest next to the label. */
+.mixPart.top i {background:linear-gradient(90deg,transparent 45%,color-mix(in oklab,var(--hot) 82%,transparent)),linear-gradient(180deg,color-mix(in oklab,var(--tone) 68%,#000),var(--tone) 78%,color-mix(in oklab,var(--tone) 60%,var(--hot)));box-shadow:0 0 38px color-mix(in oklab,var(--tone) 55%,transparent)}
+.mixPart:nth-child(n+4) i {--threads:.32}
+.mixPart.rest i {--threads:0;background:radial-gradient(ellipse 34% 90% at 52% 22%,#0006,transparent),radial-gradient(ellipse 12% 70% at 6% 20%,#0004,transparent),linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,#000),var(--tone));box-shadow:none}
 .mixPart:nth-child(2) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--cyan))}
 .mixPart:nth-child(3) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 25%,var(--cyan))}
 .mixPart:nth-child(4) i {--tone:color-mix(in oklab,var(--accent,var(--violet)) 62%,var(--panel))}
@@ -213,7 +263,7 @@
 .mixPart strong {margin-top:9px;font-size:16px;font-weight:600}
 /* The label stands above the largest part, or above the one under the pointer. */
 .mixPart b {position:absolute;z-index:2;right:-4px;transform:translateX(50%);bottom:calc(100% + 7px);display:none;padding:4px 11px;border-radius:8px;background:var(--type);color:var(--base);font-size:13.5px;font-weight:600;line-height:1.45;white-space:nowrap}
-.mixPart b::after {content:"";position:absolute;top:100%;left:calc(50% - 1.5px);width:3px;height:104px;border-radius:0 0 3px 3px;background:var(--type)}
+.mixPart b::after {content:"";position:absolute;top:100%;left:calc(50% - 1.5px);width:3px;height:118px;border-radius:0 0 3px 3px;background:var(--type);box-shadow:0 0 18px 3px color-mix(in oklab,var(--rim,#d8f3ff) 55%,transparent)}
 .mixPart:last-child b {right:0;transform:none}
 .mixPart:last-child b::after {left:auto;right:0}
 .mixPart.top b,.mixPart:is(:hover,:focus-visible) b {display:block}
@@ -224,6 +274,7 @@
   .mixStrip {flex-wrap:wrap;gap:4px 10px;margin-top:14px}
   .mixPart {flex:1 1 40%;display:grid;grid-template-columns:14px auto minmax(0,1fr);align-items:center;gap:8px;min-height:36px}
   .mixPart i {width:14px;height:14px;border-radius:4px;box-shadow:none}
+  .mixPart i::before,.mixPart i::after {display:none}
   .mixPart strong {margin:0;font-size:15px}
   .mixPart b {display:none !important}
 }
