@@ -19,7 +19,7 @@ class Look(Contract):
     ] = "ember"  # fmt: skip
     # Empty: the color of the theme.
     accent: str = Field(default="", pattern=r"^(#[0-9a-f]{6})?$")
-    backdrop: Literal["full", "soft", "off"] = "full"
+    backdrop: Literal["full", "soft", "dark", "deep", "off"] = "full"
 
     @classmethod
     def load(cls, db):

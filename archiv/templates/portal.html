@@ -50,7 +50,7 @@
   ('Pastell auf Hell',[('rose-light','Rosé'),('peach-light','Pfirsich'),('vanilla-light','Vanille'),('mint-light','Minze'),('sky-light','Himmel'),('lavender-light','Lavendel')])] %}
 <fieldset class="lookBackdrop"><legend>{{ _(title) }}</legend><div class="lookGrid">
 {% for key,label in themes %}
-<label class="lookCard"><input type="radio" name="theme" value="{{key}}"{% if look.theme==key %} checked{% endif %}><span class="lookPicture" data-theme="{{key}}"><i></i></span><strong>{{ _(label) }}</strong></label>
+<label class="lookCard"><input type="radio" name="theme" value="{{key}}"{% if look.theme==key %} checked{% endif %}><span class="lookPicture" data-theme="{{key}}" data-backdrop="full"><i></i></span><strong>{{ _(label) }}</strong></label>
 {% endfor %}
 </div></fieldset>
 {% endfor %}
@@ -64,9 +64,9 @@
 <label class="ownColor"><input type="radio" name="accent" value="own" hidden{% if own %} checked{% endif %}><input type="color" id="ownColor" value="{{ look.accent if own else '#f07a3c' }}">Eigene Farbe</label>
 </fieldset>
 <small>Der erste Kreis ist die Farbe des Themes. Sehr helle oder dunkle Farben passt Papermind an, damit Texte lesbar bleiben.</small>
-<fieldset class="lookBackdrop"><legend>Hintergrund</legend><div class="segments">
-{% for key,label in [('full','Leuchtend'),('soft','Dezent'),('off','Einfarbig')] %}
-<label><input type="radio" name="backdrop" value="{{key}}"{% if look.backdrop==key %} checked{% endif %}>{{ _(label) }}</label>
+<fieldset class="lookBackdrop backdropChoice"><legend>Hintergrund</legend><div class="lookGrid">
+{% for key,label in [('full','Leuchtend'),('soft','Gedämpft'),('dark','Dunkel'),('deep','Sehr dunkel'),('off','Einfarbig')] %}
+<label class="lookCard"><input type="radio" name="backdrop" value="{{key}}"{% if look.backdrop==key %} checked{% endif %}><span class="lookPicture" data-backdrop="{{key}}"><i></i></span><strong>{{ _(label) }}</strong></label>
 {% endfor %}
 </div></fieldset>
 <p role="status" id="lookStatus"></p>

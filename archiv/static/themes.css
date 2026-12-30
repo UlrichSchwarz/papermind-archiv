@@ -146,7 +146,7 @@
   --warn-line:color-mix(in oklab,var(--amber) 38%,var(--panel));
   --good-soft:color-mix(in oklab,var(--green) 18%,var(--panel));
   /* Glass: a page that lets the light through, and panels with a bright upper edge */
-  --page:color-mix(in oklab,var(--deep) 84%,transparent);
+  --page:color-mix(in oklab,var(--deep) 77%,transparent);
   --glass:linear-gradient(180deg,color-mix(in oklab,var(--silk-b) 17%,transparent),color-mix(in oklab,var(--silk-a) 9%,transparent) 70%),color-mix(in oklab,var(--panel) 58%,transparent);
   --glass-line:color-mix(in oklab,var(--rim) 15%,transparent);
   --glass-edge:color-mix(in oklab,var(--rim) 42%,transparent);
@@ -178,7 +178,7 @@
 [data-theme$="-light"][data-theme] {--shade:color-mix(in oklab,var(--accent) 82%,var(--ink));--partner:var(--second);--cyan:color-mix(in oklab,var(--violet) 72%,var(--ink))}
 
 :root:not([data-theme="classic"]) {
-  --frame:clamp(12px,2.4vw,52px);
+  --frame:clamp(12px,3vw,72px);
   font-family:"Geist",-apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;
 }
 :root:not([data-theme="classic"]) :is(h1,h2) {font-weight:560}
@@ -190,7 +190,7 @@
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
 .lookPicture::before,.lookPicture::after {
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(115deg,var(--silk-a),var(--silk-b) 30% 75%,var(--silk-a));
+  background:linear-gradient(98deg,var(--silk-a),var(--silk-b) 34% 72%,var(--silk-a));
   mask:url("/static/silk.webp") 0 0/cover no-repeat;mask-mode:luminance;
 }
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
@@ -198,9 +198,25 @@
   background:var(--rim);
   mask:url("/static/rim.webp") 0 0/cover no-repeat;mask-mode:luminance;
 }
-:root:is([data-theme="graphite"],[data-theme="paper"],[data-theme$="-light"])[data-backdrop="full"] body::before {opacity:.8}
-:root[data-backdrop="soft"] body::before {opacity:.38}
-:root[data-backdrop="soft"] body::after {opacity:.2}
+/* How dark the light is. A picture in the settings shows the same with an attribute of its own. */
+[data-backdrop] {--silk-o:1;--rim-o:1;--ground:var(--base)}
+[data-backdrop="soft"] {--silk-o:.6;--rim-o:.55}
+[data-backdrop="dark"] {--silk-o:.36;--rim-o:.3}
+[data-backdrop="deep"] {--silk-o:.18;--rim-o:.13}
+/* On a light theme the dark ones lie as a deep color behind the light page. */
+:is([data-theme="paper"],[data-theme$="-light"]):is([data-backdrop="soft"],[data-backdrop="dark"],[data-backdrop="deep"]),
+:is([data-theme="paper"],[data-theme$="-light"]) .lookPicture:not([data-theme]):is([data-backdrop="soft"],[data-backdrop="dark"],[data-backdrop="deep"]) {
+  --silk-a:color-mix(in oklab,var(--accent) 70%,var(--ink));--silk-b:var(--accent);
+  --silk-o:1;--rim-o:.9;--page:color-mix(in oklab,var(--panel) 95%,transparent);
+  --ground:color-mix(in oklab,var(--accent) 46%,var(--ink));
+}
+:is([data-theme="paper"],[data-theme$="-light"])[data-backdrop="dark"],:is([data-theme="paper"],[data-theme$="-light"]) .lookPicture:not([data-theme])[data-backdrop="dark"] {--silk-o:.62;--rim-o:.55;--ground:color-mix(in oklab,var(--accent) 22%,var(--ink))}
+:is([data-theme="paper"],[data-theme$="-light"])[data-backdrop="deep"],:is([data-theme="paper"],[data-theme$="-light"]) .lookPicture:not([data-theme])[data-backdrop="deep"] {--silk-o:.3;--rim-o:.24;--ground:color-mix(in oklab,var(--accent) 6%,var(--ink))}
+:root:not([data-theme="classic"]):not([data-backdrop="off"]),.lookPicture[data-backdrop] {background:var(--ground)}
+:root:not([data-theme="classic"]) body::before,.lookPicture::before {opacity:var(--silk-o)}
+:root:not([data-theme="classic"]) body::after,.lookPicture::after {opacity:var(--rim-o)}
+.lookPicture[data-backdrop="off"]::before,.lookPicture[data-backdrop="off"]::after,:root[data-theme="classic"] .backdropChoice {display:none}
+:root:not([data-theme="classic"]):not([data-backdrop="off"]) .guidePage .guide {padding:clamp(18px,4vw,44px);border-radius:24px;background:var(--page)}
 
 /* Light on the edges of the glass: bright corners, dim sides and a spark where the light passes.
    Drawn as backgrounds, because tiles scroll and a layer of its own would scroll along. */
@@ -347,6 +363,8 @@
 .lookPicture[data-theme="classic"] {--page:var(--panel);--glass-line:var(--stroke)}
 .lookPicture[data-theme="classic"]::before,.lookPicture[data-theme="classic"]::after {display:none}
 .lookPicture i {position:absolute;inset:20px 18px 0;padding:12px;border-radius:10px 10px 0 0;background:var(--page,var(--panel));box-shadow:inset 0 0 0 1px var(--glass-line,var(--stroke))}
+.backdropChoice .lookPicture i {inset:44px 24px 0}
+.backdropChoice .lookPicture i::after {display:none}
 .lookPicture i::before {content:"";display:block;width:52%;height:7px;border-radius:4px;background:var(--type)}
 .lookPicture i::after {content:"";display:block;height:24px;margin-top:12px;border-radius:6px;background:linear-gradient(90deg,var(--violet) 46%,transparent 46% 49%,var(--cyan) 49% 74%,transparent 74% 77%,var(--idle) 77%)}
 .lookCard .lookPicture[data-theme$="-light"][data-theme] {--violet:var(--accent);--cyan:var(--second)}
