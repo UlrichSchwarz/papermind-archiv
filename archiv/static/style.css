@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-theme="classic"] {
   color-scheme: dark;
   --base: #0e0f13;
   --rail: #121318;
@@ -10,6 +11,43 @@
   --cyan: #72d1fc;
   --green: #38da99;
   --amber: #ffca66;
+  --danger: #ff8a9c;
+  /* Every color has a name here. Themes in themes.css give the names other values. */
+  --soft: #c6cad6;
+  --faint: #969bad;
+  --field: #1c1d23;
+  --sunken: #15161c;
+  --hover: #24252f;
+  --stroke-hover: #404353;
+  --knob: #33343f;
+  --track: #272933;
+  --idle: #4a4c5c;
+  --canvas: #0d0e12;
+  --veil: #030408bd;
+  --cover: #0e0f1399;
+  --cover-hover: #0e0f1370;
+  --tint-a: #28273e;
+  --tint-b: #1d2931;
+  --accent-soft: #262438;
+  --accent-strong: #453d80;
+  --accent-line: #48436e;
+  --accent-text: #beb6ff;
+  --primary: linear-gradient(180deg, #9385fa, #7464eb);
+  --primary-hover: linear-gradient(180deg, #a395ff, #8272fa);
+  --primary-line: #aa9eff55;
+  --primary-shadow: 0 10px 24px #7462ed2b;
+  --bar: linear-gradient(95deg, #8676fa, #6ecdf8);
+  --warn-soft: #231c11;
+  --warn-line: #584420;
+  --good-soft: #13332b;
+  --info-soft: #19262e;
+  --info-line: #365569;
+  --info-mark: #365266;
+  --info-text: #ddf5ff;
+  /* Space around the whole page, used by the themes with a glowing background. */
+  --frame: 0px;
+}
+:root {
   font:
     15px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -44,7 +82,7 @@ textarea,
   font: inherit;
   color: inherit;
   min-height: 42px;
-  background: #1c1d23;
+  background: var(--field);
   padding: 9px 13px;
   border: 1px solid var(--stroke);
   border-radius: 10px;
@@ -68,32 +106,32 @@ button,
 }
 button:hover,
 .button:hover {
-  background: #24252f;
-  border-color: #404353;
+  background: var(--hover);
+  border-color: var(--stroke-hover);
 }
 button:disabled {
   opacity: 0.42;
   cursor: default;
 }
 .primary {
-  background: linear-gradient(180deg, #9385fa, #7464eb);
+  background: var(--primary);
   color: white;
-  border-color: #aa9eff55;
-  box-shadow: 0 10px 24px #7462ed2b;
+  border-color: var(--primary-line);
+  box-shadow: var(--primary-shadow);
 }
 .primary:hover {
-  background: linear-gradient(180deg, #a395ff, #8272fa);
+  background: var(--primary-hover);
 }
 button[aria-pressed="true"],
 button[aria-expanded="true"] {
-  background: #262438;
-  color: #beb6ff;
-  border-color: #48436e;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent-line);
 }
 a,
 summary,
 .link {
-  color: #bab2ff;
+  color: var(--accent-text);
 }
 summary {
   padding: 10px 0;
@@ -105,18 +143,18 @@ textarea {
   margin-top: 5px;
 }
 input::placeholder {
-  color: #989faf;
+  color: var(--faint);
 }
 input[type="checkbox"] {
   width: 18px;
   height: 18px;
   min-height: 18px;
   margin: 0;
-  accent-color: #917ffc;
+  accent-color: var(--violet);
   flex-shrink: 0;
 }
 :focus-visible {
-  outline: 2px solid #a798ff;
+  outline: 2px solid var(--violet);
   outline-offset: 2px;
 }
 label,
@@ -149,7 +187,7 @@ h2 {
 .shell {
   display: grid;
   grid-template-columns: clamp(210px, 16vw, 270px) minmax(0, 1fr);
-  min-height: 100dvh;
+  min-height: calc(100dvh - 2 * var(--frame));
 }
 aside {
   background: var(--rail);
@@ -158,8 +196,8 @@ aside {
   flex-direction: column;
   padding: 19px 13px;
   position: sticky;
-  top: 0;
-  height: 100dvh;
+  top: var(--frame);
+  height: calc(100dvh - 2 * var(--frame));
   overflow: auto;
   gap: 2px;
 }
@@ -197,7 +235,7 @@ aside button,
 @supports (background-clip: text) {
   @media (forced-colors: none) {
     .wordmark span {
-      background: linear-gradient(110deg, #b3a8ff, var(--cyan));
+      background: linear-gradient(110deg, var(--violet), var(--cyan));
       background-clip: text;
       color: transparent;
     }
@@ -217,14 +255,14 @@ aside .brand {
   font:
     12px ui-monospace,
     monospace;
-  color: #9398aa;
+  color: var(--faint);
   letter-spacing: 0;
 }
 h3 {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 1.4px;
-  color: #9196a9;
+  color: var(--faint);
   font-weight: 540;
   margin: 31px 10px 10px;
 }
@@ -233,7 +271,7 @@ aside button {
   background: none;
   border-color: transparent;
   width: 100%;
-  color: #cacdd7;
+  color: var(--soft);
   text-align: left;
   gap: 13px;
   font-weight: 510;
@@ -257,9 +295,9 @@ aside svg,
 }
 aside button[aria-pressed="true"],
 aside button:hover {
-  background: #1e1f26;
+  background: var(--hover);
   color: var(--type);
-  border-color: #292b34;
+  border-color: var(--stroke);
 }
 .diamond {
   font-size: 20px;
@@ -268,8 +306,8 @@ aside button:hover {
 #count {
   margin-left: auto;
   color: var(--amber);
-  background: #231c11;
-  border: 1px solid #584420;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
   padding: 0 7px;
   border-radius: 8px;
   font-size: 13px;
@@ -279,7 +317,7 @@ aside button:hover {
   height: 8px;
   flex-shrink: 0;
   background: var(--green);
-  box-shadow: 0 0 12px #38da9970;
+  box-shadow: 0 0 12px var(--green);
   border-radius: 100%;
 }
 #favorites .dot {
@@ -305,7 +343,7 @@ aside button:hover {
   min-height: 40px;
 }
 .status {
-  background: #15161c;
+  background: var(--sunken);
   border: 1px solid var(--stroke);
   padding: 14px;
   border-radius: 12px;
@@ -313,7 +351,7 @@ aside button:hover {
 }
 .status.busy .dot {
   background: var(--amber);
-  box-shadow: 0 0 12px #ffca6670;
+  box-shadow: 0 0 12px var(--amber);
 }
 main {
   width: 100%;
@@ -343,8 +381,8 @@ header .actions button {
   color: var(--amber);
 }
 .warning {
-  border: 1px solid #584420;
-  background: #231c11;
+  border: 1px solid var(--warn-line);
+  background: var(--warn-soft);
   color: var(--amber);
   border-radius: 10px;
   padding: 10px 12px;
@@ -378,7 +416,7 @@ header .actions button {
   font-size: 16px;
 }
 #filterButton[aria-expanded="true"] {
-  background: #262438;
+  background: var(--accent-soft);
 }
 .filterrow,
 .fields {
@@ -406,8 +444,8 @@ dialog {
 .results,
 .login {
   background:
-    radial-gradient(ellipse at 0 0, #28273e, transparent 58%),
-    radial-gradient(ellipse at 96% 0, #1d2931, transparent 50%), var(--panel);
+    radial-gradient(ellipse at 0 0, var(--tint-a), transparent 58%),
+    radial-gradient(ellipse at 96% 0, var(--tint-b), transparent 50%), var(--panel);
 }
 .results {
   padding: 10px;
@@ -435,16 +473,16 @@ dialog {
   margin-bottom: 5px;
 }
 .item small {
-  color: #b4b8c5;
+  color: var(--soft);
 }
 .item[aria-pressed="true"] {
-  background: #29283e;
-  color: #bfb5ff;
-  border-color: #49446d;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent-line);
 }
 .snippet {
   font-weight: 400;
-  color: #bfc7d6;
+  color: var(--soft);
   font-size: 13px;
   margin-top: 6px;
   display: -webkit-box;
@@ -468,23 +506,23 @@ dialog {
 }
 .excerpt {
   margin-top: 16px;
-  background: #19262e;
+  background: var(--info-soft);
   color: var(--cyan);
   font-size: 15px;
   line-height: 1.6;
-  border: 1px dashed #365569;
+  border: 1px dashed var(--info-line);
   padding: 13px 15px;
   border-radius: 10px;
   white-space: pre-line;
 }
 .excerpt mark {
-  background: #365266;
-  color: #ddf5ff;
+  background: var(--info-mark);
+  color: var(--info-text);
   border-radius: 3px;
 }
 .tag {
-  background: #26243c;
-  color: #c3baff;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   border-radius: 7px;
   padding: 4px 10px;
   font-size: 13px;
@@ -539,7 +577,7 @@ dialog {
   padding: 23px;
 }
 dialog::backdrop {
-  background: #030408bd;
+  background: var(--veil);
   backdrop-filter: blur(4px);
 }
 dialog.wide {
@@ -584,9 +622,9 @@ dialog.wide {
   left: 50%;
   transform: translateX(-50%);
   padding: 12px 18px;
-  border: 1px solid #49446d;
-  background: #29283e;
-  color: #f2efff;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--type);
   border-radius: 10px;
   box-shadow: 0 12px 30px #0005;
   z-index: 5;
@@ -742,7 +780,7 @@ dialog.wide {
 }
 .context {
   display: block;
-  color: #c5cfdb;
+  color: var(--soft);
   font-size: 14px;
   font-weight: 400;
 }
@@ -784,7 +822,7 @@ dialog.wide {
   height: auto;
   max-height: 320px;
   object-fit: contain;
-  background: #101117;
+  background: var(--canvas);
 }
 textarea[name=description] {
   resize: vertical;
@@ -810,13 +848,13 @@ textarea[name=description] {
 .batchTitle { display:block; font-size:clamp(22px,1.8vw,28px); letter-spacing:-.04em }
 .batchTitle {margin:6px 0 4px; color:var(--cyan); background:linear-gradient(105deg,var(--violet),var(--cyan));background-clip:text;-webkit-text-fill-color:transparent}
 #metrics small,.stat span,.meter span,.logLine {color:var(--muted); font-size:14px}
-.systemLoad {background:radial-gradient(ellipse at 0 0,#28273e,transparent 58%),radial-gradient(ellipse at 96% 0,#1d2931,transparent 50%),var(--panel)}
+.systemLoad {background:radial-gradient(ellipse at 0 0,var(--tint-a),transparent 58%),radial-gradient(ellipse at 96% 0,var(--tint-b),transparent 50%),var(--panel)}
 .meter {margin:15px 0 5px}
 .meter strong {font-size:14px}
-.meter progress {appearance:none;display:block;width:100%;height:8px;margin:6px 0;border:none;border-radius:8px;overflow:hidden;background:#272933}
-.meter progress::-webkit-progress-bar {background:#272933}
-.meter progress::-webkit-progress-value {background:linear-gradient(95deg,#8676fa,#6ecdf8);border-radius:8px}
-.meter progress::-moz-progress-bar {background:#72d1fc}
+.meter progress {appearance:none;display:block;width:100%;height:8px;margin:6px 0;border:none;border-radius:8px;overflow:hidden;background:var(--track)}
+.meter progress::-webkit-progress-bar {background:var(--track)}
+.meter progress::-webkit-progress-value {background:var(--bar);border-radius:8px}
+.meter progress::-moz-progress-bar {background:var(--cyan)}
 #events {margin:14px 0}
 .logLine {display:grid; grid-template-columns:104px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--stroke)}
 [data-size=wide] .logLine {grid-template-columns:130px minmax(0,1fr) 100px 60px}
@@ -848,15 +886,15 @@ textarea[name=description] {
 #close::before {content:"Schließen"}
 body:has(#modal[open]) {overflow:hidden}
 .settingsIntro {font-weight:650;font-size:18px;margin-bottom:4px}
-.setting {border:1px solid var(--stroke);border-radius:12px;padding:13px 15px;margin-top:12px;background:#1b1c23}
+.setting {border:1px solid var(--stroke);border-radius:12px;padding:13px 15px;margin-top:12px;background:var(--field)}
 .setting summary {margin:0;color:var(--type);font-weight:600}
 .setting summary::marker {color:var(--violet)}
 .setting summary small {display:block;margin:4px 0 0 18px;font-weight:400}
 .setting p {margin:12px 0 15px;color:var(--muted);font-size:14px}
-.setting[open] {border-color:#59547d}
+.setting[open] {border-color:var(--accent-line)}
 .setting .tags:not(:empty) {margin-bottom:14px}
 
-#activeFilter {margin-top:10px;flex-wrap:wrap;color:#bcb5ff;font-size:14px}
+#activeFilter {margin-top:10px;flex-wrap:wrap;color:var(--accent-text);font-size:14px}
 #activeFilter button, #presetList button {padding:6px 10px;font-size:14px}
 #presetList .entry {flex-wrap:wrap}
 #presetList strong {flex:1 1 120px}
@@ -878,7 +916,7 @@ body:has(#viewer[open]) {overflow:hidden}
 #viewer[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border:none;border-radius:0;padding:0;overflow:hidden}
 #viewer header,#viewer footer {padding:10px 16px;gap:8px}
 #viewerBody {display:flex;min-height:0}
-#canvas {display:flex;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;background:#090a0d;text-align:center;position:relative}
+#canvas {display:flex;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;background:var(--canvas);text-align:center;position:relative}
 #largePreview {display:block;flex:none;margin:auto;max-width:none;max-height:none;cursor:zoom-in}
 #noImage {position:absolute;inset:45% 0 auto;color:var(--muted)}
 #galleryEdit {width:clamp(285px,25vw,400px);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
@@ -912,9 +950,9 @@ body:has(#viewer[open]) {overflow:hidden}
 #markBar {position:sticky;top:6px;z-index:2;margin-top:12px;padding:10px 14px;border:1px solid var(--stroke);border-radius:14px;background:var(--panel);box-shadow:0 6px 18px #0003}
 #markBar strong {color:var(--violet);margin-right:auto;font-size:14px}
 .galleryTile {position:relative;display:grid}
-.galleryTile .pick {position:absolute;z-index:1;top:17px;left:17px;background:#15161eeb;border:1px solid #565765;border-radius:10px;display:grid;place-items:center;width:40px;height:40px;cursor:pointer}
+.galleryTile .pick {position:absolute;z-index:1;top:17px;left:17px;background:var(--panel);border:1px solid var(--stroke-hover);border-radius:10px;display:grid;place-items:center;width:40px;height:40px;cursor:pointer}
 .pick input[type=checkbox] {margin:0;width:21px;height:21px;cursor:pointer}
-.galleryTile:has(:checked) .galleryCard {border-color:var(--violet);background:#262439;box-shadow:inset 0 0 0 1px var(--violet)}
+.galleryTile:has(:checked) .galleryCard {border-color:var(--violet);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--violet)}
 .groupInput,.groupRow {display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
 .groupRow {align-items:center;padding:9px 6px;border-bottom:1px solid var(--stroke)}
 .groupRow small {display:block}
@@ -943,7 +981,7 @@ aside .portalLink {
   gap:13px;
   padding:10px 6px 10px 14px;
   font-weight:510;
-  color:#cacdd7;
+  color:var(--soft);
   text-decoration:none;
   border-radius:10px;
   white-space:nowrap;
@@ -951,13 +989,13 @@ aside .portalLink {
 @media (max-width:759px) {
   aside .portalLink {gap:6px;padding:7px 10px;min-height:44px;font-size:14px}
 }
-aside .portalLink:hover{background:#202129}
+aside .portalLink:hover{background:var(--hover)}
 
 /* Betriebsübersicht */
 #metrics .monitor {
   display:flex; flex-direction:column; align-items:flex-start; text-align:left;
   justify-content:flex-start; gap:5px; white-space:normal; font-weight:400;
-  background:linear-gradient(125deg,#202031,var(--panel) 70%); color:var(--type);
+  background:linear-gradient(125deg,var(--tint-a),var(--panel) 70%); color:var(--type);
 }
 #metrics .monitor:hover,#metrics .monitor[aria-expanded=true] {border-color:var(--violet)}
 .monitorLabel {width:100%;display:flex;align-items:center;gap:9px;font-size:16px;font-weight:600}
@@ -966,8 +1004,8 @@ aside .portalLink:hover{background:#202129}
 [aria-expanded=true] .monitorLabel::after {transform:rotate(225deg);margin-bottom:-4px}
 .monitor strong {font-size:clamp(19px,1.56vw,26px);line-height:1.2;letter-spacing:-.03em;margin-top:10px}
 .monitor strong::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);vertical-align:.14em;margin-right:9px}
-.monitor[data-state=ok] strong::before {background:var(--green);box-shadow:0 0 12px #38da9970}
-.monitor:is([data-state=alarm],[data-state=invalid]) strong::before {background:#ff748c}
+.monitor[data-state=ok] strong::before {background:var(--green);box-shadow:0 0 12px var(--green)}
+.monitor:is([data-state=alarm],[data-state=invalid]) strong::before {background:var(--danger)}
 .monitor:is([data-state=pending],[data-state=stale]) strong::before {background:var(--amber)}
 .monitorPanel {grid-column:1/-1}
 .monitorPanel h3 {margin:16px 0 6px;padding:0;color:var(--muted);font-size:12px}
@@ -992,16 +1030,16 @@ aside .portalLink:hover{background:#202129}
 #workList button strong {display:flex;align-items:center;gap:14px}
 #workList button:not(:disabled) strong:after {content:"›";color:var(--violet);font-size:20px;line-height:1}
 #workList button[data-work=errors]:enabled strong,.batchTitle.needsReview {color:var(--amber);-webkit-text-fill-color:var(--amber)}
-.trendBox {display:flex;flex-direction:column;gap:10px;background:radial-gradient(ellipse at 100% 0,#232639,transparent 70%),var(--panel)}
+.trendBox {display:flex;flex-direction:column;gap:10px;background:radial-gradient(ellipse at 100% 0,var(--tint-a),transparent 70%),var(--panel)}
 .trendSummary {display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
 #trendTotal,.kindLink,#trendBars button {background:none;border:0;padding:0}
 #trendTotal {font-size:clamp(20px,1.8vw,28px);font-weight:700;letter-spacing:-.03em}
 #trendBars {display:flex;align-items:stretch;min-height:84px;flex:1}
 #trendBars button {flex:1;min-width:0;border-radius:4px;position:relative}
 #trendBars svg {position:absolute;width:82%;height:100%;max-width:42px;bottom:0;fill:var(--violet)}
-#trendBars button:disabled svg {fill:#454753}
+#trendBars button:disabled svg {fill:var(--idle)}
 #trendBars button:enabled:is(:hover,:focus-visible) svg {fill:var(--cyan)}
-#trendBars button:enabled:is(:hover,:focus-visible) {background:#ffffff0b}
+#trendBars button:enabled:is(:hover,:focus-visible) {background:var(--hover)}
 #metrics #trendHint {color:var(--cyan);font-size:13px}
 .kindLink {text-align:left;justify-content:stretch;min-height:60px}
 .kindLink .meter {width:100%;margin:0}
@@ -1032,17 +1070,17 @@ aside .brand {display:grid;grid-template-columns:30px auto;justify-content:start
 aside .brand img {grid-row:1 / 3;width:30px;height:30px}
 aside .brand .environment {grid-column:2;padding:0;border:0;font-size:11px}
 aside .wordmark {font-size:clamp(20px,1.58vw,24px)}
-.wordmark span {background:none;color:#b5baff;font-weight:350}
+.wordmark span {background:none;color:var(--accent-text);font-weight:350}
 .wordmark.own {font-weight:650;letter-spacing:-.02em;white-space:normal;overflow-wrap:anywhere}
 aside .brand {grid-template-columns:30px minmax(0,auto)}
 #settings::after {content:"⌄";margin-left:auto;color:var(--muted)}
 #settings[aria-expanded=true]::after {transform:rotate(180deg)}
 .subnav {border-left:1px solid var(--stroke);margin:3px 0 7px 20px;padding-left:8px}
-.subnav a,.portal aside nav a {display:block;text-decoration:none;padding:8px 10px;border-radius:8px;color:#c9cdda;font-size:14px}
-.subnav a:hover,.portal aside nav a:hover,.portal aside nav a[aria-current] {background:#242333;color:#c4bdff}
+.subnav a,.portal aside nav a {display:block;text-decoration:none;padding:8px 10px;border-radius:8px;color:var(--soft);font-size:14px}
+.subnav a:hover,.portal aside nav a:hover,.portal aside nav a[aria-current] {background:var(--accent-soft);color:var(--accent-text)}
 @media(max-width:900px){.subnav{display:flex;flex-wrap:wrap;margin:0;padding:0;border:0;width:100%}}
 
-.helpBox {margin:14px 0;padding:15px 18px;border:1px solid #67502a;background:#211c15;border-radius:14px;line-height:1.55}
+.helpBox {margin:14px 0;padding:15px 18px;border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:14px;line-height:1.55}
 .helpBox strong {display:block;color:var(--amber);font-size:17px}
 .helpBox p {margin:7px 0 0}
 .technical {margin-top:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
@@ -1051,7 +1089,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 /* Erklärung je Kachel, immer in der rechten oberen Ecke */
 .infoButton {position:absolute;z-index:1;top:clamp(14px,1.5vw,24px);right:clamp(14px,1.5vw,24px);display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1.5px solid var(--violet);background:none;color:var(--violet);font:700 14px/1 Georgia,serif;letter-spacing:0}
 .infoButton::after {content:"";position:absolute;inset:-9px}
-.infoButton:is(:hover,:focus-visible,:active) {background:var(--violet);border-color:var(--violet);color:#111218}
+.infoButton:is(:hover,:focus-visible,:active) {background:var(--violet);border-color:var(--violet);color:var(--base)}
 
 /* Aufgaben */
 .monitor[data-state=open] strong::before {background:var(--violet)}
@@ -1096,7 +1134,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #sheetHint[hidden] {display:none}
 #sheetHint small {display:block;margin-top:3px}
 .sheetOptions {flex-wrap:wrap;gap:8px 20px;margin:12px 0}
-.sheetGroup {border:1px solid var(--stroke);border-radius:12px;padding:12px 14px;margin-top:14px;background:#1b1c23}
+.sheetGroup {border:1px solid var(--stroke);border-radius:12px;padding:12px 14px;margin-top:14px;background:var(--field)}
 .sheetGroup small,.sheet small {display:block}
 #modalBody section>h3 {margin:20px 0 0}
 #modalBody .sheetGroup h3 {margin:0}
@@ -1119,7 +1157,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .sheetName {display:block;margin:6px 0 4px;font-size:16px;overflow-wrap:anywhere}
 .sheetText {font-size:13px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .sheetBlank {color:var(--amber)}
-.sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:#090a0df2;cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
+.sheetZoom {position:absolute;inset:0;z-index:3;border:0;border-radius:0;padding:12px;background:var(--canvas);cursor:zoom-out;display:grid;place-items:center;overflow:hidden}
 .sheetZoom img {max-width:100%;max-height:calc(100dvh - 60px);object-fit:contain}
 
 #modal:has(.compare) {width:min(1300px,96vw)}
@@ -1149,7 +1187,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .kindFooter {display:flex;justify-content:flex-end}
 
 /* Angaben prüfen: Seite und Pflichtfelder nebeneinander, ohne die Seite zu scrollen */
-#checkPage .preview {justify-content:center;margin:12px 0;padding:6px;background:#101117;cursor:zoom-in}
+#checkPage .preview {justify-content:center;margin:12px 0;padding:6px;background:var(--canvas);cursor:zoom-in}
 #checkPage .preview img {width:auto;height:auto;max-width:100%;max-height:320px;object-fit:contain}
 #checkPage .excerpt {font-size:15px;font-weight:400;max-height:320px;overflow:auto}
 #editForm .fields {margin:10px 0}
@@ -1158,7 +1196,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #moreFields .tags:empty {margin:4px 0}
 .checkActions {padding:10px 0}
 @media(min-width:1051px) and (min-height:600px) {
-  main:has(.stage:not([hidden])>.checking) {display:flex;flex-direction:column;height:100dvh;padding-block:16px}
+  main:has(.stage:not([hidden])>.checking) {display:flex;flex-direction:column;height:calc(100dvh - 2 * var(--frame));padding-block:16px}
   main:has(.stage:not([hidden])>.checking) h1 {font-size:22px;margin:0}
   main:has(.stage:not([hidden])>.checking)>header>div:first-child {display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap}
   main:has(.stage:not([hidden])>.checking) #filters {margin:12px 0}
@@ -1194,7 +1232,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #causes[hidden],#causeHelp[hidden],#inboxWhy p[hidden] {display:none}
 #causes button {min-height:36px;padding:5px 12px;font-size:14px}
 #causes button b {color:var(--amber);margin-left:4px}
-#causes button[aria-pressed=true] {border-color:var(--violet);background:#2c2742}
+#causes button[aria-pressed=true] {border-color:var(--violet);background:var(--accent-soft)}
 #causeHelp {flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-top:10px;border-top:1px solid var(--stroke)}
 .whyDetails h3 {margin:18px 0 6px}
 .whyDetails ul {list-style:none;margin:0 0 8px;padding:0}
@@ -1214,14 +1252,14 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #progress>progress,#progress>small {grid-column:1/-1;min-width:0}
 #progressNow {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #progressLater:empty {display:none}
-#progress progress,#statusBar,#updateBar {appearance:none;display:block;width:100%;height:8px;border:none;border-radius:8px;overflow:hidden;background:#272933}
+#progress progress,#statusBar,#updateBar {appearance:none;display:block;width:100%;height:8px;border:none;border-radius:8px;overflow:hidden;background:var(--track)}
 #statusBar {height:5px;margin-top:8px}
 #updateBar {margin-top:10px;animation:pulse 1.6s ease-in-out infinite}
 #statusBar[hidden],#updateBar[hidden] {display:none}
-:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-bar {background:#272933}
-:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-value {background:linear-gradient(95deg,#8676fa,#6ecdf8);border-radius:8px}
-:is(#progress progress,#statusBar,#updateBar)::-moz-progress-bar {background:#72d1fc}
-.spinner {width:18px;height:18px;border:3px solid #35374a;border-top-color:var(--cyan);border-radius:50%;animation:spin 1s linear infinite}
+:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-bar {background:var(--track)}
+:is(#progress progress,#statusBar,#updateBar)::-webkit-progress-value {background:var(--bar);border-radius:8px}
+:is(#progress progress,#statusBar,#updateBar)::-moz-progress-bar {background:var(--cyan)}
+.spinner {width:18px;height:18px;border:3px solid var(--track);border-top-color:var(--cyan);border-radius:50%;animation:spin 1s linear infinite}
 .status.busy .dot {animation:pulse 1.6s ease-in-out infinite}
 @keyframes spin {to {transform:rotate(1turn)}}
 @keyframes pulse {50% {opacity:.35}}
@@ -1278,7 +1316,7 @@ button.tileLine:hover {color:var(--cyan)}
 .monitorTile .monitor {flex:none;width:100%;min-height:0;padding:0 0 4px;border:0;border-radius:0;background:none}
 #metrics .monitorTile .monitor {gap:4px;background:none}
 #metrics .monitorTile[data-size=small] .monitor {flex:1}
-.monitorTile {background:linear-gradient(125deg,#202031,var(--panel) 70%)}
+.monitorTile {background:linear-gradient(125deg,var(--tint-a),var(--panel) 70%)}
 .monitorTile:has(.monitor:hover),.monitorTile:has([aria-expanded=true]) {border-color:var(--violet)}
 .monitorTile .monitorLabel::after {margin-right:34px}
 .monitorTile .monitor strong {font-size:20px;margin-top:8px}
@@ -1340,13 +1378,13 @@ button.tileLine:hover {color:var(--cyan)}
 #editBar p {flex:1 1 300px;margin:0}
 #editBar small {display:block}
 .editing .tile {overflow:hidden;user-select:none}
-.tileEdit {position:absolute;inset:0;z-index:3;border-radius:inherit;background:#0e0f1399;cursor:grab}
-.tileEdit:hover {background:#0e0f1370}
-.tileRemove {position:absolute;top:8px;left:8px;width:34px;height:34px;min-height:0;padding:0;justify-content:center;border-radius:50%;background:#33343f;font-size:22px;line-height:1}
-.tileMove {position:absolute;top:8px;right:8px;width:44px;height:38px;min-height:0;padding:0;justify-content:center;background:#33343f;font-size:20px;touch-action:none;cursor:grab}
+.tileEdit {position:absolute;inset:0;z-index:3;border-radius:inherit;background:var(--cover);cursor:grab}
+.tileEdit:hover {background:var(--cover-hover)}
+.tileRemove {position:absolute;top:8px;left:8px;width:34px;height:34px;min-height:0;padding:0;justify-content:center;border-radius:50%;background:var(--knob);font-size:22px;line-height:1}
+.tileMove {position:absolute;top:8px;right:8px;width:44px;height:38px;min-height:0;padding:0;justify-content:center;background:var(--knob);font-size:20px;touch-action:none;cursor:grab}
 .tileSizes {position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px}
-.tileSizes button {width:42px;height:38px;min-height:0;padding:0;justify-content:center;background:#33343f}
-.tileSizes [aria-pressed=true] {border-color:var(--violet);background:#453d80}
+.tileSizes button {width:42px;height:38px;min-height:0;padding:0;justify-content:center;background:var(--knob)}
+.tileSizes [aria-pressed=true] {border-color:var(--violet);background:var(--accent-strong)}
 .tileSizes i {display:block;border-radius:3px;background:currentColor;width:9px;height:9px}
 .tileSizes [data-size=medium] i {width:20px}
 .tileSizes [data-size=large] i {width:20px;height:20px}
@@ -1357,7 +1395,7 @@ button.tileLine:hover {color:var(--cyan)}
 /* Suchläufe */
 .checkChoice {display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:14px 0}
 .checkChoice label {display:flex;align-items:flex-start;gap:12px;margin:0;padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;cursor:pointer}
-.checkChoice label:has(:checked) {border-color:var(--violet);background:#242238}
+.checkChoice label:has(:checked) {border-color:var(--violet);background:var(--accent-soft)}
 .checkChoice :is(strong,small) {display:block}
 #checkForm .row {justify-content:flex-start;gap:12px;flex-wrap:wrap}
 #checkScope {width:auto;margin:0}
@@ -1375,7 +1413,7 @@ button.tileLine:hover {color:var(--cyan)}
 .find .link {display:inline;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .find small {display:block}
 .find [data-trash] {display:block;min-height:36px;margin:6px 0;padding:6px 12px;font-size:14px}
-.findImage {display:grid;place-items:center;width:84px;height:104px;overflow:hidden;border-radius:6px;background:#101117}
+.findImage {display:grid;place-items:center;width:84px;height:104px;overflow:hidden;border-radius:6px;background:var(--canvas)}
 .findImage img {max-width:84px;max-height:104px}
 .findImage .turn90 {transform:rotate(90deg) scale(.8)}
 .findImage .turn180 {transform:rotate(180deg)}

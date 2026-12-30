@@ -14,6 +14,8 @@ from . import checks, filters, layout, local_ai, refile
 from .checks import Run
 from .contracts import ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event, label, norm
+from .look import KEY as LOOK
+from .look import Look
 
 TABLE = """CREATE TABLE IF NOT EXISTS settings_copies (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
 at INTEGER NOT NULL, automatic INTEGER NOT NULL, body TEXT NOT NULL)"""
@@ -54,6 +56,8 @@ class Copy(BaseModel, extra="forbid"):
     blank_pages: BlankPages
     # Missing in copies from before 0.35.
     file_size: FileSize | None = None
+    # Missing in copies from before 0.36.
+    look: Look | None = None
     ai: SavedAI
     ai_time: LocalAI
     any_kind: bool
@@ -92,6 +96,7 @@ def collect(db):
         name=ArchiveName(name=ArchiveName.load(db)),
         blank_pages=BlankPages.load(db),
         file_size=FileSize.load(db),
+        look=Look.load(db),
         ai=service.model_dump(include=set(SavedAI.model_fields)),
         ai_time=LocalAI.load(db),
         any_kind=refile.tolerant(db),
@@ -187,6 +192,8 @@ def restore(db, copy, name):
     put(db, "blank_pages", copy.blank_pages.model_dump_json())
     if copy.file_size:
         put(db, "file_size", copy.file_size.model_dump_json())
+    if copy.look:
+        put(db, LOOK, copy.look.model_dump_json())
     put(db, "local_ai_timeout", copy.ai_time.model_dump_json())
     notes += restore_ai(db, copy.ai)
     if copy.any_kind != refile.tolerant(db):

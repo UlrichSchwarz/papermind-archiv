@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="de"><head>
+<html lang="de" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}><head>
 <meta charset="utf-8"><link rel="icon" href="/static/archiv.svg"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
-<link rel="stylesheet" href="/static/style.css"><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
+<link rel="stylesheet" href="/static/style.css">{% include 'look.html' %}<script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
 <script defer src="/static/tiles.js"></script><script defer src="/static/checks.js"></script>
 <script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script><script defer src="/static/folder.js"></script>
 <script defer src="/static/gallery.js"></script>
@@ -38,6 +38,7 @@
 <a href="/portal#rightsView">Freigaben</a>
 <a href="/portal#dashboardView">Dashboard</a>
 <a href="/portal#copiesView">Sichern und Wiederherstellen</a>
+<a href="/portal#lookView">Aussehen</a>
 <a href="/portal#nameView">Name</a>
 <a href="/portal#passwordView">Mein Passwort</a>
 {% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
@@ -77,6 +78,7 @@
 </div>
 <p id="editState" class="offscreen" role="status"></p>
 <div id="grid">
+<section class="box tile" data-key="mix"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7v10H3ZM13 7h4v10h-4ZM20 7h1v10h-1Z"/></svg>Dokumenttypen</h2><div id="mixBody"></div></section>
 <section class="box tile monitorTile" data-key="todo">
 <button id="todoBox" class="monitor" type="button" aria-controls="todoPanel" aria-expanded="false">
 <span class="monitorLabel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9"/></svg>Aufgaben</span>

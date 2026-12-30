@@ -871,6 +871,47 @@ if(nameForm)handle(nameForm,"submit",async()=>{
     location.reload();
   }finally{button.disabled=false}
 });
+// The page itself is the preview. Without saving, leaving the form brings the stored look back.
+const lookForm=byId("lookForm"),page=document.documentElement;
+let storedLook={theme:page.dataset.theme,accent:page.dataset.accent||"",backdrop:page.dataset.backdrop};
+function showLook(look){
+  page.dataset.theme=look.theme;page.dataset.backdrop=look.backdrop;
+  if(look.accent)page.dataset.accent=look.accent;else delete page.dataset.accent;
+  const own=byId("ownAccent");
+  if(own)own.disabled=look.accent!==storedLook.accent;
+  if(look.accent)page.style.setProperty("--accent",look.accent);else page.style.removeProperty("--accent");
+  if(lookForm)byId("themeColor").querySelector("i").dataset.theme=look.theme;
+}
+function chosenLook(){
+  const {theme,accent,backdrop}=lookForm.elements;
+  return {theme:theme.value,accent:accent.value==="own"?byId("ownColor").value:accent.value,backdrop:backdrop.value};
+}
+function resetLook(){
+  const {theme,accent,backdrop}=lookForm.elements,saved=storedLook.accent;
+  theme.value=storedLook.theme;backdrop.value=storedLook.backdrop;
+  accent.value=[...accent].some(field=>field.value===saved)?saved:"own";
+  if(accent.value==="own")byId("ownColor").value=saved;
+  byId("lookStatus").textContent="";
+  showLook(storedLook);
+}
+if(lookForm){
+  byId("ownColor").oninput=()=>{lookForm.elements.accent.value="own";showLook(chosenLook())};
+  byId("ownColor").onclick=byId("ownColor").oninput;
+  lookForm.onchange=()=>{byId("lookStatus").textContent="";showLook(chosenLook())};
+  byId("lookDefault").onclick=()=>{
+    lookForm.elements.theme.value="ember";lookForm.elements.accent.value="";lookForm.elements.backdrop.value="full";
+    lookForm.onchange();
+  };
+  handle(lookForm,"submit",async()=>{
+    const button=lookForm.querySelector("footer button");
+    button.disabled=true;
+    try{
+      storedLook=await api("/portal/look","PUT",chosenLook());
+      showLook(storedLook);
+      byId("lookStatus").textContent="Gespeichert.";
+    }finally{button.disabled=false}
+  });
+}
 const blankForm=byId("blankForm");
 if(blankForm)handle(blankForm,"submit",async()=>{
   const button=blankForm.querySelector("button"),{scanner,upload}=blankForm.elements;
@@ -982,7 +1023,7 @@ if(copyForm){
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",lookForm&&"lookView",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -990,6 +1031,7 @@ async function navigate(){
     if(link.hash==="#"+target)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
+  if(lookForm)resetLook();
   userForm?.reset();nameForm?.reset();blankForm?.reset();sizeForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
   if(blankForm)byId("blankStatus").textContent="";
   if(sizeForm)byId("sizeStatus").textContent="";

@@ -1,6 +1,7 @@
 "use strict";
 // One plain explanation for each tile of the dashboard.
 const tileInfo = {
+  mix: ["Dokumenttypen", "Die Leiste zeigt, woraus dein Archiv besteht. Je breiter ein Feld, desto mehr Dokumente dieses Typs hast du.", "Klicke auf ein Feld, um die Dokumente zu sehen. Seltene Typen stehen zusammen unter „Weitere“."],
   todo: ["Aufgaben", "Hier steht, was auf dich wartet.", "Klicke auf eine Aufgabe. Papermind bringt dich an die richtige Stelle. Gelb ist wichtiger als violett."],
   security: ["Sicherheit", "Papermind prüft, ob deine Dokumente unverändert sind.", "Grün heißt: alles in Ordnung. Grau heißt: Es gibt keine automatische Prüfung. Das ist kein Fehler."],
   backup: ["Sicherungen", "Eine Sicherung ist eine zweite Kopie deines Archivs auf einem anderen Gerät.", "Geht der Server kaputt, kannst du damit alles wiederherstellen."],

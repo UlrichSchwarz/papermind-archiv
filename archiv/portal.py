@@ -11,9 +11,10 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import copies, local_ai, mail, refile, scanner, twins
+from . import copies, local_ai, look, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event
+from .look import Look
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
 
 
@@ -392,6 +393,14 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
 
         await run_in_threadpool(save)
         return {"name": name}
+
+    @app.put("/portal/look")
+    def save_look(item: Look):
+        with store.connect(True) as db:
+            if item != Look.load(db):
+                copies.put(db, look.KEY, item.model_dump_json())
+                event(db, None, "Aussehen geändert", item.theme, "Nutzer")
+        return item
 
     @app.put("/portal/blank-pages")
     def save_blank_pages(item: BlankPages):
