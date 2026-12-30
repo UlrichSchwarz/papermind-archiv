@@ -801,17 +801,14 @@ textarea[name=description] {
 .item:has(.thumb) {
   display: flow-root;
 }
-#metrics, #numbers, .loadCards, .typeGrid, .quickStats {
+#metrics {
   display:grid;
   gap:16px;
 }
 #metrics { margin-top:24px; font-variant-numeric:tabular-nums }
 #metrics .box { padding:clamp(16px,1.6vw,26px) }
-.loadCards { grid-template-columns:repeat(2,minmax(0,1fr)) }
-.typeGrid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 32px }
-.quickStats { grid-template-columns:repeat(4,minmax(0,1fr)) }
-.quickStats strong,.batchTitle { display:block; font-size:clamp(26px,2.4vw,40px); letter-spacing:-.04em }
-.batchTitle {margin:19px 0 2px; color:var(--cyan); background:linear-gradient(105deg,var(--violet),var(--cyan));background-clip:text;-webkit-text-fill-color:transparent}
+.batchTitle { display:block; font-size:clamp(22px,1.8vw,28px); letter-spacing:-.04em }
+.batchTitle {margin:6px 0 4px; color:var(--cyan); background:linear-gradient(105deg,var(--violet),var(--cyan));background-clip:text;-webkit-text-fill-color:transparent}
 #metrics small,.stat span,.meter span,.logLine {color:var(--muted); font-size:14px}
 .systemLoad {background:radial-gradient(ellipse at 0 0,#28273e,transparent 58%),radial-gradient(ellipse at 96% 0,#1d2931,transparent 50%),var(--panel)}
 .meter {margin:15px 0 5px}
@@ -821,11 +818,9 @@ textarea[name=description] {
 .meter progress::-webkit-progress-value {background:linear-gradient(95deg,#8676fa,#6ecdf8);border-radius:8px}
 .meter progress::-moz-progress-bar {background:#72d1fc}
 #events {margin:14px 0}
-.logLine {display:grid; grid-template-columns:170px 1fr 85px 65px;gap:12px;padding:11px 0;border-bottom:1px solid var(--stroke)}
+.logLine {display:grid; grid-template-columns:104px minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--stroke)}
+[data-size=wide] .logLine {grid-template-columns:130px minmax(0,1fr) 100px 60px}
 .logLine strong {color:var(--type);font-weight:500}
-@media(max-width:1100px){.quickStats,.typeGrid {grid-template-columns:1fr 1fr}}
-@media(max-width:920px){.loadCards,.typeGrid {grid-template-columns:1fr}.logLine {grid-template-columns:1fr 1fr;gap:5px}}
-@media(max-width:480px){.quickStats {grid-template-columns:1fr}.logLine {font-size:12px}}
 /* Only the contents scroll. Keep the dialog controls above the viewport edge. */
 #modal[open] {
   display:flex;
@@ -959,7 +954,6 @@ aside .portalLink {
 aside .portalLink:hover{background:#202129}
 
 /* Betriebsübersicht */
-#operations {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 #metrics .monitor {
   display:flex; flex-direction:column; align-items:flex-start; text-align:left;
   justify-content:flex-start; gap:5px; white-space:normal; font-weight:400;
@@ -975,7 +969,7 @@ aside .portalLink:hover{background:#202129}
 .monitor[data-state=ok] strong::before {background:var(--green);box-shadow:0 0 12px #38da9970}
 .monitor:is([data-state=alarm],[data-state=invalid]) strong::before {background:#ff748c}
 .monitor:is([data-state=pending],[data-state=stale]) strong::before {background:var(--amber)}
-.monitorPanel {grid-column:1/-1;grid-row:2}
+.monitorPanel {grid-column:1/-1}
 .monitorPanel h3 {margin:16px 0 6px;padding:0;color:var(--muted);font-size:12px}
 .monitorPanel .row {gap:6px 20px;font-size:14px;padding:9px 0;border-bottom:1px solid var(--stroke)}
 .monitorPanel .row span:first-child {color:var(--muted)}
@@ -986,12 +980,6 @@ aside .portalLink:hover{background:#202129}
 .updateOffer p {flex:1 1 220px;margin:0}
 #integrityReports {max-height:300px;overflow:auto}
 #checkResult {color:var(--amber)}
-@media(max-width:1000px){
-  #operations {grid-template-columns:1fr;gap:10px}
-  .monitorPanel {grid-row:auto}
-  #metrics .monitor {padding:15px 18px}
-  .monitor strong {margin-top:4px}
-}
 
 /* Dashboard */
 .dashTools {color:var(--muted);font-size:14px}
@@ -1061,17 +1049,12 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .technical summary,.monitorPanel details summary {cursor:pointer;color:var(--cyan);font-weight:500}
 
 /* Erklärung je Kachel, immer in der rechten oberen Ecke */
-#metrics .box,.tile {position:relative}
-.tile {display:grid;min-width:0}
 .infoButton {position:absolute;z-index:1;top:clamp(14px,1.5vw,24px);right:clamp(14px,1.5vw,24px);display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1.5px solid var(--violet);background:none;color:var(--violet);font:700 14px/1 Georgia,serif;letter-spacing:0}
 .infoButton::after {content:"";position:absolute;inset:-9px}
 .infoButton:is(:hover,:focus-visible,:active) {background:var(--violet);border-color:var(--violet);color:#111218}
-#metrics [data-tile]:not(.tile),#metrics .box:has(>.infoButton,>h2>.infoButton,>small>.infoButton)>:is(h2,small:first-child) {padding-right:36px}
-.tile .monitorLabel::after {margin-right:40px}
 
 /* Aufgaben */
 .monitor[data-state=open] strong::before {background:var(--violet)}
-#operations {grid-template-columns:repeat(4,minmax(0,1fr))}
 #todoList {list-style:none;margin:8px 0 0;padding:0}
 #todoList li {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--stroke)}
 #todoList li:last-child {border:0}
@@ -1086,8 +1069,6 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #todoEmpty {margin:12px 0 0;font-size:19px}
 #todoHidden {display:block;margin-top:10px;padding:4px 0;background:none;border:0;color:var(--muted);font-size:13px}
 #todoHidden[hidden] {display:none}
-@media(max-width:1350px){#operations {grid-template-columns:repeat(2,minmax(0,1fr))}#operations .monitorPanel {grid-row:3}}
-@media(max-width:1000px){#operations {grid-template-columns:1fr}#operations .monitorPanel {grid-row:auto}}
 @media(max-width:480px){#todoList li {flex-wrap:wrap;padding-bottom:0}#todoList .todo {flex-basis:100%}#todoList [data-hide] {margin:0 0 14px 29px}}
 .guide h3 {margin:16px 0 2px}
 .guide p,.guide li {font-size:17px;line-height:1.5}
@@ -1158,12 +1139,6 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .compareOther {display:block;max-width:220px;margin-top:10px}
 @media(max-width:600px){.compare {gap:8px}.compare section {padding:9px}#modalBody .compare h3 {font-size:15px}.compare dl {font-size:13px}}
 
-.twinBox {margin:0}
-.twinBox .row {gap:16px;flex-wrap:wrap}
-.twinBox p {margin:0;font-size:18px}
-.twinBox p strong {font-size:32px;line-height:1.2;letter-spacing:-.03em;margin-right:6px}
-.twinBox[data-state=open] p strong {color:var(--amber)}
-.twinBox small {display:block;margin-top:2px;font-size:14px}
 .kindList {max-height:52dvh;overflow:auto}
 .kindList .thumb {flex:none;width:58px;height:74px;object-fit:cover;object-position:top;border-radius:6px}
 .kindList .entry span {min-width:0;overflow-wrap:anywhere}
@@ -1259,25 +1234,148 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
   main:has(.stage:not([hidden])>.checking):has(#progress:not([hidden])) #inboxWhy {display:none}
 }
 
-/* KI und Agenten */
-.aiBox {margin:0}
-.aiSides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 40px;margin-top:14px}
-.aiSides h3 {margin:0 0 6px;padding:0;color:var(--type);font-size:15px}
-#metrics .aiSides small {display:block;overflow-wrap:anywhere}
-#metrics .aiSides h3 small {display:inline;margin-left:6px;font-weight:400}
+/* Kacheln: Wie bei Widgets zeigt eine größere Kachel mehr */
 .aiState {display:block;font-size:20px;line-height:1.3}
 .aiState::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);vertical-align:.14em;margin-right:9px}
 .aiState[data-state=ok]::before {background:var(--green)}
 .aiState[data-state=error]::before {background:var(--amber)}
 .aiState[data-state=running]::before {background:var(--cyan);animation:pulse 1.6s ease-in-out infinite}
-.aiTokens {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
-.aiTokens p {margin:0}
-.aiTokens strong {display:block;font-size:clamp(24px,2vw,32px);line-height:1.2;letter-spacing:-.03em}
-.aiLine {display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--stroke);font-size:14px}
-.aiLine span {overflow-wrap:anywhere}
-.aiLine strong {flex:none;font-weight:500}
-#aiModels:not(:empty),#agentRows:not(:empty) {margin:10px 0}
-#agentRows {max-height:230px;overflow:auto}
-@media(max-width:920px){.aiSides {grid-template-columns:1fr}}
-@media(max-width:430px){.aiTokens {grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce) {.aiState[data-state=running]::before {animation:none}}
+#grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(188px,auto);grid-auto-flow:row dense;gap:16px}
+/* The place in the grid sets the size, not the content. What does not fit scrolls. */
+#metrics .tile {position:relative;contain:size;display:flex;flex-direction:column;gap:6px;padding:16px 18px;overflow:hidden auto;scrollbar-width:thin}
+.tile:is([data-size=medium],[data-size=large]) {grid-column:span 2}
+.tile[data-size=wide] {grid-column:1/-1}
+.tile:is([data-size=large],[data-size=wide]) {grid-row:span 2}
+.tile[data-size=small] :is(.m,.l,.w),.tile[data-size=medium] :is(.l,.w),.tile[data-size=large] .w,.tile:not([data-size=small]) .s,.tile:not([data-size=medium]) .onlyMedium,.monitorPanel .onlyTile {display:none !important}
+.tile h2 {display:flex;align-items:center;gap:9px;margin:0;padding-right:30px;font-size:16px;line-height:1.3;font-weight:600}
+.tile h2 svg {flex:none;height:20px;width:20px;stroke:var(--violet);stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.tile[data-size=small] h2,.tile[data-size=small] .monitorLabel {font-size:15px}
+.tile .infoButton {top:14px;right:14px}
+.tile .infoButton::after {inset:-7px}
+#metrics .tile small {display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.tileNumber {display:block;font-size:28px;line-height:1.15;letter-spacing:-.03em}
+.tileRow {display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:13px;line-height:1.35}
+.tileRow span {flex:none;color:var(--muted)}
+.tileRow strong {font-weight:550;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile:is([data-size=large],[data-size=wide]) .tileRow {padding:6px 0;font-size:14px}
+.tileRow.long {flex-direction:column;gap:2px}
+.tileRow.long strong {text-align:left;white-space:normal;font-weight:400}
+.tileLine {display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:0;padding:7px 0;border:0;border-bottom:1px solid var(--stroke);border-radius:0;background:none;font-size:14px;font-weight:400;text-align:left}
+.tileLine:last-child {border-bottom:0}
+.tileLine span {overflow-wrap:anywhere;white-space:normal}
+.tileLine strong {flex:none;font-weight:550}
+button.tileLine:hover {color:var(--cyan)}
+.tileParts {display:grid;gap:6px 24px}
+.tile:is([data-size=medium],[data-size=wide]) .tileParts,.tile[data-size=large] .tileParts:first-child {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile[data-size=medium] .tileRow strong {white-space:normal}
+.monitorTile .monitor {flex:none;width:100%;min-height:0;padding:0 0 4px;border:0;border-radius:0;background:none}
+#metrics .monitorTile .monitor {gap:4px;background:none}
+#metrics .monitorTile[data-size=small] .monitor {flex:1}
+.monitorTile {background:linear-gradient(125deg,#202031,var(--panel) 70%)}
+.monitorTile:has(.monitor:hover),.monitorTile:has([aria-expanded=true]) {border-color:var(--violet)}
+.monitorTile .monitorLabel::after {margin-right:34px}
+.monitorTile .monitor strong {font-size:20px;margin-top:8px}
+.monitorTile .row {display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:13px}
+.monitorTile .row span:first-child {color:var(--muted)}
+.monitorTile .row span:last-child {text-align:right}
+.monitorTile .attention {color:var(--amber);font-size:13px}
+.monitorTile p.l {margin-top:8px;font-size:13px;color:var(--muted)}
+#metrics .tile[data-size=medium].monitorTile {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;align-content:start}
+#metrics .tile[data-size=medium].monitorTile>.m {padding-top:30px}
+#metrics .tile[data-size=medium].monitorTile .monitorLabel::after {margin-right:0}
+.twinBox p {margin:0}
+.twinBox p strong {font-size:28px;line-height:1.15;letter-spacing:-.03em;margin-right:4px}
+.twinBox[data-state=open] p strong {color:var(--amber)}
+.tile>button.primary,#checksOpen {align-self:flex-start;min-height:36px;margin-top:auto;padding:6px 14px;font-size:14px}
+.tile #workList {display:grid;margin:0}
+.tile #workList button {min-height:0;padding:9px 0}
+.tile:not([data-size=large]) #workList button {padding:4px 0;font-size:14px}
+.tile[data-size=small] #workList button {font-size:13px;white-space:nowrap;overflow:hidden}
+.tile .meter {margin:4px 0}
+.tile .meter progress {margin:3px 0}
+.tile .kindLink {display:block;width:100%;min-height:0;padding:2px 0}
+.tile[data-size=wide] #typesBody {display:grid;grid-template-columns:1fr 1fr;gap:8px 32px}
+.tile[data-size=large] #typesBody {display:grid;gap:4px}
+.tile>select {width:auto;align-self:flex-start;min-height:34px;margin:0;padding:4px 10px;font-size:14px}
+.tile #trendDay {width:100%}
+.tile #trendBars {min-height:40px}
+.tile .trendSummary {display:block}
+.tile #trendTotal {min-height:0;font-size:24px}
+.tile[data-size=small] #trendTotal {font-size:22px;white-space:normal;text-align:left}
+.tile #events {margin:0}
+.tile .logLine {font-size:13px}
+.tile .logLine strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .logLine .link {min-height:0;font-size:13px}
+.tile .logLine:last-child {border:0}
+.logBox>.row {margin-top:auto}
+.logBox>.row button {min-height:34px;padding:5px 12px;font-size:14px}
+.aiState {font-weight:600;font-size:15px;line-height:1.3}
+.offscreen {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#noTiles {padding:40px 0;text-align:center}
+@media(max-width:760px) {
+  #grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;grid-auto-rows:minmax(180px,auto)}
+  .tile:is([data-size=medium],[data-size=large]) {grid-column:1/-1}
+  .tile[data-size=wide] {grid-row:span 3}
+  .tile[data-size=wide] .tileParts:not(:first-child),.tile[data-size=wide] #typesBody {grid-template-columns:minmax(0,1fr)}
+  #metrics .tile {padding:14px}
+  .tile[data-size=small] .monitorLabel::after {display:none}
+  .tile[data-size=small] :is(h2,.monitorLabel) {font-size:13.5px;gap:6px;padding-right:22px;letter-spacing:-.02em}
+  .tile .infoButton {top:12px;right:10px}
+  .tile[data-size=medium].monitorTile .row {flex-direction:column;gap:0}
+  .tile[data-size=medium].monitorTile .row span:last-child {text-align:left}
+  #editBar p small {display:none}
+  [data-size=wide] .logLine {grid-template-columns:104px minmax(0,1fr) auto}
+  [data-size=wide] .logLine .w {display:none}
+}
+
+/* Dashboard anpassen */
+#editBar {gap:12px 24px;flex-wrap:wrap;position:sticky;top:8px;z-index:4;border-color:var(--violet)}
+#editBar p {flex:1 1 300px;margin:0}
+#editBar small {display:block}
+.editing .tile {overflow:hidden;user-select:none}
+.tileEdit {position:absolute;inset:0;z-index:3;border-radius:inherit;background:#0e0f1399;cursor:grab}
+.tileEdit:hover {background:#0e0f1370}
+.tileRemove {position:absolute;top:8px;left:8px;width:34px;height:34px;min-height:0;padding:0;justify-content:center;border-radius:50%;background:#33343f;font-size:22px;line-height:1}
+.tileMove {position:absolute;top:8px;right:8px;width:44px;height:38px;min-height:0;padding:0;justify-content:center;background:#33343f;font-size:20px;touch-action:none;cursor:grab}
+.tileSizes {position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px}
+.tileSizes button {width:42px;height:38px;min-height:0;padding:0;justify-content:center;background:#33343f}
+.tileSizes [aria-pressed=true] {border-color:var(--violet);background:#453d80}
+.tileSizes i {display:block;border-radius:3px;background:currentColor;width:9px;height:9px}
+.tileSizes [data-size=medium] i {width:20px}
+.tileSizes [data-size=large] i {width:20px;height:20px}
+.tileSizes [data-size=wide] i {width:30px;height:16px}
+.tile.dragged {z-index:5;pointer-events:none;border-color:var(--violet);box-shadow:0 14px 40px #000a}
+@media(max-width:760px) {.tileSizes {gap:3px}.tileSizes button {width:36px}}
+
+/* Suchläufe */
+.checkChoice {display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:14px 0}
+.checkChoice label {display:flex;align-items:flex-start;gap:12px;margin:0;padding:12px 14px;border:1px solid var(--stroke);border-radius:12px;cursor:pointer}
+.checkChoice label:has(:checked) {border-color:var(--violet);background:#242238}
+.checkChoice :is(strong,small) {display:block}
+#checkForm .row {justify-content:flex-start;gap:12px;flex-wrap:wrap}
+#checkScope {width:auto;margin:0}
+#checkRun {margin:14px 0}
+#checkRun progress {display:block;width:100%;height:8px;margin:8px 0;accent-color:var(--violet)}
+.checkGroup {margin-top:14px;padding-top:12px;border-top:1px solid var(--stroke)}
+.checkGroup .row {gap:10px;flex-wrap:wrap}
+#modalBody .checkGroup h3 {margin:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type)}
+.checkGroup p {margin:6px 0;color:var(--muted);font-size:14px}
+.checkGroup ul {display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin:12px 0 0;padding:0;list-style:none}
+.find {display:flex;gap:12px;padding:12px;border:1px solid var(--stroke);border-radius:12px}
+.find>div {min-width:0}
+.find label {display:flex;align-items:center;gap:10px;flex:none;margin:0;cursor:pointer}
+.find label:empty {display:none}
+.find .link {display:inline;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.find small {display:block}
+.find [data-trash] {display:block;min-height:36px;margin:6px 0;padding:6px 12px;font-size:14px}
+.findImage {display:grid;place-items:center;width:84px;height:104px;overflow:hidden;border-radius:6px;background:#101117}
+.findImage img {max-width:84px;max-height:104px}
+.findImage .turn90 {transform:rotate(90deg) scale(.8)}
+.findImage .turn180 {transform:rotate(180deg)}
+.findImage .turn270 {transform:rotate(270deg) scale(.8)}
+.checkGood {font-size:18px;color:var(--green)}
+.checkHidden {margin-top:16px}
+.askAI small {display:block;margin-top:4px}
+.turnState {font-size:13px;color:var(--green)}
+.turnState .link,#galleryTurns .turnState .link {min-height:0;font-size:13px}

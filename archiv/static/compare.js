@@ -4,8 +4,8 @@ let compareTurn = 0;
 const twinLater = new Set();
 function drawTwins(s) {
   $("twinCount").textContent = decimal(s.twins);
-  $("twinText").textContent = !s.twins ? "Dubletten gefunden" : s.twins === 1 ? "Dokument ist vermutlich doppelt" : "Dokumente sind vermutlich doppelt";
-  $("twinState").textContent = s.twins_waiting ? "Papermind prüft noch " + plural(s.twins_waiting, "Dokument", "Dokumente") : "Alle Dokumente sind geprüft";
+  $("twinText").textContent = s.twins ? "vermutlich doppelt" : "gefunden";
+  $("twinState").textContent = s.twins_waiting ? "Prüft noch " + plural(s.twins_waiting, "Dokument", "Dokumente") : "Alle Dokumente sind geprüft";
   $("twinOpen").hidden = !s.twins;
   $("twinCount").closest("section").dataset.state = s.twins ? "open" : "";
 }

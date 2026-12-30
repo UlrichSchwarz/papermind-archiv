@@ -33,7 +33,8 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Bereich | Was du tun kannst |
 | --- | --- |
 | Eingang | Dateien hochladen, Bearbeitungsstand verfolgen und Fehler erneut prüfen lassen. **Erkennung für alle wiederholen** liest den ganzen Eingang neu, eigene Eingaben bleiben erhalten. **Alle ohne Prüfung übernehmen** legt nach einer Rückfrage alles mit den erkannten Angaben ab, auf Wunsch nur Dokumente ohne Hinweis. Zurückgestelltes, Gesperrtes und Fehlerhaftes bleibt im Eingang. Bei offenen Fällen zeigt Papermind Ursache und nächsten Schritt. Oben steht, warum Dokumente hier liegen und wie viele aus welchem Grund. Arbeitet Papermind im Hintergrund, zeigen Eingang und Dashboard den Fortschritt, das aktuelle Dokument und den laufenden Schritt. |
-| OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. Zeigt sie neben anderen Seiten mit Text nur Flecken, Falten oder Lochung, verlangt sie keine Prüfung. Handschrift, Stempel und Bilder ohne erkannten Text melden sich weiterhin, eine einzelne kleine Ziffer kann übersehen werden. Liegt eine Seite vermutlich gedreht, ohne dass Papermind sie sicher ausrichten kann, erscheint ein Hinweis. |
+| OCR und Seiten | Vorhandenen PDF-Text nutzen, Scans mit Tesseract durchsuchbar machen, die Ausrichtung korrigieren und leere Seiten aus der Arbeitskopie entfernen. Bei unklarer Leerseitenerkennung bleibt die Seite erhalten. Zeigt sie neben anderen Seiten mit Text nur Flecken, Falten oder Lochung, verlangt sie keine Prüfung. Handschrift, Stempel und Bilder ohne erkannten Text melden sich weiterhin, eine einzelne kleine Ziffer kann übersehen werden. Liegt eine Seite vermutlich gedreht, ohne dass Papermind sie sicher ausrichten kann, erscheint ein Hinweis. Eine Drehung von Hand ist sofort dauerhaft gespeichert, in der Galerie wie in der Vorschau. **Text neu lesen** erkennt danach den Text der gedrehten Seite. Das Original bleibt unverändert. |
+| Suchläufe | Das ganze Archiv, nur den Eingang oder nur Abgelegtes nach Dubletten, fehlerhaften Dokumenten, verdrehten und leeren Seiten durchsuchen. Was gesucht wird, wählst du vorher aus. Ein Suchlauf ändert nichts. Funde korrigierst du danach einzeln oder gemeinsam, oder du blendest sie aus. Weggelassene leere Seiten fehlen nur in der Arbeitskopie und lassen sich zurückholen. |
 | Einordnung | Titel, Absender, Dokumenttyp, Datum, Referenz, Betrag, Fälligkeit und Tags pflegen. Einen korrigierten Typ mit **Typ für alle ähnlichen Dokumente übernehmen** auf gleichartige Dokumente übertragen, vorher zeigt eine Liste zum Abwählen alle Treffer. Schreibweisen eines Absenders zusammenführen, Textregeln testen und erst danach aktivieren. |
 | Suche | Volltext und Metadaten durchsuchen, nach Absender, Typ, Tags und Zeitraum filtern. Nach Dokument- oder Eingangsdatum in beiden Richtungen sortieren. Häufige Suchen wie „Letzte Woche“ speichern und Tags als Favoriten anheften. |
 | Galerie | Vorschaubilder filtern, durch Dokumente und Seiten blättern, im Fenster vergrößern, einpassen und drehen. Titel bearbeiten oder mehreren Dokumenten gemeinsam Tags hinzufügen und entfernen. |
@@ -86,15 +87,21 @@ Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch 
 
 Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.
 
+### Einstellungen und Ansichten sichern
+
+Unter **Einstellungen → Sichern und Wiederherstellen** speichern Administratoren alle Einstellungen und Ansichten als benannten Stand, zum Beispiel vor einem Umbau. Enthalten sind Kacheln und ihre Größe, Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, der Name, die KI-Verbindung ohne Schlüssel und die Auswahl der Suchläufe. Ein Stand lässt sich als Datei speichern und auf einem anderen Papermind einspielen. Vor jedem Wiederherstellen sichert Papermind den bisherigen Stand von selbst.
+
+Nicht enthalten sind Passwörter, Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben, der Scannerordner und Dokumente. Dafür brauchst du eine [Sicherung des Archivs](#sicherungen-und-wiederanlauf). Weicht die Adresse der KI von der jetzigen ab, bleibt die KI nach dem Wiederherstellen ausgeschaltet, bis du sie selbst einschaltest.
+
 ### KI und Langzeitarchivierung
 
-Papermind kann eine KI nach Titel, Typ, Zusammenfassung und Tags fragen. Geeignet ist jedes Programm mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. An der KI selbst musst du nichts anpassen, Papermind schickt alle Anweisungen mit.
+Papermind kann eine KI nach Titel, Typ, Zusammenfassung, Tags, Absender, Datum, Referenz, Betrag und Fälligkeit fragen. Absender und die übrigen Angaben übernimmt es nur in leere Felder und nur, wenn sie im erkannten Text stehen. Beim Prüfen holt **Leere Felder von der KI ausfüllen lassen** einen Vorschlag für ein einzelnes Dokument. Geeignet ist jedes Programm mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. An der KI selbst musst du nichts anpassen, Papermind schickt alle Anweisungen mit.
 
 1. Öffne **Einstellungen → KI** und trage die Adresse ein, zum Beispiel `http://192.168.1.20:11434`. Läuft die KI auf einem anderen Rechner, muss sie dort Verbindungen aus dem Netzwerk annehmen. In Docker steht `localhost` für den Container, nimm deshalb die Netzwerkadresse des Rechners.
 2. Klicke auf **Verbindung prüfen** und wähle eines der gefundenen Modelle.
 3. Setze den Haken bei **Neue Dokumente von dieser KI einordnen lassen** und klicke auf **Speichern**.
 
-Papermind fragt die KI dann nacheinander nach jedem unbearbeiteten Dokument im Eingang, zu dem es noch keinen KI-Vorschlag gibt. Es schickt dafür den erkannten Text, bei mehr als 6600 Zeichen einen Auszug. Bei **KI im eigenen Netzwerk** sind nur Adressen im eigenen Netzwerk erlaubt. Ohne `https` läuft der Text dort unverschlüsselt. Einen Schlüssel brauchst du nur, wenn deine KI einen verlangt. Er wird in der Datenbank des Archivs gespeichert und nicht wieder angezeigt. Ein bereits getrennt eingerichteter KI-Dienst arbeitet unverändert weiter. Schalte die Verbindung hier nur ein, wenn sie ihn ersetzen soll.
+Papermind fragt die KI dann nacheinander nach jedem unbearbeiteten Dokument im Eingang, zu dem es noch keinen KI-Vorschlag gibt. Fehlt der Absender, holst du mit **KI noch einmal fragen** auch für ältere Vorschläge die fehlenden Angaben nach. Es schickt dafür den erkannten Text, bei mehr als 6600 Zeichen einen Auszug. Bei **KI im eigenen Netzwerk** sind nur Adressen im eigenen Netzwerk erlaubt. Ohne `https` läuft der Text dort unverschlüsselt. Einen Schlüssel brauchst du nur, wenn deine KI einen verlangt. Er wird in der Datenbank des Archivs gespeichert und nicht wieder angezeigt. Ein bereits getrennt eingerichteter KI-Dienst arbeitet unverändert weiter. Schalte die Verbindung hier nur ein, wenn sie ihn ersetzen soll.
 
 **Eigenes Zertifikat:** Beginnt die Adresse mit `https://` und stammt das Zertifikat aus deinem eigenen Netzwerk, klappe **Eigenes Zertifikat** auf. Wähle dort die Datei deiner Zertifizierungsstelle oder füge den Text ein, der mit `-----BEGIN CERTIFICATE-----` beginnt. Es gilt nur für die Verbindung zur KI. Der Server selbst bleibt unverändert. Trage nie einen privaten Schlüssel ein, Papermind lehnt ihn ab. Das Feld gibt es nur bei **KI im eigenen Netzwerk**.
 
@@ -109,7 +116,7 @@ Hast du keine eigene KI, kannst du einen Online-Anbieter mit OpenAI-Schnittstell
 
 Für andere Anbieter wähle **Online: anderer Anbieter** und trage die Adresse aus deren Anleitung ein. Kosten und Datenschutz regelt der jeweilige Anbieter. Hetzner beschreibt beides in seiner [Dokumentation](https://docs.hetzner.com/ai/inference-api/data-protection/). Bei welchem Anbieter ein Vorschlag entstanden ist, steht im Ereignisprotokoll des Dokuments. Zum Abschalten entferne den Haken bei **Neue Dokumente von dieser KI einordnen lassen**.
 
-**Tokenverbrauch:** Die Dashboard-Kachel **KI und Agenten** zeigt, ob gerade eine Anfrage läuft und wie viele Tokens die KI heute und in den letzten 30 Tagen gebraucht hat. Gezählt wird, was die KI mit jeder Antwort selbst meldet, Papermind schätzt nichts. Abgebrochene Anfragen fehlen, für die Kosten zählt die Abrechnung des Anbieters. Ein getrennt eingerichteter KI-Dienst wird nicht erfasst.
+**Tokenverbrauch:** Die Dashboard-Kachel **Anfragen gesendet** zeigt die verwendeten Modelle, den letzten Zugriff und wie viele Tokens die KI heute und in den letzten 30 Tagen gebraucht hat. Gezählt wird, was die KI mit jeder Antwort selbst meldet, Papermind schätzt nichts. Abgebrochene Anfragen fehlen, für die Kosten zählt die Abrechnung des Anbieters. Ein getrennt eingerichteter KI-Dienst wird nicht erfasst.
 
 Unter der Verbindung stellst du die Wartezeit für eine Anfrage ein. Der Regler erlaubt 1 bis 18 Minuten, voreingestellt sind 8 Minuten. Bei langsamer KI oder großen Dokumenten empfiehlt sich ein höherer Wert.
 
@@ -132,7 +139,7 @@ Für die **PDF/A-Archivierung** erzeugt und prüft ein separater Dienst bei Beda
 
 ### Lokale Agenten anbinden
 
-Ein angebundener Agent stellt selbst Anfragen an Papermind: Er sucht Dokumente, ruft ihre Angaben ab und liest mit deiner Erlaubnis ihren Text. Bei der [KI](#ki-und-langzeitarchivierung) ist es umgekehrt, dort fragt Papermind. Wie viele Tokens ein Agent verbraucht, erfährt Papermind nicht. Das Dashboard zeigt deshalb die Zahl seiner Anfragen.
+Ein angebundener Agent stellt selbst Anfragen an Papermind: Er sucht Dokumente, ruft ihre Angaben ab und liest mit deiner Erlaubnis ihren Text. Bei der [KI](#ki-und-langzeitarchivierung) ist es umgekehrt, dort fragt Papermind. Wie viele Tokens ein Agent verbraucht, erfährt Papermind nicht. Auch sein Modell nennt er nicht. Die Dashboard-Kachel **Anfragen erhalten** zeigt deshalb die Zahl seiner Anfragen und den letzten Zugriff.
 
 Die Grafik unter **Einstellungen → Agenten** zeigt den letzten erfolgreichen MCP-Kontakt und die Anzahl der erfolgreichen Anfragen der letzten 24 Stunden pro Zugang. Die Anzeige aktualisiert sich alle vier Sekunden, solange die Seite sichtbar ist. Grün kennzeichnet eine gerade laufende Anfrage, Türkis einen erfolgreichen Kontakt in den letzten fünf Minuten. Bei längeren Pausen markiert eine gestrichelte violette Linie den zuletzt aktiven Zugang. Kurze Anfragen können zwischen zwei Aktualisierungen enden. Der Kontaktverlauf beginnt nach einem Schlüsselwechsel neu.
 
@@ -259,6 +266,8 @@ Dienst mit `systemctl status papermind.service` prüfen. Programm unter /opt/pap
 - **Entfernen:** Den LXC löschen. Damit verschwinden auch das Archiv und alle Originale darin. Vorher benötigte Dokumente exportieren und den Export prüfen.
 
 ## Dashboard
+
+Mit **Anpassen** richtest du das Dashboard ein: Kacheln ziehen, mit **−** entfernen, mit **Kachel hinzufügen** zurückholen und unten in der Kachel die Größe wählen. Größere Kacheln zeigen mehr, wie Widgets auf dem iPhone. Dieselbe Auswahl steht unter **Einstellungen → Dashboard**. Die Anordnung wird im Archiv gespeichert und gilt auf allen Geräten.
 
 Die Kachel **Aufgaben** sammelt, was auf dich wartet: Dokumente zur Prüfung, Blätter zum Zuordnen, Fehler, Updates und Hinweise zur Sicherung. Aufgeklappt führt ein Klick auf eine Aufgabe direkt dorthin. Die Berichte darunter zeigen das Wichtigste, alles Genaue steht unter **Details**. Das kleine **i** an jeder Kachel erklärt sie in einfachen Worten. Unter **Sicherheit** führen Links zu Anleitungen für die automatische Prüfung, das Notfallpaket und PDF/A.
 

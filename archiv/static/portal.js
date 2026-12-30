@@ -883,10 +883,95 @@ if(blankForm)handle(blankForm,"submit",async()=>{
     byId("blankStatus").textContent="Gespeichert.";
   }finally{button.disabled=false}
 });
+const copyForm=byId("copyForm");
+let tiles=null;
+async function saveTiles(chosen){
+  byId("tileStatus").textContent="";
+  drawTiles(await api("/api/layout","PUT",{tiles:chosen}));
+  byId("tileStatus").textContent="Gespeichert.";
+}
+async function loadTiles(){byId("tileStatus").textContent="";drawTiles(await api("/api/layout"))}
+function drawTiles(report){
+  tiles=report;
+  const list=byId("tileList"),focused=document.activeElement?.dataset.tileControl;
+  list.replaceChildren();
+  const shown=tiles.tiles.map(t=>t.key);
+  const rows=[...shown.map(key=>tiles.available.find(t=>t.key===key)),...tiles.available.filter(t=>!shown.includes(t.key))];
+  const control=(element,key,name)=>{element.dataset.tileControl=key+"/"+name;return element};
+  for(const tile of rows){
+    const place=shown.indexOf(tile.key),on=place>=0;
+    const row=node(list,"div");row.className="account tileChoice";
+    const label=node(row,"label");label.className="check";
+    const box=control(node(label,"input"),tile.key,"on");box.type="checkbox";box.checked=on;
+    label.append(" "+tile.name);
+    handle(box,"change",()=>saveTiles(box.checked?[...tiles.tiles,{key:tile.key,size:tile.size}]:tiles.tiles.filter(t=>t.key!==tile.key)));
+    const size=control(node(row,"select"),tile.key,"size");
+    size.setAttribute("aria-label","Größe von "+tile.name);
+    for(const s of tile.sizes)size.add(new Option(tiles.sizes[s],s));
+    size.value=on?tiles.tiles[place].size:tile.size;size.disabled=!on;
+    handle(size,"change",()=>saveTiles(tiles.tiles.map(t=>t.key===tile.key?{...t,size:size.value}:t)));
+    const moves=node(row,"div");moves.className="inline";
+    for(const [step,sign,text] of [[-1,"↑","nach vorn"],[1,"↓","nach hinten"]]){
+      const button=control(node(moves,"button",sign),tile.key,step);button.type="button";
+      button.setAttribute("aria-label",tile.name+" "+text);
+      button.disabled=!on||place+step<0||place+step>=shown.length;
+      handle(button,"click",()=>{
+        const next=[...tiles.tiles];next.splice(place+step,0,...next.splice(place,1));
+        return saveTiles(next);
+      });
+    }
+  }
+  if(focused)list.querySelector('[data-tile-control="'+focused+'"]')?.focus({preventScroll:true});
+}
+async function loadCopies(){byId("copyStatus").textContent="";drawCopies(await api("/portal/copies"))}
+function drawCopies({items}){
+  const list=byId("copyList");
+  list.replaceChildren();
+  if(!items.length)node(list,"p","Noch kein Stand gesichert.").className="account";
+  for(const item of items){
+    const row=node(list,"div");row.className="account copyRow";
+    const about=node(row,"div");
+    node(about,"strong",item.name);
+    node(about,"small",new Date(item.at*1000).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"})+" Uhr"+(item.automatic?" · automatisch gesichert":""));
+    const tools=node(row,"div");tools.className="inline";
+    handle(node(tools,"button","Wiederherstellen"),"click",async()=>{
+      if(!confirm("Alle Einstellungen auf den Stand „"+item.name+"“ zurücksetzen? Der jetzige Stand wird vorher automatisch gesichert."))return;
+      await restored(await api("/portal/copies/"+item.id+"/restore","POST"));
+    });
+    const link=node(tools,"a","Als Datei speichern");link.className="button";link.href="/portal/copies/"+item.id+"/file";link.download="";
+    handle(node(tools,"button","Löschen"),"click",async()=>{
+      if(confirm("Den gesicherten Stand „"+item.name+"“ löschen?"))drawCopies(await api("/portal/copies/"+item.id,"DELETE"));
+    });
+  }
+}
+async function restored({notes}){
+  await loadCopies();
+  byId("copyStatus").textContent=["Wiederhergestellt.",...notes].join(" ");
+}
+if(copyForm){
+  handle(byId("tileDefault"),"click",()=>saveTiles(tiles.standard));
+  handle(copyForm,"submit",async()=>{
+    drawCopies(await api("/portal/copies","POST",{name:copyForm.elements.name.value}));
+    copyForm.reset();
+    byId("copyStatus").textContent="Gesichert.";
+  });
+  handle(byId("copyFile"),"click",()=>byId("copyInput").click());
+  byId("copyInput").onchange=async e=>{
+    const [file]=e.target.files;
+    e.target.value="";
+    if(!file)return;
+    try{
+      let body;
+      try{body=JSON.parse(await file.text())}catch{throw failure("Das ist keine gesicherte Einstellung von Papermind, oder die Datei ist beschädigt.")}
+      if(!confirm("Alle Einstellungen durch den Stand aus „"+file.name+"“ ersetzen? Der jetzige Stand wird vorher automatisch gesichert."))return;
+      await restored(await api("/portal/copies/file","POST",body));
+    }catch(err){describe(byId("notice"),err.message,err.technical)}
+  };
+}
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",blankForm&&"blankView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -901,6 +986,8 @@ async function navigate(){
   else clearKey();
   if(target==="localAI")await Promise.all([loadAI(),loadAIService()]);
   if(target==="mail")await listMail();
+  if(target==="dashboardView")await loadTiles();
+  if(target==="copiesView")await loadCopies();
   if(target==="rightsView")await load();
 }
 window.onhashchange=()=>navigate().catch(e=>describe(byId("notice"),e.message,e.technical));

@@ -66,6 +66,7 @@ def sandbox(
     decisions=None,
     unpack=False,
     compose=False,
+    inspect=0,
     heartbeat=None,
 ):
     work = work.resolve()
@@ -88,6 +89,8 @@ def sandbox(
         cmd.append("unpack")
     elif compose:
         cmd.append("compose")
+    elif inspect:
+        cmd.append("inspect")
     elif check:
         cmd.append("check")
     elif decisions is not None:
@@ -164,6 +167,8 @@ def sandbox(
     )
     try:
         fixed = 25 if check else (90 if decisions is not None else (300 if unpack else None))
+        # One look at a page may take ten seconds.
+        fixed = 30 + 11 * inspect if inspect else fixed
         wait_for_job(proc, work, fixed, heartbeat)
     except BaseException as exc:
         try:

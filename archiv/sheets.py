@@ -497,13 +497,22 @@ def original_page(page):
 
 
 def turned(db, doc, version, page, automatic):
-    """How far the owner has turned this sheet, measured from the original. None if not at all."""
+    """How far the owner has turned this sheet, measured from the original. None if not at all.
+
+    The working copy of a picture already contains what the recognition has applied.
+    """
+    known = db.execute(
+        "SELECT turn FROM page_edits WHERE doc=? AND page=? AND turn IS NOT NULL",
+        (doc, original_page(page)),
+    ).fetchone()
+    if known and automatic:
+        return known[0]
     row = db.execute(
         "SELECT value FROM settings WHERE key=?",
         (f"rotation:{doc}:{version}:preview-{page['number']}",),
     ).fetchone()
     if not row:
-        return None
+        return 0 if known else None
     m = re.search(r"automatisch um (\d+)° gedreht", page["source"]) if automatic else None
     return (int(row[0]) + (int(m[1]) if m else 0)) % 360
 
@@ -521,7 +530,7 @@ def candidates(db, filed=False, first=0):
         AND d.ext IN ('.pdf','.jpg','.jpeg','.png','.tif','.tiff','.heic','.heif')
         AND (d.state='inbox' OR (? AND d.state='filed' AND d.imported>=? AND NOT EXISTS(
           SELECT 1 FROM events e WHERE e.doc=d.id AND e.actor='Nutzer'
-          AND e.action!='Vorschau gedreht')))
+          AND e.action NOT IN ('Vorschau gedreht','Seite gedreht'))))
         AND {SCANNED} ORDER BY d.id=? DESC,d.id DESC""",
         (filed, since, first),
     ).fetchall()

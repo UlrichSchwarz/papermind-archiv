@@ -16,6 +16,8 @@
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>
+<a href="/portal#dashboardView">Dashboard</a>
+<a href="/portal#copiesView">Sichern und Wiederherstellen</a>
 <a href="/portal#nameView">Name</a>
 <a href="/portal#passwordView">Mein Passwort</a>
 {% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
@@ -42,6 +44,22 @@
 <label>Angezeigter Name<input name="name" maxlength="40" placeholder="Papermind" autocomplete="off" value="{{ archive_name or '' }}"></label>
 <small>Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.</small>
 <footer><button class="primary">Speichern</button></footer></form></section>
+<section id="dashboardView" hidden>
+<h1>Dashboard</h1><p>Wähle aus, welche Kacheln das Dashboard zeigt und wie groß sie sind. Größere Kacheln zeigen mehr. Die Reihenfolge änderst du hier mit den Pfeilen oder auf dem Dashboard mit „Anpassen“.</p>
+<div class="box list" id="tileList"></div>
+<div class="inline"><a class="button" href="/#dashboard">Zum Dashboard</a><button type="button" id="tileDefault">Standard wiederherstellen</button></div>
+<p role="status" id="tileStatus"></p></section>
+<section id="copiesView" hidden>
+<h1>Sichern und Wiederherstellen</h1><p>Speichere alle Einstellungen und Ansichten als Stand. Du kannst jederzeit dorthin zurück oder den Stand als Datei auf ein anderes Papermind übertragen.</p>
+<form method="post" class="box editor" id="copyForm">
+<label>Name des Stands<input name="name" maxlength="60" required autocomplete="off" placeholder="z. B. Vor dem Umbau"></label>
+<footer><button class="primary">Jetzt sichern</button><button type="button" id="copyFile">Aus Datei wiederherstellen</button><input type="file" id="copyInput" accept=".json,application/json" hidden></footer>
+<p role="status" id="copyStatus"></p></form>
+<div class="box list" id="copyList"></div>
+<div class="box"><h2>Was enthalten ist</h2>
+<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
+<h2>Was fehlt</h2>
+<p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben und der Scannerordner. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
 <section id="blankView" hidden>
 <h1>Leere Seiten</h1><p>Leere Seiten erkennen und weglassen</p>
 <form method="post" class="box editor" id="blankForm">

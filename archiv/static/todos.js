@@ -1,9 +1,10 @@
 "use strict";
 // What waits for the owner. Each source reports its own open points, null means not known yet.
 const todoSources = {documents: null, sheets: null, updates: null, backup: null, security: null, care: null};
-const todoHidden = new Set((() => {
+// Up to 0.33, only this browser knew what the owner had marked as settled.
+const todoHidden = new Set(JSON.parse(document.getElementById("metrics").dataset.layout).done.concat((() => {
   try { return JSON.parse(localStorage.getItem("papermind-todos-hidden")) || []; } catch { return []; }
-})());
+})()));
 let todoShown = "", todoSheets = "";
 
 function setTodos(source, list) {
@@ -12,7 +13,9 @@ function setTodos(source, list) {
 }
 function hideTodo(id, hide) {
   todoHidden[hide ? "add" : "delete"](id);
-  try { localStorage.setItem("papermind-todos-hidden", JSON.stringify([...todoHidden])); } catch { /* Only for this visit. */ }
+  api("/api/layout/done", "PUT", {done: [...todoHidden]}).then(() => {
+    try { localStorage.removeItem("papermind-todos-hidden"); } catch { /* It was never used here. */ }
+  }).catch(error => notice(error.message, error.technical));
   drawTodos();
   operationsStatus();
 }
@@ -38,12 +41,14 @@ function drawTodos() {
     '<li' + (todo.alarm ? ' class="alarm"' : "") + '><button type="button" class="todo" data-todo="' + i + '"><strong>' + esc(todo.title) + "</strong><small>" +
     esc(todoPlaces[todo.action]) + "</small></button>" +
     (todo.hide ? '<button type="button" data-hide="' + i + '" aria-label="' + esc(todo.title) + ' als erledigt markieren">Erledigt</button>' : "") + "</li>").join("");
+  fill("todoMini", open.slice(0, 8).map((todo, i) => '<button type="button" class="tileLine ' + (i < 2 ? "" : i < 5 ? "l" : "w") + '" data-todo="' + i + '" data-keep="' + esc(todo.title) + '"><span>' +
+    esc(todo.title) + "</span><strong>›</strong></button>").join(""));
   $("todoEmpty").hidden = !!open.length;
   $("todoEmpty").textContent = waiting ? "Wird geprüft …" : "Alles erledigt. Nichts zu tun.";
   $("todoHidden").hidden = !hidden.length;
   $("todoHidden").textContent = hidden.length + " erledigt · wieder anzeigen";
   $("todoHidden").onclick = () => hidden.forEach(todo => hideTodo(todo.hide, false));
-  for (const button of $("todoList").querySelectorAll("[data-todo]"))
+  for (const button of document.querySelectorAll(":is(#todoList,#todoMini) [data-todo]"))
     button.onclick = () => todoActions[open[button.dataset.todo].action]();
   for (const button of $("todoList").querySelectorAll("[data-hide]"))
     button.onclick = () => hideTodo(open[button.dataset.hide].hide, true);
@@ -73,7 +78,10 @@ function documentTodos(s, load) {
   setTodos("documents", list);
   sheetTodos(s);
 }
-todoActions.disk = () => $("numbers").scrollIntoView({block: "start"});
+todoActions.disk = () => {
+  if (!tileOf("load").hidden) tileOf("load").scrollIntoView({block: "center"});
+  else notice("Auf dem Server ist weniger als ein Zehntel des Speicherplatzes frei. Mehr zeigt die Kachel „Auslastung“.");
+};
 async function sheetTodos(s) {
   const stand = [s.total, s.filed, s.errors].join();
   // Comparing takes a moment, so it runs once for each change and not during the text recognition.
@@ -145,6 +153,7 @@ function backupGuide(box) {
     $("backupNote").textContent = "Von Papermind nicht geprüft";
   }
   const stand = done ? "done" : "guide" + backupHost;
+  moreRows("backupMore", [["Meldung vom Server", "Keine"], ["Sicherung", done ? "Von dir bestätigt" : "Nicht bestätigt"], ["Anleitungen", "Proxmox, Raspberry Pi, Docker", "l"]]);
   // Drawn once, so that opened details stay open.
   if (target.firstElementChild?.dataset.guide === stand) return;
   const [name, steps, more] = backupHosts[backupHost] || [];
@@ -216,6 +225,7 @@ function dockerUpdates(u, current, version, stamp, line) {
   $("updateNote").textContent = available ? "v" + available + " ist verfügbar" : busy ? "Suche läuft" :
     u.error ? "Suche prüfen" : u.pending ? "Neue Version noch nicht bereit" : u.checked ? "Aktuell" : "Noch nicht gesucht";
   updateTodos([], available);
+  moreRows("updateMore", [["Letzte Suche", u.checked ? stamp(u.checked) : "Noch nie"], available ? ["Bereit", "v" + available] : null, ["Installation", "Mit Docker von Hand", "l"], ["Neu in dieser Version", releaseNotes[current] || "–", "l long"]]);
   clearTimeout(updateTimer);
   if (busy) updateTimer = setTimeout(operationsStatus, 3000);
   const target = $("updateDetails"), stand = JSON.stringify([available, busy, u.checked, u.error, u.pending]);

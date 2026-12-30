@@ -671,6 +671,10 @@ def test_small_preview(store):
         db.execute(
             "INSERT INTO files VALUES (?,'preview-1',0,'ableitungen/preview.jpg','x',1)", (doc,)
         )
+        db.execute(
+            "INSERT INTO pages(doc,version,number,text,source,warning) VALUES (?,0,1,'','','')",
+            (doc,),
+        )
     admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
     url = f"/api/documents/{doc}/file/preview-1"
     large, small = admin.get(url), admin.get(url + "?small=true")

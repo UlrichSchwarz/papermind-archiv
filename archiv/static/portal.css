@@ -135,3 +135,19 @@ body.portal{overflow:auto;height:auto}
 }
 #agentNetwork{container:agentPanel / inline-size}
 #agentHint{margin-bottom:16px}
+
+.portal .tileChoice{grid-template-columns:minmax(0,1fr) 160px auto;padding:9px 0}
+.portal .tileChoice label{color:var(--type)}
+.portal .tileChoice input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0 6px 0 0;vertical-align:-3px}
+.portal .tileChoice select{margin:0}
+.portal .copyRow{grid-template-columns:minmax(0,1fr) auto}
+.portal .copyRow small{display:block}
+.portal .copyRow .inline{flex-wrap:wrap;gap:8px}
+.portal #tileStatus,.portal #copyStatus{color:var(--green)}
+.portal :is(#tileStatus,#copyStatus):empty{display:none}
+@media(max-width:740px){
+.portal .tileChoice{grid-template-columns:minmax(0,1fr) auto}
+.portal .tileChoice label{grid-column:1/-1}
+.portal .copyRow{grid-template-columns:1fr}
+.portal .copyRow>:last-child{justify-self:start}
+}

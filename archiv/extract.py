@@ -119,6 +119,10 @@ def orientation(page):
     """Return the clockwise correction for the displayed page and whether to apply it."""
     scale = min(2.5, 2200 / max(page.rect.width, page.rect.height))
     pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), colorspace=pdf.csGRAY, alpha=False)
+    return direction(pix.tobytes("png"), round(72 * scale))
+
+
+def direction(image, dpi):
     try:
         result = subprocess.run(
             [
@@ -130,9 +134,9 @@ def orientation(page):
                 "--psm",
                 "0",
                 "--dpi",
-                str(round(72 * scale)),
+                str(dpi),
             ],
-            input=pix.tobytes("png"),
+            input=image,
             capture_output=True,
             timeout=10,
             check=False,
@@ -501,6 +505,18 @@ def heif_photo(src):
     return Path("photo.jpg")
 
 
+def inspect():
+    """Which of our own previews lie the wrong way? The search asks this, nothing is changed."""
+    found = {}
+    for path in sorted(Path(".").glob("look-*.jpg")):
+        with Image.open(path, formats=["JPEG"]) as image:
+            dpi = max(70, round(max(image.size) / 11.7))
+        turn, sure = direction(path.read_bytes(), dpi)
+        if turn:
+            found[path.stem.removeprefix("look-")] = [turn, sure]
+    Path("turned.json").write_text(json.dumps(found))
+
+
 # The owner has turned these pages. The recognition must not turn them back.
 UPRIGHT = "Papermind-Ausrichtung: "
 
@@ -539,6 +555,9 @@ def run():
     src = Path(sys.argv[1])
     if sys.argv[2:3] == ["compose"]:
         compose(src)
+        return
+    if sys.argv[2:3] == ["inspect"]:
+        inspect()
         return
     if src.suffix == ".eml":
         unpack = sys.argv[2:3] == ["unpack"]
@@ -624,11 +643,22 @@ def run():
             # Hidden text (type 3) comes from an earlier recognition, which a new one would discard.
             mixed.append(page.number + 1)
     current = src
+    # Corrections of the owner. They count from the pages of the original.
+    edits = Path("edits.json")
+    edits = json.loads(edits.read_text()) if edits.exists() else {"turns": {}, "hidden": []}
+    turns = {int(n): turn for n, turn in edits["turns"].items() if int(n) <= len(original)}
+    hidden = set(edits["hidden"])
+    if len(hidden & set(range(1, len(original) + 1))) == len(original):
+        hidden = set()
+    scans, mixed = ([n for n in numbers if n not in hidden] for numbers in (scans, mixed))
+    digital = [
+        n for n, turn in turns.items() if turn and n not in hidden and n not in scans + mixed
+    ]
     keywords = (original.metadata or {}).get("keywords") or ""
     upright = set(keywords[len(UPRIGHT) :].split(",")) if keywords.startswith(UPRIGHT) else set()
     rotations = {}
     turned = set()
-    if scans or mixed:
+    if scans or mixed or digital:
         # Normalize /Rotate before OCR so the rasterizer and text layer agree.
         with pdf.open(src) as aligned:
             changed = False
@@ -636,9 +666,17 @@ def run():
                 # Turning a page would leave fields and signatures behind. The original keeps them.
                 aligned.bake(annots=False)
                 changed = True
+            for number in digital:
+                page = aligned[number - 1]
+                rotations[number] = turns[number]
+                page.set_rotation((page.rotation + turns[number]) % 360)
+                changed = True
             for number in scans + mixed:
                 page = aligned[number - 1]
-                turn, sure = (0, False) if str(number) in upright else orientation(page)
+                if number in turns:
+                    turn, sure = turns[number], True
+                else:
+                    turn, sure = (0, False) if str(number) in upright else orientation(page)
                 if turn and not sure:
                     turned.add(number)
                 elif turn:
@@ -700,7 +738,7 @@ def run():
     doc = pdf.open(current)
     if len(doc) != len(original):
         raise ValueError("Abweichende Seitenzahl nach OCR.")
-    keep = list(range(len(doc)))
+    keep = [n for n in range(len(doc)) if n + 1 not in hidden]
     if len(doc) > 1 and sys.argv[2:] == ["scanner"] and not original.is_repaired:
         # Check the original raster too: OCR deskew may have clipped marginal notes.
         selected = [
@@ -735,7 +773,8 @@ def run():
             raise ValueError("Zu viel Text auf einer Seite.")
         source = "OCR" if number in scans else ("Digital + OCR" if number in mixed else "Digital")
         if number in rotations:
-            source += f" · automatisch um {rotations[number]}° gedreht"
+            by = "von Hand" if number in turns else "automatisch"
+            source += f" · {by} um {rotations[number]}° gedreht"
         if len(keep) != len(doc):
             source += f" · Originalseite {number} von {len(doc)}"
             source += removed_note(n + 1 for n in range(len(doc)) if n not in keep)

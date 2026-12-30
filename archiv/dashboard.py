@@ -1,4 +1,4 @@
-"""Authenticated aggregate archive metrics. Never return event details or file names."""
+"""Aggregate archive metrics for the owner. Event details and file names stay out."""
 
 import os
 import shutil
@@ -92,9 +92,26 @@ def dashboard(store, probe, category, before):
         stats["types"] = [
             tuple(r)
             for r in db.execute(
-                "select kind,count(*) from documents where id not in (select doc from trash) group by kind collate nocase order by 2 desc,1 limit 6"
+                "select kind,count(*) from documents where id not in (select doc from trash) group by kind collate nocase order by 2 desc,1 limit 8"
             )
         ]
+        gone = "SELECT doc FROM trash"
+        stats["top_tags"] = [
+            tuple(r)
+            for r in db.execute(
+                f"""SELECT tag,count(*) FROM document_tags WHERE doc NOT IN ({gone})
+                GROUP BY tag ORDER BY 2 DESC,1 LIMIT 8"""
+            )
+        ]
+        shown = found["pairs"][:6]
+        titles = dict(
+            db.execute(
+                f"""SELECT id,title FROM documents
+                WHERE id IN ({",".join("?" for _ in shown for _ in "ab")})""",
+                [doc for pair in shown for doc in pair],
+            ).fetchall()
+        )
+        stats["twin_pairs"] = [(a, b, titles.get(a, ""), titles.get(b, "")) for a, b in shown]
         where = {
             "error": "action in ('Fehler','Verwaistes Original')",
             "user": "actor='Nutzer'",

@@ -14,7 +14,7 @@ NOTICE = "Mögliche Dublette"
 # The same invoice number of one sender, but another page. It could be a corrected bill.
 KNOWN = "Rechnungsnummer schon vorhanden"
 # A higher number compares the whole archive again.
-METHOD = 2
+METHOD = 3
 # Below this, photos and separator sheets would look the same.
 MIN_TOKENS = 6
 MAX_TEXT = 200_000
@@ -270,16 +270,21 @@ def check_next(archive):
             archive.progress.rest("twins")
             return False
         doc, version = row
-        pages, pictures = readings(db, doc, version), previews(archive, db, doc, version)
     with archive.progress.document("twins", doc, "compare"):
-        found = search(archive, doc, version, pages, pictures)
+        check(archive, doc, version)
+    return True
+
+
+def check(archive, doc, version):
+    with archive.connect() as db:
+        pages, pictures = readings(db, doc, version), previews(archive, db, doc, version)
+    found = search(archive, doc, version, pages, pictures)
     with archive.connect(True) as db:
         now = db.execute("SELECT version FROM documents WHERE id=?", (doc,)).fetchone()
         if now and now[0] == version:
             before = partners(db, doc)
             remember(db, doc, version, found)
             settle(db, {doc, *before, *found})
-    return True
 
 
 def keep(db, a, b):

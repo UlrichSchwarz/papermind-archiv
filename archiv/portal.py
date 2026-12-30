@@ -7,10 +7,11 @@ from typing import Annotated, Literal
 from argon2.exceptions import VerificationError
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import local_ai, mail, refile, scanner, twins
+from . import copies, local_ai, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
@@ -404,6 +405,55 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 ]
                 event(db, None, "Leerseiten-Erkennung geändert", ", ".join(state), "Nutzer")
         return item
+
+    @app.get("/portal/copies")
+    def list_copies():
+        with store.connect() as db:
+            return {"items": copies.listed(db)}
+
+    @app.post("/portal/copies")
+    def add_copy(item: copies.Name):
+        with store.connect(True) as db:
+            copies.add(db, item.name)
+        return list_copies()
+
+    @app.delete("/portal/copies/{copy}")
+    def remove_copy(copy: int):
+        with store.connect(True) as db:
+            copies.remove(db, copy)
+        return list_copies()
+
+    @app.get("/portal/copies/{copy}/file")
+    def download_copy(copy: int):
+        with store.connect() as db:
+            name, body = copies.body(db, copy)
+        return Response(
+            body,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="{copies.file_name(name)}.json"'
+            },
+        )
+
+    @app.post("/portal/copies/{copy}/restore")
+    def restore_copy(copy: int):
+        with store.connect(True) as db:
+            name, body = copies.body(db, copy)
+            result = copies.restore(db, copies.parse(body), name)
+        assistant.changed()
+        return result
+
+    @app.post("/portal/copies/file")
+    async def restore_file(request: Request):
+        text = await request.body()
+
+        def restore():
+            with store.connect(True) as db:
+                return copies.restore(db, copies.parse(text), "Aus einer Datei")
+
+        result = await run_in_threadpool(restore)
+        assistant.changed()
+        return result
 
     @app.get("/portal/scanner")
     def scanner_status():

@@ -80,6 +80,9 @@ function helpBox({title, what, step}) {
 }
 // Few plain words first. The explanation is in the details, which stay open across refreshes.
 function explainPanel(target, problems, technical, brief = "") {
+  // What the tile itself shows as soon as it is larger.
+  const tile = {backupDetails: "backupMore", updateDetails: "updateMore"}[target.id];
+  if (tile) fill(tile, problems.slice(0, 2).map(({title}) => '<p class="attention">' + esc(title) + "</p>").join("") + brief);
   const open = target.querySelector(":scope > details")?.open;
   target.innerHTML = problems.map(({title, step}) => helpBox({title, step})).join("")+brief+
     '<details'+(open?" open":"")+'><summary>Details</summary>'+
@@ -486,9 +489,28 @@ function evidence(text) {
   );
 }
 function turnButtons() {
-  return '<div class="inline turns" role="group" aria-label="Vorschau drehen">' +
+  return '<div class="inline turns" role="group" aria-label="Seite drehen">' +
     '<button type="button" data-turn="-90" title="90° nach links drehen" aria-label="90° nach links drehen">↶</button>' +
-    '<button type="button" data-turn="90" title="90° nach rechts drehen" aria-label="90° nach rechts drehen">↷</button></div>';
+    '<button type="button" data-turn="90" title="90° nach rechts drehen" aria-label="90° nach rechts drehen">↷</button><span class="turnState" role="status"></span></div>';
+}
+function turnSaved(state, item, outdated) {
+  state.textContent = "Dauerhaft gespeichert. ";
+  if (!outdated) return;
+  const read = document.createElement("button");
+  read.type = "button";
+  read.className = "link";
+  read.textContent = "Text neu lesen";
+  read.title = "Liest den Text aus der gedrehten Seite";
+  read.onclick = async () => {
+    read.disabled = true;
+    try {
+      await api(base(item.id)+"/retry","POST");
+      state.textContent = "Gespeichert. Der Text wird neu gelesen.";
+    } catch (error) {
+      state.textContent = error.message;
+    }
+  };
+  state.append(read);
 }
 function bindTurns(container, item, number) {
   const controls = container.querySelector(".turns");
@@ -498,13 +520,14 @@ function bindTurns(container, item, number) {
     buttons.forEach(b=>b.disabled=true);
     const url = base(item.id)+"/file/preview-"+number;
     try {
-      const {angle} = await api(base(item.id)+"/pages/"+number+"/rotate","POST",{
+      const {angle, outdated} = await api(base(item.id)+"/pages/"+number+"/rotate","POST",{
         version:item.version, degrees:Number(button.dataset.turn)
       });
       for (const img of document.images) {
         if (img.getAttribute("src")?.split("?")[0] === url)
           img.src = url+"?rotation="+angle;
       }
+      turnSaved(controls.querySelector(".turnState"), item, outdated);
       if (container === viewer && entry.id === item.id && sheet === number) enlarge(1);
     } catch (error) {
       if (viewer.open) $("galleryMessage").textContent = error.message;
@@ -913,6 +936,7 @@ function editForm(d) {
     '<div id="invoice">' + field("amount") + "</div>" +
     "</div>" +
     (d.job === "done" ? kindButton() : "") +
+    (d.job === "done" && catalog?.ask.ready ? '<div class="askAI"><button type="button" id="askAI" class="link">Leere Felder von der KI ausfüllen lassen</button><small id="askState" role="status"></small></div>' : "") +
     '<details id="moreFields"><summary>Weitere Angaben<small id="moreFilled"></small></summary>' +
     (d.summary || !d.description
       ? "<label>Zusammenfassung" + origin(d.summary_source) +
@@ -1014,6 +1038,43 @@ function bindEditor(d) {
   };
   f.elements.kind.oninput();
   if (d.job === "done") bindKind(d, f);
+  if ($("askAI")) $("askAI").onclick = async () => {
+    const button = $("askAI"), state = $("askState");
+    button.disabled = true;
+    state.textContent = "Die KI" + (catalog.ask.place ? " bei " + catalog.ask.place : "") + " liest das Dokument. Das kann einige Minuten dauern.";
+    try {
+      const {fields, tags: found} = await api(base(d.id) + "/ask", "POST");
+      // Another document may be open by now.
+      if (!f.isConnected) return;
+      const added = [];
+      for (const [name, value] of Object.entries(fields)) {
+        const input = f.elements.namedItem(name);
+        if (!input || input.value.trim()) continue;
+        input.value = value;
+        added.push(names[name]);
+      }
+      if (!chosen.size && found.length) {
+        found.forEach(t => chosen.add(t));
+        added.push("Tags");
+      }
+      f.elements.kind.oninput();
+      draw();
+      if (added.length) editing = unsaved = true;
+      state.textContent = added.length ? "Ausgefüllt: " + added.join(", ") + ". Bitte prüfen und speichern." : "Die KI hat nichts gefunden, was noch fehlt und im Text belegt ist.";
+      if (fields.title && fields.title !== f.elements.title.value) {
+        const take = document.createElement("button");
+        take.type = "button";
+        take.className = "link";
+        take.textContent = "Titel übernehmen: " + fields.title;
+        take.onclick = () => { f.elements.title.value = fields.title; editing = unsaved = true; take.remove(); };
+        state.append(" ", take);
+      }
+    } catch (error) {
+      if (f.isConnected) state.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
   f.oninput = () => {
     editing = unsaved = true;
     filled();
@@ -1375,7 +1436,7 @@ function reasonLabel(reason) {
     lock:"Schreibschutz",files:"Dateiprüfsummen",docs:"Originale",chain:"Ereigniskette",
     inventory:"Signierter Bestand",ok:"Bestanden"})[reason] || "Prüfdienst";
 }
-const monitors = [...document.querySelectorAll("#operations .monitor")];
+const monitors = [...document.querySelectorAll("#grid .monitor")];
 for(const trigger of monitors) {
   const panel=$(trigger.getAttribute("aria-controls"));
   const close=document.createElement("button");
@@ -1410,6 +1471,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.34.0":"Das Dashboard gehört jetzt dir: Mit „Anpassen“ verschiebst, entfernst und vergrößerst du Kacheln, größere zeigen mehr. Unter „Suchläufe“ findest und korrigierst du Dubletten, fehlerhafte Dokumente, verdrehte und leere Seiten. Drehungen bleiben dauerhaft gespeichert. Die KI sucht jetzt auch Absender, Datum, Nummer und Beträge, wenn sie fehlen. Alle Einstellungen und Ansichten kannst du sichern und wiederherstellen.",
   "0.33.0":"In den KI-Einstellungen kannst du erlauben, dass Papermind auch Dokumente ablegt, bei denen nur der Typ nicht im Text steht. Sie bekommen das Tag „Typ ungeprüft“, damit du sie später leicht findest. Dokumente mit einer Seite ohne lesbaren Text enden bei erneuter Erkennung nicht mehr mit einem Fehler.",
   "0.32.0":"Im Eingang kannst du die KI noch einmal fragen, wenn der bisherige Vorschlag von einer anderen KI stammt und nicht zum Text passte. Klare Fälle legt Papermind danach selbst ab. Außerdem zählen zusammengesetzte Wörter wie Mietvertrag jetzt als Beleg für den Dokumenttyp.",
   "0.31.2":"Die Updatesuche sagt jetzt auch Bescheid, wenn eine Version auf GitHub eingetragen ist, aber noch den alten Stand enthält. Dauert die Suche bei viel Arbeit länger, wartet „Updates“ auf das Ergebnis. Neue Versionen erscheinen auf GitHub von selbst, sobald alle Tests bestanden sind.",
@@ -1535,6 +1597,7 @@ function renderOperations(result){
     $("backupTitle").textContent=absent;
     $("backupNote").textContent=result?"Sicherung einrichten":"Server nicht erreichbar";
     if(result)backupGuide(backup);
+    if(result&&!own)moreRows("updateMore",[["Installation","Von Hand"],["Neu in dieser Version",releaseNotes[current]||"–","l long"]]);
     else explainPanel($("backupDetails"),[noReport],"");
     if(own)return;
     $("updateNote").textContent=result?"Von Hand aktualisieren":absent;
@@ -1613,7 +1676,7 @@ function renderOperations(result){
     (drillLate?'<p class="attention">Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.</p>':"")+
     (drill?.state==="ok"?'<small>Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.</small>':"")+
     '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf,
-    line("Letzte Sicherung",daily?stamp(daily.at):"Keine",overdue)+
+    line("Letzte Sicherung",daily?stamp(daily.at):"Keine",overdue)+(daily?'<div class="l onlyTile">'+line("Größe",sizeGiB(daily.size))+line("Kopien",decimal(daily.count))+'</div>':"")+
     line("Wiederherstellung getestet",lastGood?stamp(lastGood):"Noch nie",drillLate));
   if(own)return;
   update.dataset.state=!known?"stale":failed?"alarm":!host.update_timer?"stale":host.queued?"pending":"ok";
@@ -1641,7 +1704,7 @@ function renderOperations(result){
     (history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state],
       ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>Noch keine automatischen Installationen.</small>")+
     "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf,
-    line("Automatische Updates",on(host.update_timer),!host.update_timer));
+    line("Automatische Updates",on(host.update_timer),!host.update_timer)+(notes?'<p class="l">'+esc(notes)+'</p>':""));
 }
 // Installations made with install.sh. A click only leaves a request, the server does the rest.
 let updateWish=null, updateSeen=null, updateLost=null;
@@ -1695,6 +1758,7 @@ function renderUpdates(u,current,version,stamp,line){
     (u.history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state]||"Unbekannt",
       ["rolled-back","install-failed","stopped"].includes(r.state))).join("")||"<small>Noch keine Aktualisierungen.</small>")+
     "<small>Papermind fragt einmal täglich bei GitHub nach einer neuen Version. Vor der Installation sichert es Programm und Datenbank. Startet die neue Version nicht, kommt die vorherige zurück.</small>");
+  moreRows("updateMore",[["Letzte Suche",u.checked?stamp(u.checked):"Noch nie"],["Letztes Update",last?"v"+last.version:"–"],["Neu in dieser Version",releaseNotes[current]||"–","l long"]]);
   const offer=document.createElement("div");
   offer.className="updateOffer";
   const text=document.createElement("p");
@@ -1776,6 +1840,10 @@ async function securityStatus() {
     metric("Originale geschützt",s.locked)+metric("Verkettete Ereignisse",s.events);
   $("dualStatus").textContent=s.help ? "Ansehen" : {ok:"Dokumente unverändert",pending:"Einen Moment"}[s.state] || "Freiwillige Prüfung";
   if(none)securityGuide();
+  moreRows("securityMore",none?[["Automatische Prüfung","Keine"],["Eigene Prüfung",todoHidden.has("check")?"Eingerichtet":"Nicht bestätigt"],["Anleitung","Kachel anklicken","l"]]:
+    [["Dokumente",s.help?"Bitte ansehen":s.state==="ok"?"Unverändert":"Werden geprüft"],["Zuletzt geprüft",s.end?lastTime(s.end):"Ausstehend"],
+      ...[["Geprüfte Dokumente",s.total],["Geprüfte Dateien",s.files],["Originale geschützt",s.locked],["Verkettete Ereignisse",s.events]]
+        .map(([name,n])=>[name,Number.isInteger(n)?decimal(n):"–","l"])]);
   $("integrityDetail").textContent=s.end ? "Stand "+securityTime(s.end)+" · "+
     (s.anchored?"TrueNAS-Snapshot geschützt":s.ok?"TrueNAS-Bestätigung ausstehend":reasonLabel(s.reason)) : "Keine bestätigten Daten";
   if(s.end)$("integrityDetail").append(s.dual_verified ? " · Ed25519 und ML-DSA-65 gültig" : " · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");
@@ -1859,40 +1927,6 @@ $("dashPause").onclick=()=>{
   if(!paused)dashboard();
 };
 $("dashReload").onclick=()=>{securityStatus();dashboard()};
-$("numbers").onclick=e=>{
-  const button=e.target.closest("[data-kind]");
-  if(!button)return;
-  if(button.dataset.kind)openList("Dokumenttyp",{kind:button.dataset.kind});
-  else openList("Ohne Dokumenttyp",{focus:"untyped"});
-};
-
-function drawAI(ai,agents){
-  const known=t=>t.requests>t.silent;
-  const tokens=t=>known(t)||!t.requests?decimal(t.prompt+t.completion):"–";
-  const requests=n=>plural(n,"Anfrage","Anfragen");
-  const info=t=>requests(t.requests)+(known(t)?" · "+decimal(t.prompt)+" gesendet, "+decimal(t.completion)+" erhalten":"")+
-    (t.silent?" · "+decimal(t.silent)+" ohne Angabe zu Tokens":"");
-  const set=(id,state,text,note)=>{$(id+"State").dataset.state=state;$(id+"State").textContent=text;$(id+"Note").textContent=note};
-  const where=ai.model+(ai.place?" · online bei "+ai.place:"");
-  if(ai.current)set("ai","running","Anfrage läuft","D-"+ai.current.doc+" · seit "+ai.current.seconds+" Sek. · "+where);
-  else if(!ai.active)set("ai","off","Nicht eingeschaltet","Einrichten unter Einstellungen → KI");
-  else if(ai.paused)set("ai","off","Pausiert für Update",where);
-  else if(ai.error)set("ai","error","Es gibt ein Problem",ai.error);
-  else set("ai","ok","Bereit",where+(ai.answered?" · letzte Antwort "+new Date(ai.answered*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):""));
-  $("aiToday").textContent=tokens(ai.today);
-  $("aiTodayInfo").textContent=info(ai.today);
-  $("aiMonth").textContent=tokens(ai.month);
-  $("aiMonthInfo").textContent=info(ai.month);
-  $("aiModels").innerHTML=ai.models.length<2?"":ai.models.map(m=>'<div class="aiLine"><span>'+esc(m.model+(m.place?" · "+m.place:""))+'</span><strong>'+tokens(m)+'</strong></div>').join("");
-  const items=agents.items, running=items.reduce((n,a)=>n+a.running,0), calls=items.reduce((n,a)=>n+a.calls,0);
-  const recent=a=>!a.paused&&a.last&&agents.now-a.last<=300;
-  if(!items.length)set("agent","off","Kein Agent angebunden","Einrichten unter Einstellungen → Agenten");
-  else if(running)set("agent","running",running===1?"Anfrage läuft":decimal(running)+" Anfragen laufen",requests(calls)+" in 24 Stunden");
-  else set("agent",items.some(recent)?"ok":"off",items.some(recent)?"Kürzlich aktiv":"Gerade keine Anfrage",requests(calls)+" in 24 Stunden");
-  $("agentTokens").hidden=!items.length;
-  $("agentRows").innerHTML=items.map(a=>'<div class="aiLine"><span>'+esc(a.name)+'<small>'+(a.paused?"Pausiert":a.running?"Fragt gerade":a.last?
-    "Zuletzt "+new Date(a.last*1000).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"Noch kein Kontakt")+'</small></span><strong>'+requests(a.calls)+'</strong></div>').join("");
-}
 async function dashboard(){
   const n=++dashRequest;
   let r;
@@ -1907,10 +1941,11 @@ async function dashboard(){
   }
   if(n!==dashRequest || view!=="dashboard")return;
   const {stats:s,load:m}=r;
-  const b=r.batch?.applied ? null : r.batch;
   documentTodos(s,m);
   drawTwins(s);
-  drawAI(r.ai,r.agents);
+  drawSent(r.ai);
+  drawReceived(r.agents);
+  drawChecks(r.checks);
   trendData=s.arrivals;
   drawTrend();
   for(const button of workButtons){
@@ -1927,33 +1962,8 @@ async function dashboard(){
   if(sample && sample.cpu!=null && m.cpu!=null && m.clock>sample.clock && m.cpu>=sample.cpu)
     cpu=Math.min(100,100*(m.cpu-sample.cpu)/((m.clock-sample.clock)*m.cores));
   sample=m;
-  const metric=(key,label,value,info)=>'<div class="box stat"><small>'+esc(label)+infoButton(key)+'</small><strong>'+decimal(value)+'</strong><span>'+esc(info)+'</span></div>';
-  const title=(key,x)=>'<h2><span class="diamond">◇</span> '+esc(x)+infoButton(key)+'</h2>';
-  const batchTitle=s.errors ? "Fehler prüfen" : s.busy ? "In Arbeit" : b ?
-    (b.done===b.total ? "Analyse fertig" : b.age>180 ? "Analyse wartet" : "In Analyse") : "Bereit";
-  const focusedKind=document.activeElement?.dataset.kind;
-  const focusedInfo=$("numbers").contains(document.activeElement)?document.activeElement.dataset.info:null;
-  $("numbers").innerHTML='<div class="loadCards"><div class="box systemLoad">'+title("load","Auslastung · Papermind")+
-    gauge("CPU"+(m.cores?" · "+m.cores+" Kerne":""),cpu,100,cpu==null?(m.cpu==null?"Nicht verfügbar":"Messung läuft"):decimal(cpu,1)+" %")+
-    gauge("Arbeitsspeicher",m.used,m.memory,m.memory?sizeGiB(m.used)+" von "+sizeGiB(m.memory):"Nicht verfügbar")+
-    gauge("Speicherplatz",m.disk-m.free,m.disk,sizeGiB(m.disk-m.free)+" von "+sizeGiB(m.disk))+
-    '</div><div class="box">'+title("processing",b?"Lokale Analyse · KI-Mac":"Verarbeitung")+
-    '<strong class="batchTitle'+(s.errors?' needsReview':'')+'">'+batchTitle+'</strong>'+
-    '<p>'+decimal(s.busy)+' in Bearbeitung · '+decimal(s.errors)+' Fehler</p>'+
-    (b ? gauge("Dokumente",b.done,b.total,decimal(b.done)+" von "+decimal(b.total))+
-      '<small>'+(b.done===b.total?"Übernahme ausstehend":decimal(b.recent)+" Ergebnisse in den letzten 10 Min. · "+decimal(b.total-b.done)+" ausstehend")+'</small>':
-      '<small>'+sizeGiB(m.free)+' freier Speicherplatz</small>')+
-    '</div></div><div class="quickStats">'+metric("documents","Dokumente",s.total,sizeGiB(s.bytes)+" Originale")+
-    metric("filed","Abgelegt",s.filed,decimal(s.total-s.filed)+" zur Prüfung")+
-    metric("summaries","Kurzfassungen",s.summaries,decimal(s.photos)+" Bildbeschreibungen")+
-    metric("tags","Verwendete Tags",s.tags,decimal(s.assignments)+" Zuordnungen")+
-    '</div><div class="box">'+title("types","Häufigste Dokumenttypen")+'<div class="typeGrid">'+
-    (s.types.map(([name,count])=>'<button class="kindLink" data-kind="'+esc(name)+'">'+gauge(name||"Ohne Typ",count,s.types[0][1],decimal(count))+'</button>').join("")||"Noch keine Dokumente")+'</div></div>';
-  if(focusedKind!==undefined){
-    [...$("numbers").querySelectorAll("[data-kind]")].find(b=>b.dataset.kind===focusedKind)?.focus({preventScroll:true});
-  }
-  if(focusedInfo)$("numbers").querySelector('[data-info="'+focusedInfo+'"]')?.focus({preventScroll:true});
-  $("events").innerHTML=r.events.map(e=>'<div class="logLine"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString("de-DE"))+'</time><strong>'+esc(e.action)+'</strong><span>'+esc(e.actor)+'</span><span>'+(e.doc?'D-'+e.doc:'')+'</span></div>').join("")||'<p class="muted">Keine passenden Ereignisse</p>';
+  drawNumbers(r,cpu);
+  fill("events",r.events.map((e,i)=>'<div class="logLine '+(i<4?"":"l")+'"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))+'</time><strong>'+esc(e.action)+'</strong><span class="w">'+esc(e.actor)+'</span>'+(e.doc?'<button type="button" class="link" data-event="'+e.doc+'" data-keep="'+e.id+'">D-'+e.doc+'</button>':'<span></span>')+'</div>').join("")||'<p class="muted">Keine passenden Ereignisse</p>');
   logNext=r.events.at(-1)?.id;
   $("newer").disabled=logPages.length===1;
   $("older").disabled=!r.more;
