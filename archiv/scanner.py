@@ -1,12 +1,15 @@
 """One-shot polling. No recursive traversal and no source removal in copy mode."""
 
+import contextlib
 import fcntl
 import os
+import sqlite3
 import tempfile
 import time
 from pathlib import Path
 
-from .core import LIMIT, checksum, event
+from .contracts import FileSize
+from .core import checksum, event
 from .isolation import sandbox
 
 
@@ -31,6 +34,7 @@ def scan(store, directory, *, consume=False, test_directory=False, inbox=None):
     if test_directory and not source.resolve().is_relative_to(store.home / "testeingang"):
         raise ValueError("Für Tests nur den separaten Testeingang im Datenverzeichnis verwenden.")
     results = []
+    limit = store.limit()
     with (store.home / "scanner.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for path in source.iterdir():
@@ -45,8 +49,7 @@ def scan(store, directory, *, consume=False, test_directory=False, inbox=None):
                         continue
                 elif time.time() - before[3] / 1e9 < 180:
                     continue
-                if before[2] == 0 or before[2] > LIMIT:
-                    raise ValueError("Ungültige Dateigröße.")
+                limit.check(before[2])
                 with tempfile.TemporaryDirectory(dir=store.home / "tmp") as work:
                     local = Path(work) / "scan.pdf"
                     with (
@@ -54,8 +57,7 @@ def scan(store, directory, *, consume=False, test_directory=False, inbox=None):
                         local.open("xb") as temp,
                     ):
                         while block := f.read(1024**2):
-                            if temp.tell() + len(block) > LIMIT:
-                                raise ValueError("Datei zu groß.")
+                            limit.check(temp.tell() + len(block))
                             temp.write(block)
                     sha = checksum(local)
                     if before != identity(path) or sha != checksum(path):
@@ -170,9 +172,18 @@ def scanner_bridge():
 
     home = Path(os.environ["ARCHIV_HOME"])
     message = json.load(sys.stdin)
-    state = scanner_control(home, status=message)
-    print(json.dumps(state.get("pending")))
+    # A distributor that can adjust its own limit says so. Older ones expect only the request.
+    adjusts = message.pop("limits", False)
+    pending = scanner_control(home, status=message).get("pending")
+    if adjusts:
+        with contextlib.closing(sqlite3.connect(home / "archiv.sqlite", timeout=5)) as db:
+            pending = {"pending": pending, "limit": FileSize.load(db).bytes}
+    print(json.dumps(pending))
 
+
+EMPTY = "Die Datei hat keinen Inhalt. Wahrscheinlich wurde der Scan abgebrochen. Scanne das Dokument noch einmal."
+LARGE = "Papermind nimmt gerade Dateien bis {limit} MB an. Erhöhe das Limit unter Einstellungen → Dateigröße, oder scanne in mehreren Teilen oder mit geringerer Auflösung."
+OTHER = ("Nicht übernommen", "Der Scannerverteiler konnte diese Datei nicht übernehmen.")
 
 WAITING = {
     "password": (
@@ -183,9 +194,12 @@ WAITING = {
         "Mehr als 200 Seiten oder leer",
         "Papermind nimmt PDFs mit 1 bis 200 Seiten an. Teile die Datei auf und lege die Teile in den Scannerordner.",
     ),
+    "empty": ("Leere Datei", EMPTY),
+    "large": ("Datei zu groß", LARGE),
+    # Sent by a distributor with a fixed limit of its own.
     "size": (
         "Leer oder größer als 100 MB",
-        "Papermind nimmt Dateien bis 100 MB an. Scanne das Dokument in mehreren Teilen oder mit geringerer Auflösung.",
+        "Die Datei ist leer oder größer als 100 MB. Dein Scannerverteiler prüft die Größe noch selbst, das Limit in den Einstellungen gilt für ihn erst nach einer Aktualisierung.",
     ),
     "damaged": (
         "PDF beschädigt",
@@ -212,7 +226,7 @@ def distributor(home):
         return False
 
 
-def waiting_scans(home):
+def waiting_scans(home, limit):
     """Files still in the scanner folder. Shown only to the owner, never stored in the archive."""
     import json
 
@@ -220,13 +234,15 @@ def waiting_scans(home):
         return found
     try:
         rows = json.loads((Path(home) / "scanner-control.json").read_bytes())["status"]["waiting"]
+        found = [(Path(row["name"]).name[:240], WAITING.get(row["reason"], OTHER)) for row in rows]
         return [
             {
-                "name": Path(row["name"]).name[:240],
-                "reason": "Scannereingang · " + WAITING[row["reason"]][0],
-                "help": WAITING[row["reason"]][1] + " Die Datei liegt weiterhin im Scannerordner.",
+                "name": name,
+                "reason": "Scannereingang · " + reason,
+                "help": text.replace("{limit}", str(limit.megabytes))
+                + " Die Datei liegt weiterhin im Scannerordner.",
             }
-            for row in rows[:20]
+            for name, (reason, text) in found[:20]
         ]
     except (OSError, ValueError, KeyError, TypeError):
         return []

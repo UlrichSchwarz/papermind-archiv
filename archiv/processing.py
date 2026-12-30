@@ -37,6 +37,16 @@ MAX_TITLE_TEXT = 60_000
 LATE = "Zeitlimit der Texterkennung erreicht"
 # Asking for a new recognition is no decision about the document.
 REPEATED = "Verarbeitung angefordert"
+# Whoever turns a page or leaves out a blank one has not decided about title, type or filing.
+NEUTRAL = (
+    REPEATED,
+    edits.TURNED,
+    edits.HIDDEN,
+    edits.RESTORED,
+    "Vorschau gedreht",
+    "Dublette · beide behalten",
+)
+DECISION = "actor='Nutzer' AND action NOT IN ({})".format(",".join(f"'{a}'" for a in NEUTRAL))
 
 
 ADDRESSEE = {"herr", "herrn", "frau", "familie", "eheleute", "herrn und frau", "an"}
@@ -641,6 +651,13 @@ def resume_late(archive):
         )
 
 
+def work_once(archive, refile):
+    """What is clear is filed while other documents still wait for their text."""
+    read = process_one(archive)
+    compared = stains.check_next(archive) or twins.check_next(archive)
+    return refile.check_next(archive) or compared or read
+
+
 def worker(archive, stop):
     # Imported here, because the module uses the rules of this one.
     from . import checks, refile
@@ -658,13 +675,7 @@ def worker(archive, stop):
             if updating():
                 # The queue stays as it is and goes on after the update, whatever its outcome.
                 stop.wait(1)
-            elif not (
-                process_one(archive)
-                or stains.check_next(archive)
-                or twins.check_next(archive)
-                or refile.check_next(archive)
-                or checks.check_next(archive)
-            ):
+            elif not work_once(archive, refile) and not checks.check_next(archive):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")
@@ -923,13 +934,13 @@ def record_ai_filing(db, d, reason, unchecked=False):
         return
     if (
         db.execute(
-            """UPDATE documents SET state='filed',confirmed=1,revision=revision+1
+            f"""UPDATE documents SET state='filed',confirmed=1,revision=revision+1
         WHERE id=? AND revision=? AND legacy_id IS NULL AND state='inbox' AND warning='' AND note=''
         AND NOT EXISTS(SELECT 1 FROM trash WHERE doc=documents.id)
         AND NOT EXISTS(SELECT 1 FROM grants WHERE doc=documents.id)
-        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND actor='Nutzer' AND action!=?)
+        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND {DECISION})
         AND EXISTS(SELECT 1 FROM jobs WHERE doc=documents.id AND state='done' AND error='')""",
-            (i, d["revision"], REPEATED),
+            (i, d["revision"]),
         ).rowcount
         != 1
     ):

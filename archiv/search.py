@@ -142,6 +142,7 @@ def search(
     after="",
     before="",
     managed_docs=None,
+    chosen=None,
 ):
     predicates = []
     params = []
@@ -149,6 +150,8 @@ def search(
         predicates.append("d.id IN (SELECT doc FROM trash)")
     else:
         predicates.append("d.id NOT IN (SELECT doc FROM trash)")
+    if chosen is not None:
+        predicates.append(f"d.id IN ({','.join(str(int(i)) for i in chosen)})")
     if focus:
         if focus not in WORK:
             raise ValueError("Unbekannter Dashboardfilter.")

@@ -7,12 +7,12 @@ is rearranged before the owner has confirmed the proposal.
 import json
 import math
 import re
+import shutil
 import tempfile
 import threading
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from functools import cache, lru_cache
-from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 from unicodedata import combining, normalize
@@ -21,9 +21,9 @@ from PIL import Image, ImageChops
 from pydantic import Field
 
 from . import twins
-from .contracts import BlankPages, Contract
-from .core import LIMIT, apply_tag_delta, checksum, event, index_metadata, nfkc, refkey
-from .isolation import read_file, sandbox
+from .contracts import BlankPages, Contract, FileSize
+from .core import apply_tag_delta, checksum, event, index_metadata, nfkc, refkey
+from .isolation import result_file, sandbox
 
 MAX_SHEETS = 200
 SOURCE = "Blattsortierung"
@@ -727,7 +727,7 @@ def _rearrange(store, plan):
         for doc in used:
             path, sha = inputs[doc]
             target = work / f"in-{doc}.pdf"
-            target.write_bytes(path.read_bytes())
+            shutil.copyfile(path, target)
             if checksum(target) != sha:
                 raise ValueError(f"Das Original von D-{doc} ist verändert. Nichts gespeichert.")
         order = work / "plan.json"
@@ -736,11 +736,16 @@ def _rearrange(store, plan):
         )
         if groups:
             sandbox(work, order, compose=True)
-        results = [read_file(work / f"out-{k}.pdf", LIMIT) for k in range(1, len(groups) + 1)]
+        # Sheets that are already here may stay together, also after the limit was lowered.
+        limit = FileSize(megabytes=500)
+        results = [
+            result_file(work / f"out-{k}.pdf", limit.bytes) for k in range(1, len(groups) + 1)
+        ]
         created = []
-        for k, (group, data) in enumerate(zip(groups, results), 1):
+        for k, (group, result) in enumerate(zip(groups, results), 1):
             stem = stems[group[0][0]][:200]
-            doc, _ = store.ingest(BytesIO(data), f"{stem} · Teil {k}.pdf", SOURCE)
+            with result.open("rb") as f:
+                doc, _ = store.ingest(f, f"{stem} · Teil {k}.pdf", SOURCE, limit=limit)
             created.append(doc)
     with store.connect(True) as db:
         for doc, group in zip(created, groups):

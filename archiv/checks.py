@@ -329,6 +329,19 @@ def read_again(db, doc):
     event(db, doc, REPEATED, "Korrektur aus dem Suchlauf", "Nutzer")
 
 
+def ask_again(db, doc):
+    """The AI has judged a text that came from a page lying on its side."""
+    from .local_ai import Service, renew
+
+    service = Service.load(db)
+    # An online AI costs money, so only the owner sends a text there twice.
+    if not service.online:
+        db.executemany(
+            "INSERT OR IGNORE INTO ai_requests VALUES (?)",
+            [(i,) for i in renew(db, service, [doc])],
+        )
+
+
 def fix(archive, wish):
     """Correct what was chosen, each document on its own."""
     chosen = {}
@@ -356,6 +369,7 @@ def fix(archive, wish):
                 if blank_pages:
                     edits.hide(db, doc, blank_pages)
                 read_again(db, doc)
+                ask_again(db, doc)
                 db.executemany(
                     "DELETE FROM check_finds WHERE doc=? AND page=? AND kind=?",
                     [(doc, r["page"], r["kind"]) for r in finds],

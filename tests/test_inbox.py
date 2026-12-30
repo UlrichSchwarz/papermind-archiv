@@ -151,7 +151,7 @@ def test_settings(store, clock, tmp_path):
         assert found == {"path": str(folder), "count": 0}
         assert client.get("/portal/scanner").json()["inbox"]["custom"]
         assert "Scanner verbinden" in client.get("/anleitung/scanner").text
-        PROBLEMS[store.home.resolve()] = [{"name": "a.pdf", "reason": "Datei zu groß."}]
+        PROBLEMS[store.home.resolve()] = [{"name": "a.pdf", "reason": "Datei größer als 100 MB."}]
         problem = client.get("/api/catalog").json()["problems"][0]
         assert "100 MB" in problem["help"] and "liegt weiterhin" in problem["help"]
         assert client.get("/api/dashboard").json()["stats"]["import_errors"] == 1

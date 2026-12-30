@@ -85,7 +85,7 @@ def dashboard(store, probe, category, before):
             FROM documents d JOIN jobs j ON d.id=j.doc WHERE d.id NOT IN (SELECT doc FROM trash)
             """).fetchone()
         )
-        stats["import_errors"] += len(waiting_scans(store.db.parent))
+        stats["import_errors"] += len(waiting_scans(store.db.parent, store.limit()))
         found = twins.overview(db)
         stats["twins"], stats["twins_waiting"] = found["count"], found["waiting"]
         stats["arrivals"] = arrivals(db, datetime.now(ZONE).date())

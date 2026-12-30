@@ -27,7 +27,7 @@ from . import ai_fields, twins, usage
 from .contracts import Contract, LocalAI
 from .core import change_summary, event, index_metadata, label, norm, refkey
 from .pause import updating
-from .processing import REPEATED, TITLES
+from .processing import DECISION, NEUTRAL, TITLES
 
 SETTING = "local_ai_service"
 # About two thirds of this fit into a small context of 4096 tokens together with the answer.
@@ -506,12 +506,13 @@ def ask(service, text, timeout, used=lambda tokens: None, own=()):
 
 
 # Waiting in the inbox without a change, a note or a share.
-UNTOUCHED = """d.state='inbox' AND d.confirmed=0 AND d.legacy_id IS NULL AND d.note=''
-AND d.version>0 AND j.state='done' AND j.error='' AND d.id NOT IN (SELECT doc FROM trash)
+UNDECIDED = """d.state='inbox' AND d.confirmed=0 AND d.legacy_id IS NULL AND d.note=''
+AND d.version>0 AND d.id NOT IN (SELECT doc FROM trash)
 AND NOT EXISTS (SELECT 1 FROM grants WHERE doc=d.id)"""
+UNTOUCHED = UNDECIDED + " AND j.state='done' AND j.error=''"
 # What no AI has seen, whether Papermind asked it or someone else, or what the owner wants again.
 CANDIDATES = f"""SELECT d.* FROM documents d JOIN jobs j ON j.doc=d.id WHERE {UNTOUCHED}
-AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND actor='Nutzer' AND action!='{REPEATED}')
+AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND {DECISION})
 AND (d.id IN (SELECT doc FROM ai_requests)
 OR NOT EXISTS (SELECT 1 FROM summaries_fts WHERE rowid=d.id)
 AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND action='KI-Scan eingeordnet'))"""
@@ -546,7 +547,7 @@ def again(db, service):
             verdicts[doc] = detail
         elif action == READ:
             asked.add(doc)
-        elif action != REPEATED:
+        elif action not in NEUTRAL:
             touched.add(doc)
     return [
         doc
@@ -560,6 +561,22 @@ def again(db, service):
             and verdicts.get(doc) in DOUBTS
         )
     ]
+
+
+def renew(db, service, docs):
+    """Those of the documents that the AI may judge again. The work of the owner stays."""
+    if not service.ready:
+        return []
+    free = {
+        r[0]
+        for r in db.execute(
+            f"""SELECT d.id FROM documents d JOIN jobs j ON j.doc=d.id
+            WHERE {UNDECIDED}
+            AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND {DECISION})
+            AND d.id NOT IN (SELECT doc FROM ai_requests)"""
+        )
+    }
+    return [doc for doc in docs if doc in free]
 
 
 def reading(db, d):
@@ -627,11 +644,12 @@ class Assistant:
             "origin": service.origin,
         }
 
-    def repeat(self, db, origin):
+    def repeat(self, db, origin, chosen=None):
+        """Ask again where it helps, or for exactly the documents that the owner has chosen."""
         service = Service.load(db)
         if service.origin != origin:
             raise ValueError("Die KI wurde inzwischen geändert. Öffne den Eingang bitte neu.")
-        docs = again(db, service)
+        docs = again(db, service) if chosen is None else renew(db, service, chosen)
         db.executemany("INSERT OR IGNORE INTO ai_requests VALUES (?)", [(doc,) for doc in docs])
         if docs:
             event(db, None, "Erneute KI-Einordnung", f"{len(docs)} · {origin}", "Nutzer")

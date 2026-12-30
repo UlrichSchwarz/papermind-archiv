@@ -15,7 +15,8 @@ from test_archive import add
 
 import papermind
 from archiv import transfer
-from archiv.core import LIMIT, Archive, checksum
+from archiv.contracts import FileSize
+from archiv.core import Archive, checksum
 from archiv.transfer import backup, export, paperless, reimport, restore
 
 
@@ -178,7 +179,7 @@ def test_paperless_continues_after_a_conflict(store, tmp_path):
         d="neu",
     )
     with (source / "b.txt").open("wb") as f:
-        f.truncate(LIMIT + 1)
+        f.truncate(FileSize().bytes + 1)
     expected = [1, 2, 4]
     dry = paperless(store, source)
     assert [s["id"] for s in dry["skipped"]] == expected and dry["imported"] == 0
@@ -189,7 +190,7 @@ def test_paperless_continues_after_a_conflict(store, tmp_path):
     assert store.detail(taken["id"])["title"] == "Eigener Titel"
     assert run(store.home, "paperless", str(source)).returncode == 0
     r = run(store.home, "paperless", str(source), "--apply")
-    assert r.returncode == 1 and "100 MiB" in r.stdout
+    assert r.returncode == 1 and "100 MB" in r.stdout
 
 
 def test_paperless_names_what_it_leaves_out(store, tmp_path):

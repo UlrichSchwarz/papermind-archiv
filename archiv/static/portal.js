@@ -883,6 +883,17 @@ if(blankForm)handle(blankForm,"submit",async()=>{
     byId("blankStatus").textContent="Gespeichert.";
   }finally{button.disabled=false}
 });
+const sizeForm=byId("sizeForm");
+if(sizeForm)handle(sizeForm,"submit",async()=>{
+  const button=sizeForm.querySelector("button"),field=sizeForm.elements.megabytes;
+  button.disabled=true;
+  byId("sizeStatus").textContent="";
+  try{
+    const saved=await api("/portal/file-size","PUT",{megabytes:Number(field.value)});
+    field.value=field.defaultValue=saved.megabytes;
+    byId("sizeStatus").textContent="Gespeichert.";
+  }finally{button.disabled=false}
+});
 const copyForm=byId("copyForm");
 let tiles=null;
 async function saveTiles(chosen){
@@ -971,7 +982,7 @@ if(copyForm){
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -979,8 +990,9 @@ async function navigate(){
     if(link.hash==="#"+target)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
-  userForm?.reset();nameForm?.reset();blankForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  userForm?.reset();nameForm?.reset();blankForm?.reset();sizeForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
   if(blankForm)byId("blankStatus").textContent="";
+  if(sizeForm)byId("sizeStatus").textContent="";
   if(target==="scanner")await loadScanner(true);
   if(target==="agents")await loadAgents();
   else clearKey();

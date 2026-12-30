@@ -11,6 +11,7 @@
 <div class="subnav" id="settingsMenu">
 <a href="/portal#users">Benutzer</a>
 <a href="/portal#scanner">Scannereingang</a>
+<a href="/portal#sizeView">Dateigröße</a>
 <a href="/portal#blankView">Leere Seiten</a>
 <a href="/portal#localAI">KI</a>
 <a href="/portal#agents">Agenten</a>
@@ -57,9 +58,20 @@
 <p role="status" id="copyStatus"></p></form>
 <div class="box list" id="copyList"></div>
 <div class="box"><h2>Was enthalten ist</h2>
-<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
+<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
 <h2>Was fehlt</h2>
 <p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben und der Scannerordner. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
+<section id="sizeView" hidden>
+<h1>Dateigröße</h1><p>Wie groß eine Datei höchstens sein darf, damit Papermind sie annimmt</p>
+<form method="post" class="box editor" id="sizeForm">
+<label>Größte erlaubte Datei in MB<input type="number" name="megabytes" min="50" max="500" step="1" required value="{{ file_size.megabytes }}"></label>
+<small>Möglich sind 50 bis 500 MB. Üblich sind 100 MB.</small>
+<details><summary>Details</summary>
+<p>Das Limit gilt für den Scannereingang, den Import im Browser und die Übernahme aus Paperless. Dateien, die im Scannerordner warten, versucht Papermind nach einer Erhöhung gleich noch einmal.</p>
+<p>Große Dateien belegen beim Verarbeiten ein Mehrfaches ihrer Größe auf dem Speicher und brauchen länger. Unabhängig davon nimmt Papermind höchstens 200 Seiten je Datei und E-Mails bis 40 MB an.</p>
+<p>Ein separater Scannerverteiler muss das Limit unterstützen, sonst gilt dort sein eigenes. Vorhandene Dokumente ändern sich nicht.</p></details>
+<p role="status" id="sizeStatus"></p>
+<footer><button class="primary">Speichern</button></footer></form></section>
 <section id="blankView" hidden>
 <h1>Leere Seiten</h1><p>Leere Seiten erkennen und weglassen</p>
 <form method="post" class="box editor" id="blankForm">

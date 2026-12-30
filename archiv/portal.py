@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from . import copies, local_ai, mail, refile, scanner, twins
-from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, LocalAI
+from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
 
@@ -140,6 +140,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
             )
             name = ArchiveName.load(db)
             blank_pages = BlankPages.load(db)
+            file_size = FileSize.load(db)
         return templates.TemplateResponse(
             request,
             "portal.html",
@@ -151,6 +152,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 "clients": clients,
                 "archive_name": name,
                 "blank_pages": blank_pages,
+                "file_size": file_size,
             },
         )
 
@@ -404,6 +406,18 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                     for name, on in (("Scannereingang", item.scanner), ("Import", item.upload))
                 ]
                 event(db, None, "Leerseiten-Erkennung geändert", ", ".join(state), "Nutzer")
+        return item
+
+    @app.put("/portal/file-size")
+    def save_file_size(item: FileSize):
+        with store.connect(True) as db:
+            if item != FileSize.load(db):
+                db.execute(
+                    "INSERT OR REPLACE INTO settings(key,value) VALUES('file_size',?)",
+                    (item.model_dump_json(),),
+                )
+                event(db, None, "Größenlimit geändert", f"{item.megabytes} MB", "Nutzer")
+        inbox.limit_changed()
         return item
 
     @app.get("/portal/copies")

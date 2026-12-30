@@ -65,6 +65,27 @@ class BlankPages(Contract):
         return cls.model_validate_json(row[0]) if row else cls()
 
 
+class FileSize(Contract):
+    """The largest file that is taken in, in MB. Mail stays below 40 MB anyway."""
+
+    megabytes: int = Field(default=100, strict=True, ge=50, le=500)
+
+    @classmethod
+    def load(cls, db):
+        row = db.execute("SELECT value FROM settings WHERE key='file_size'").fetchone()
+        return cls.model_validate_json(row[0]) if row else cls()
+
+    @property
+    def bytes(self):
+        return self.megabytes * 1024**2
+
+    def check(self, size):
+        if not size:
+            raise ValueError("Leere Datei.")
+        if size > self.bytes:
+            raise ValueError(f"Datei größer als {self.megabytes} MB.")
+
+
 class Search(Contract):
     q: str = Field(default="", max_length=250)
     start: date | None = None

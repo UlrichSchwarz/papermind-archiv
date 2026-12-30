@@ -139,6 +139,13 @@ class Inbox:
         entry["next"] = now + entry["wait"]
         return True
 
+    def limit_changed(self):
+        """Files that were too large need not wait for their next turn."""
+        for entry in list(self.files.values()):
+            if entry["error"].startswith("Datei größer als"):
+                entry.update(next=0, wait=0)
+        self.wake.set()
+
     def failed(self, path, message):
         self.current[path]["error"] = message
 
