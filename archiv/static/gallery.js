@@ -1,7 +1,7 @@
 "use strict";
-$("gallery").onclick = () => {
+$("gallery").onclick = async () => {
   if (view !== "all" && view !== "gallery") return reset("gallery");
-  if (!mayLeave()) return;
+  if (!await mayLeave()) return;
   clearTimeout(debounce);
   selection++;
   current = offset = 0;
@@ -19,7 +19,7 @@ function updateSelection() {
   $("markPage").disabled = !boxes.length;
   $("markPage").checked = count > 0 && count === boxes.length;
   $("markPage").indeterminate = count > 0 && count < boxes.length;
-  $("markedCount").textContent = marked.size + " markiert";
+  $("markedCount").textContent = tr("{0} markiert", marked.size);
   $("clearMarked").hidden = !marked.size;
   $("groupTags").disabled = !marked.size;
 }
@@ -43,7 +43,7 @@ function attachCard(card,item) {
   const box = document.createElement("input");
   box.type = "checkbox";
   box.value = item.id;
-  box.setAttribute("aria-label",item.title+" markieren");
+  box.setAttribute("aria-label",tr("{0} markieren", item.title));
   box.onchange = () => {
     if (box.checked) marked.add(item.id);
     else marked.delete(item.id);
@@ -57,7 +57,7 @@ function attachCard(card,item) {
 $("groupTags").onclick = async () => {
   const ids = [...marked];
   if (!ids.length) return;
-  show("Tags bearbeiten", "<p>Tags werden geladen …</p>");
+  show(tr("Tags bearbeiten"), "<p>" + tr("Tags werden geladen …") + "</p>");
   const loading = $("modalBody").firstElementChild;
   const {items} = await api("/api/gallery/selection","POST",{ids});
   if (!modal.open || !loading.isConnected) return;
@@ -65,15 +65,15 @@ $("groupTags").onclick = async () => {
   const counts = new Map();
   for (const item of items) for (const tag of item.tags)
     counts.set(tag,(counts.get(tag) || 0)+1);
-  show("Tags bearbeiten", `<form id="groupForm">
-    <strong>${items.length} ${items.length===1?"Dokument":"Dokumente"} markiert</strong>
-    <small>Hinzufügen ergänzt den Tag überall, wo er fehlt. Entfernen löscht nur die Zuordnung bei den markierten Dokumenten.</small>
-    <div class="groupInput"><label>Bestehenden oder neuen Tag hinzufügen
-      <input id="groupTagInput" list="tags" maxlength="250" placeholder="Tag wählen oder eingeben"></label>
-      <button id="queueTag" type="button">+ Hinzufügen</button></div>
+  show(tr("Tags bearbeiten"), `<form id="groupForm">
+    <strong>${tr("{0} {1} markiert", items.length, items.length===1?tr("Dokument"):tr("Dokumente"))}</strong>
+    <small>${tr("Hinzufügen ergänzt den Tag überall, wo er fehlt. Entfernen löscht nur die Zuordnung bei den markierten Dokumenten.")}</small>
+    <div class="groupInput"><label>${tr("Bestehenden oder neuen Tag hinzufügen")}
+      <input id="groupTagInput" list="tags" maxlength="250" placeholder="${tr("Tag wählen oder eingeben")}"></label>
+      <button id="queueTag" type="button">${tr("+ Hinzufügen")}</button></div>
     <div id="groupRows"></div>
     <div class="row groupFooter"><small id="groupSummary" aria-live="polite"></small>
-      <button class="primary" id="applyGroup" disabled>Änderungen speichern</button></div>
+      <button class="primary" id="applyGroup" disabled>${tr("Änderungen speichern")}</button></div>
     </form>`);
   const actions = new Map(), input = $("groupTagInput");
   function collect(action) {
@@ -81,24 +81,24 @@ $("groupTags").onclick = async () => {
   }
   function summarize() {
     const add = collect("add").length, remove = collect("remove").length;
-    $("groupSummary").textContent = add+" hinzufügen · "+remove+" entfernen";
+    $("groupSummary").textContent = tr("{0} hinzufügen · {1} entfernen", add, remove);
     $("applyGroup").disabled = !add && !remove && !input.value.trim();
   }
   function makeRow(tag) {
     const row = document.createElement("div");
     row.className = "groupRow";
     const n = counts.get(tag) || 0;
-    row.innerHTML = `<div><strong>${esc(tag)}</strong><small>${n} von ${items.length}</small></div>
-      <select aria-label="Aktion für ${esc(tag)}"><option value="">Unverändert</option>
-      ${n<items.length?'<option value="add">Hinzufügen</option>':""}
-      ${n?'<option value="remove">Entfernen</option>':""}</select>`;
+    row.innerHTML = `<div><strong>${esc(tag)}</strong><small>${tr("{0} von {1}", n, items.length)}</small></div>
+      <select aria-label="${tr("Aktion für {0}", esc(tag))}"><option value="">${tr("Unverändert")}</option>
+      ${n<items.length?'<option value="add">' + tr("Hinzufügen") + "</option>":""}
+      ${n?'<option value="remove">' + tr("Entfernen") + "</option>":""}</select>`;
     const select = row.querySelector("select");
     select.onchange = () => { row.dataset.action = select.value; summarize(); };
     actions.set(tag,select);
     $("groupRows").append(row);
     return select;
   }
-  for (const tag of [...counts.keys()].sort((a,b)=>a.localeCompare(b,"de"))) makeRow(tag);
+  for (const tag of [...counts.keys()].sort((a,b)=>a.localeCompare(b,locale))) makeRow(tag);
   function queueTag() {
     const name = input.value.trim();
     if (!name) return;
@@ -127,7 +127,7 @@ $("groupTags").onclick = async () => {
       if (group.isConnected) modal.close();
       clearMarked();
       await refresh();
-      notice(response.changed===1 ? "1 Dokument geändert." : response.changed+" Dokumente geändert.");
+      notice(response.changed===1 ? tr("1 Dokument geändert.") : tr("{0} Dokumente geändert.", response.changed));
     } finally {
       group.inert = false;
     }
@@ -139,16 +139,16 @@ function drawGallery(r) {
   const cards = $("cards");
   cards.replaceChildren();
   $("galleryCount").textContent = r.total
-    ? (offset+1)+" – "+(offset+r.items.length)+" von "+decimal(r.total)+" Dokumenten"
-    : "Keine Treffer";
+    ? tr("{0} – {1} von {2} Dokumenten", offset+1, offset+r.items.length, decimal(r.total))
+    : tr("Keine Treffer");
   $("galleryPrev").disabled = !offset;
   $("galleryNext").disabled = offset+50 >= r.total;
-  if (!r.total) cards.innerHTML = empty("Keine Dokumente gefunden","Suchbegriff oder Filter ändern.");
+  if (!r.total) cards.innerHTML = empty(tr("Keine Dokumente gefunden"),tr("Suchbegriff oder Filter ändern."));
   r.items.forEach((item,i) => {
     const card = document.createElement("button");
     card.className = "galleryCard";
-    card.title = item.title + " · Großansicht öffnen";
-    card.innerHTML = `<span class="cover"><span>Keine Vorschau</span></span>
+    card.title = item.title + " · " + tr("Großansicht öffnen");
+    card.innerHTML = `<span class="cover"><span>${tr("Keine Vorschau")}</span></span>
       <small>${esc([resultDate(item),item.kind].filter(Boolean).join(" · "))}</small>
       <strong>${esc(item.title)}</strong>
       <span class="tags">${item.tags.slice(0,2).map(t=>'<span class="tag">'+esc(t)+'</span>').join("")}
@@ -157,7 +157,7 @@ function drawGallery(r) {
       const img = new Image();
       img.loading = "lazy";
       img.alt = "";
-      img.onerror = () => img.replaceWith("Keine Vorschau");
+      img.onerror = () => img.replaceWith(tr("Keine Vorschau"));
       img.src = base(item.id)+"/file/preview-1?small=true";
       card.firstElementChild.replaceChildren(img);
     }
@@ -192,7 +192,7 @@ function layoutImage(anchor, top = false) {
   viewport.scrollTop = top ? 0 : picture.offsetTop + anchor.y*picture.offsetHeight - viewport.clientHeight/2;
   $("less").disabled = zoom <= 1;
   $("more").disabled = zoom >= 5;
-  $("fit").textContent = zoom === 1 ? "Einpassen" : Math.round(zoom*100)+" % · Einpassen";
+  $("fit").textContent = zoom === 1 ? tr("Einpassen") : tr("{0} % · Einpassen", Math.round(zoom*100));
 }
 function pagePoint(event) {
   const area = viewport.getBoundingClientRect(), image = picture.getBoundingClientRect();
@@ -220,7 +220,7 @@ function showSheet(number) {
   sheet = Math.min(count, Math.max(number,1));
   $("galleryBackPage").disabled = sheet === 1;
   $("forwardPage").disabled = sheet === count;
-  $("pageNumber").textContent = "Seite "+sheet+" / "+count;
+  $("pageNumber").textContent = tr("Seite {0} / {1}", sheet, count);
   const role = "preview-"+sheet;
   picture.hidden = !entry.files.includes(role);
   $("noImage").hidden = !picture.hidden;
@@ -230,7 +230,7 @@ function showSheet(number) {
   if (!picture.hidden) picture.src = base(entry.id)+"/file/"+role;
   zoom = 1;
   pageWidth = viewer.classList.contains("focused");
-  $("fit").textContent = "Einpassen";
+  $("fit").textContent = tr("Einpassen");
   $("less").disabled = true;
   $("more").disabled = picture.hidden;
 }
@@ -249,7 +249,7 @@ function renderTags() {
     button.type = "button";
     button.className = "tag";
     button.textContent = tag+" ×";
-    button.setAttribute("aria-label",tag+" entfernen");
+    button.setAttribute("aria-label",tr("{0} entfernen", tag));
     button.onclick = () => { assigned.delete(tag); markDirty(); renderTags(); };
     $("galleryTags").append(button);
   }
@@ -266,8 +266,8 @@ $("addTag").onclick = addGalleryTag;
 $("galleryTag").onkeydown = e => {
   if (e.key === "Enter") { e.preventDefault(); addGalleryTag(); }
 };
-function canLeave() {
-  return !pending && (!dirty || confirm("Ungespeicherte Änderungen verwerfen?"));
+async function canLeave() {
+  return !pending && (!dirty || await ask(tr("Ungespeicherte Änderungen verwerfen?"), tr("Was du eingetragen hast, geht dabei verloren."), tr("Verwerfen"), true));
 }
 function fillEditor() {
   $("galleryTitle").value = entry.title;
@@ -277,10 +277,10 @@ function fillEditor() {
   dirty = false;
   const blocked = ["working","queued","quarantine"].includes(entry.job);
   editor.querySelectorAll("input,textarea,button").forEach(el=>el.disabled=blocked);
-  $("galleryMessage").textContent = blocked ? "Bearbeitung nach Verarbeitung möglich." : "";
+  $("galleryMessage").textContent = blocked ? tr("Bearbeitung nach Verarbeitung möglich.") : "";
 }
 async function inspectCard(i) {
-  if (!canLeave() || offset+i < 0 || offset+i >= result.total) return;
+  if (offset+i < 0 || offset+i >= result.total || !await canLeave()) return;
   pending = true;
   try {
     if (i < 0 || i >= result.items.length) {
@@ -323,7 +323,7 @@ editor.onsubmit = async e => {
     });
     changed = true;
     fillEditor();
-    $("galleryMessage").textContent = "Gespeichert";
+    $("galleryMessage").textContent = tr("Gespeichert");
   } catch (error) {
     describe($("galleryMessage"), error.message, error.technical);
   } finally {
@@ -342,7 +342,7 @@ function focusImage(enabled) {
   $("toggleMeta").hidden = enabled;
   $("toggleMeta").setAttribute("aria-expanded", !editor.hidden);
   viewer.classList.toggle("focused",enabled);
-  $("fullScreen").textContent = enabled ? "Zurück" : "Dokument-Vollbild";
+  $("fullScreen").textContent = enabled ? tr("Zurück") : tr("Dokument-Vollbild");
   $("fullScreen").setAttribute("aria-pressed",enabled);
   pageWidth = enabled;
   zoom = 1;
@@ -354,12 +354,16 @@ viewer.onkeydown = e => {
   const id = {ArrowLeft:"backDoc",ArrowRight:"forwardDoc",PageUp:"galleryBackPage",PageDown:"forwardPage"}[e.key];
   if (id) { e.preventDefault(); $(id).click(); }
 };
-$("exitViewer").onclick = () => { if (canLeave()) viewer.close(); };
+async function leaveViewer() { if (await canLeave()) viewer.close(); }
+$("exitViewer").onclick = leaveViewer;
 viewer.oncancel = e => {
   if (viewer.classList.contains("focused")) {
     e.preventDefault();
     focusImage(false);
-  } else if (!canLeave()) e.preventDefault();
+  } else if (pending || dirty) {
+    e.preventDefault();
+    leaveViewer();
+  }
 };
 viewer.onclose = async () => {
   dirty = false;

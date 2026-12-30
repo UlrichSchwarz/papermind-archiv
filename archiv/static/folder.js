@@ -6,9 +6,9 @@ window.addEventListener("beforeunload", e => {
   if (folderRunning) e.preventDefault();
 });
 const megabytes = bytes => bytes < 1e5 ? Math.ceil(bytes / 1024) + " KB" : decimal(bytes / 1024 ** 2, 1) + " MB";
-const folderChoice = () => '<div class="folderChoice" hidden><h3>Ganzen Ordner importieren</h3>' +
-  "<p>Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.</p>" +
-  '<button type="button" id="pickFolder">Ordner auswählen</button><input type="file" id="folderInput" webkitdirectory multiple hidden></div>';
+const folderChoice = () => '<div class="folderChoice" hidden><h3>' + tr("Ganzen Ordner importieren") + "</h3>" +
+  "<p>" + tr("Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.") + "</p>" +
+  '<button type="button" id="pickFolder">' + tr("Ordner auswählen") + '</button><input type="file" id="folderInput" webkitdirectory multiple hidden></div>';
 function offerFolder() {
   const input = $("folderInput");
   // Some mobile browsers cannot choose folders.
@@ -17,16 +17,16 @@ function offerFolder() {
   input.onchange = async () => {
     const files = [...input.files];
     input.value = "";
-    if (!files.length) return notice("In diesem Ordner sind keine Dateien.");
-    if (!mayLeave()) return;
+    if (!files.length) return notice(tr("In diesem Ordner sind keine Dateien."));
+    if (!await mayLeave()) return;
     $("pickFolder").disabled = true;
-    $("pickFolder").textContent = "Wird eingelesen …";
+    $("pickFolder").textContent = tr("Wird eingelesen …");
     try {
       await openFolder(files);
     } finally {
       if ($("pickFolder")) {
         $("pickFolder").disabled = false;
-        $("pickFolder").textContent = "Ordner auswählen";
+        $("pickFolder").textContent = tr("Ordner auswählen");
       }
     }
   };
@@ -40,7 +40,7 @@ async function openFolder(files) {
   const seen = files.filter(f => !path(f).split("/").some(part => part.startsWith(".")) && !f.name.startsWith("~$"));
   const other = seen.filter(f => !importTypes.includes(type(f)));
   const rows = seen.filter(f => importTypes.includes(type(f)))
-    .sort((a, b) => path(a).localeCompare(path(b), "de", {numeric: true}))
+    .sort((a, b) => path(a).localeCompare(path(b),locale, {numeric: true}))
     .map(file => ({file, path: path(file).split("/").slice(1).join("/") || file.name, same: []}));
   const start = $("folderInput");
   for (let i = 0; i < rows.length; i += 1000) {
@@ -50,44 +50,43 @@ async function openFolder(files) {
   }
   // The dialog was closed or used for something else meanwhile.
   if (!modal.open || !start.isConnected) return;
-  if (!rows.length) return notice("In diesem Ordner ist keine Datei, die Papermind lesen kann.");
+  if (!rows.length) return notice(tr("In diesem Ordner ist keine Datei, die Papermind lesen kann."));
   const limit = catalog.file_limit;
   for (const row of rows) {
     const {size} = row.file;
-    row.blocked = !size ? "Leere Datei" : size > limit * 1024 ** 2 ? "Größer als " + limit + " MB" : "";
+    row.blocked = !size ? tr("Leere Datei") : size > limit * 1024 ** 2 ? tr("Größer als {0} MB", limit) : "";
     row.twin = row.same.some(d => d.size === size);
     row.on = !row.blocked && !row.twin;
   }
   const known = rows.filter(row => row.same.length && !row.blocked).length, twins = rows.filter(row => row.twin).length;
   const large = rows.some(row => row.file.size > limit * 1024 ** 2);
-  const note = row => row.blocked || (row.twin ? "Name und Größe wie im Archiv" : row.same.length ? "Name schon im Archiv" : "");
-  show("Ordner „" + path(files[0]).split("/")[0] + "“ importieren",
-    "<p>" + plural(rows.length, "Datei gefunden.", "Dateien gefunden.") + " Wähle aus, was in den Eingang kommen soll. Die Dateien im Ordner bleiben unverändert.</p>" +
-    (known ? '<p class="folderNote">' + plural(known, "Dateiname ist", "Dateinamen sind") + " schon im Archiv. " +
-      (twins ? "Stimmt auch die Größe überein, ist die Datei abgewählt. " : "") + "Mit „Vergleichen“ siehst du beide.</p>" : "") +
-    (large ? "<p>Zu große Dateien kannst du importieren, wenn du das Limit unter " + '<a href="/portal#sizeView" target="_blank" rel="noopener">Einstellungen → Dateigröße</a> erhöhst und den Ordner neu auswählst.</p>' : "") +
-    '<div class="folderTools"><div class="inline"><button type="button" data-pick="all">Alle auswählen</button><button type="button" data-pick="none">Alle abwählen</button>' +
-    (known ? '<button type="button" data-pick="new">Nur neue Dateinamen</button>' : "") + "</div>" +
+  const note = row => row.blocked || (row.twin ? tr("Name und Größe wie im Archiv") : row.same.length ? tr("Name schon im Archiv") : "");
+  show(tr("Ordner „{0}“ importieren", path(files[0]).split("/")[0]),
+    "<p>" + tr("{0} Wähle aus, was in den Eingang kommen soll. Die Dateien im Ordner bleiben unverändert.", plural(rows.length, tr("Datei gefunden."), tr("Dateien gefunden."))) + "</p>" +
+    (known ? '<p class="folderNote">' + tr("{0} schon im Archiv. {1}Mit „Vergleichen“ siehst du beide.", plural(known, tr("Dateiname ist"), tr("Dateinamen sind")), twins ? tr("Stimmt auch die Größe überein, ist die Datei abgewählt.") + " " : "") + "</p>" : "") +
+    (large ? "<p>" + tr("Zu große Dateien kannst du importieren, wenn du das Limit unter") + ' <a href="/portal#sizeView" target="_blank" rel="noopener">' + tr("Einstellungen → Dateigröße") + "</a> " + tr("erhöhst und den Ordner neu auswählst.") + "</p>" : "") +
+    '<div class="folderTools"><div class="inline"><button type="button" data-pick="all">' + tr("Alle auswählen") + '</button><button type="button" data-pick="none">' + tr("Alle abwählen") + "</button>" +
+    (known ? '<button type="button" data-pick="new">' + tr("Nur neue Dateinamen") + "</button>" : "") + "</div>" +
     '<span id="folderCount" aria-live="polite"></span></div>' +
     '<ul class="folderFiles">' + rows.map((row, i) => '<li data-row="' + i + '"' + (row.blocked ? ' class="blocked"' : "") + '><label><input type="checkbox"' +
       (row.on ? " checked" : "") + (row.blocked ? " disabled" : "") + "><span>" + esc(row.path) + "</span></label>" +
       '<small class="folderState">' + esc(note(row)) + "</small><small>" + megabytes(row.file.size) + '</small><div class="inline">' +
-      (row.same.length ? '<button type="button" data-compare aria-expanded="false" aria-label="' + esc(row.path) + ' vergleichen">Vergleichen</button>'
-        : '<button type="button" data-open aria-label="' + esc(row.path) + ' ansehen">Ansehen</button>') + "</div></li>").join("") + "</ul>" +
-    (other.length ? "<details><summary>" + plural(other.length, "weitere Datei", "weitere Dateien") + " mit anderem Format</summary><p>Diese Formate kann Papermind nicht lesen.</p><ul>" +
+      (row.same.length ? '<button type="button" data-compare aria-expanded="false" aria-label="' + tr("{0} vergleichen", esc(row.path)) + '">' + tr("Vergleichen") + "</button>"
+        : '<button type="button" data-open aria-label="' + tr("{0} ansehen", esc(row.path)) + '">' + tr("Ansehen") + "</button>") + "</div></li>").join("") + "</ul>" +
+    (other.length ? "<details><summary>" + tr("{0} mit anderem Format", plural(other.length, tr("weitere Datei"), tr("weitere Dateien"))) + "</summary><p>" + tr("Diese Formate kann Papermind nicht lesen.") + "</p><ul>" +
       other.slice(0, 100).map(f => "<li>" + esc(path(f).split("/").slice(1).join("/")) + "</li>").join("") +
-      (other.length > 100 ? "<li>und " + (other.length - 100) + " weitere</li>" : "") + "</ul></details>" : "") +
-    '<label class="check"><input type="checkbox" id="folderTrusted" checked>Quelle ist bekannt. Jetzt verarbeiten.</label>' +
-    "<small>Unbestätigte Dateien bleiben bis zur Freigabe im Eingang. Gleiche Inhalte unter anderem Namen findet Papermind nach der Verarbeitung.</small>" +
-    '<div class="folderStart"><button type="button" class="primary" id="folderStart"></button><button type="button" id="folderStop" hidden>Anhalten</button><span id="folderProgress" role="status"></span></div>', true);
+      (other.length > 100 ? "<li>" + tr("und {0} weitere", other.length - 100) + "</li>" : "") + "</ul></details>" : "") +
+    '<label class="check"><input type="checkbox" id="folderTrusted" checked>' + tr("Quelle ist bekannt. Jetzt verarbeiten.") + "</label>" +
+    "<small>" + tr("Unbestätigte Dateien bleiben bis zur Freigabe im Eingang. Gleiche Inhalte unter anderem Namen findet Papermind nach der Verarbeitung.") + "</small>" +
+    '<div class="folderStart"><button type="button" class="primary" id="folderStart"></button><button type="button" id="folderStop" hidden>' + tr("Anhalten") + '</button><span id="folderProgress" role="status"></span></div>', true);
   $("modalBody").scrollTop = 0;
   const list = $("modalBody").querySelector(".folderFiles"), items = [...list.children];
   const box = i => items[i].querySelector("input");
   const count = () => {
     const chosen = rows.filter(row => row.on);
-    $("folderCount").textContent = chosen.length + " von " + rows.length + " ausgewählt" +
+    $("folderCount").textContent = tr("{0} von {1} ausgewählt", chosen.length, rows.length) +
       (chosen.length ? " · " + megabytes(chosen.reduce((sum, row) => sum + row.file.size, 0)) : "");
-    $("folderStart").textContent = chosen.length ? plural(chosen.length, "Datei", "Dateien") + " importieren" : "Importieren";
+    $("folderStart").textContent = chosen.length ? tr("{0} importieren", plural(chosen.length, tr("Datei"), tr("Dateien"))) : tr("Importieren");
     $("folderStart").disabled = !chosen.length;
   };
   count();
@@ -125,14 +124,14 @@ function openLocal(file) {
 }
 // The new file opens in a tab of its own. For the archive there is a picture of the first page.
 function compareLocal({file, same}) {
-  const day = value => new Date(value).toLocaleDateString("de-DE");
-  return '<div class="folderCompare"><section><h3>Im Ordner</h3><dl><div><dt>Größe</dt><dd>' + megabytes(file.size) + "</dd></div><div><dt>Geändert</dt><dd>" +
-    day(file.lastModified) + '</dd></div></dl><button type="button" data-open>Neue Datei ansehen</button></section>' +
+  const day = value => new Date(value).toLocaleDateString(locale);
+  return '<div class="folderCompare"><section><h3>' + tr("Im Ordner") + "</h3><dl><div><dt>" + tr("Größe") + "</dt><dd>" + megabytes(file.size) + "</dd></div><div><dt>" + tr("Geändert") + "</dt><dd>" +
+    day(file.lastModified) + '</dd></div></dl><button type="button" data-open>' + tr("Neue Datei ansehen") + "</button></section>" +
     same.map(d => {
       const base = "/api/documents/" + d.id + "/file/";
-      return "<section><h3>Im Archiv: " + esc(d.title) + "</h3><small>D-" + d.id + (d.trash ? " · im Papierkorb" : "") + '</small><dl><div' +
-        (d.size !== file.size ? ' class="differs"' : "") + "><dt>Größe</dt><dd>" + megabytes(d.size) + (d.size === file.size ? " (gleich)" : " (anders)") + "</dd></div><div><dt>Importiert</dt><dd>" + day(d.imported) + "</dd></div></dl>" +
-        (d.preview ? '<a href="' + base + 'preview-1" target="_blank" rel="noopener" title="Groß öffnen"><img src="' + base + 'preview-1?small=true" alt="Erste Seite von D-' + d.id + '"></a>' : "<p>Keine Vorschau</p>") + "</section>";
+      return "<section><h3>" + tr("Im Archiv: {0}", esc(d.title)) + "</h3><small>D-" + d.id + (d.trash ? " · " + tr("im Papierkorb") : "") + "</small><dl><div" +
+        (d.size !== file.size ? ' class="differs"' : "") + "><dt>" + tr("Größe") + "</dt><dd>" + megabytes(d.size) + (d.size === file.size ? " " + tr("(gleich)") : " " + tr("(anders)")) + "</dd></div><div><dt>" + tr("Importiert") + "</dt><dd>" + day(d.imported) + "</dd></div></dl>" +
+        (d.preview ? '<a href="' + base + 'preview-1" target="_blank" rel="noopener" title="' + tr("Groß öffnen") + '"><img src="' + base + 'preview-1?small=true" alt="' + tr("Erste Seite von D-{0}", d.id) + '"></a>' : "<p>" + tr("Keine Vorschau") + "</p>") + "</section>";
     }).join("") + "</div>";
 }
 async function sendFolder(rows, items, count) {
@@ -148,7 +147,7 @@ async function sendFolder(rows, items, count) {
     for (const row of chosen) {
       // Closing the dialog ends the import after the present file.
       if (stopped || !modal.open || !progress.isConnected) break;
-      progress.textContent = "Datei " + (done + failed + 1) + " von " + chosen.length + " · " + row.file.name;
+      progress.textContent = tr("Datei {0} von {1}", done + failed + 1, chosen.length) + " · " + row.file.name;
       const item = items[rows.indexOf(row)], state = item.querySelector(".folderState");
       try {
         const {id, status} = await importFile(row.file, trusted);
@@ -156,21 +155,21 @@ async function sendFolder(rows, items, count) {
         if (status.startsWith("Duplikat")) doubles++;
         row.done = true;
         row.on = false;
-        state.textContent = (status.startsWith("Duplikat") ? "Inhalt schon im Archiv" : status === "Gespeichert" ? "Importiert" : status) + " · D-" + id;
+        state.textContent = (status.startsWith("Duplikat") ? tr("Inhalt schon im Archiv") : status === "Gespeichert" ? tr("Importiert") : said(status)) + " · D-" + id;
         item.classList.add("done");
       } catch (error) {
         failed++;
-        state.textContent = "Nicht importiert: " + error.message;
+        state.textContent = tr("Nicht importiert: {0}", error.message);
         item.classList.add("failed");
       }
     }
   } finally {
     folderRunning = false;
   }
-  const report = plural(done - doubles, "Datei ist", "Dateien sind") + " jetzt im Eingang." +
-    (doubles ? " " + plural(doubles, "Datei war", "Dateien waren") + " inhaltlich schon im Archiv." : "") +
-    (failed ? " " + plural(failed, "Datei ließ", "Dateien ließen") + " sich nicht importieren." : "") +
-    (done + failed < chosen.length ? " Angehalten, " + (chosen.length - done - failed) + " noch nicht importiert." : "");
+  const report = tr("{0} jetzt im Eingang.", plural(done - doubles, tr("Datei ist"), tr("Dateien sind"))) +
+    (doubles ? " " + tr("{0} inhaltlich schon im Archiv.", plural(doubles, tr("Datei war"), tr("Dateien waren"))) : "") +
+    (failed ? " " + tr("{0} sich nicht importieren.", plural(failed, tr("Datei ließ"), tr("Dateien ließen"))) : "") +
+    (done + failed < chosen.length ? " " + tr("Angehalten, {0} noch nicht importiert.", chosen.length - done - failed) : "");
   const complete = done === chosen.length;
   if (modal.open && progress.isConnected) {
     if (complete) modal.close();

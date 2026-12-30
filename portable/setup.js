@@ -23,7 +23,7 @@ $("unlock").onsubmit=async e=>{
   finally{$("phrase").value=""}
 };
 $("empty").onclick=async()=>{
-  if(!confirm("Leeres Archiv einrichten und den Importassistenten beenden?"))return;
+  if(!await ask("Leeres Archiv einrichten?","Der Importassistent wird damit beendet.","Einrichten"))return;
   try{success((await post("new")).total)}catch{status("Einrichtung fehlgeschlagen. Bitte neu laden.",true)}
 };
 $("import").onclick=()=>{show("restore");status("")};

@@ -25,7 +25,20 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import causes, checks, edits, filters, intake, kinds, layout, refile, sheets, twins
+from . import (
+    causes,
+    checks,
+    edits,
+    filters,
+    i18n,
+    intake,
+    kinds,
+    layout,
+    look,
+    refile,
+    sheets,
+    twins,
+)
 from .contracts import (
     ArchiveName,
     Document,
@@ -44,7 +57,15 @@ from .processing import AI_REVIEW, REPEATED, version_warning, worker
 from .scanner import EMPTY, waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
 
-templates = Jinja2Templates(directory=BASE / "templates")
+templates = Jinja2Templates(
+    directory=BASE / "templates",
+    # Every page needs the look and the language, also those without a session.
+    context_processors=[
+        lambda request: {"look": request.app.state.look()},
+        lambda request: i18n.context(request.app.state.language()),
+    ],
+)
+i18n.install(templates)
 
 
 class LimitedHasher(PasswordHasher):
@@ -640,7 +661,7 @@ def make_app(archive=None, start=True):
 
     def authorize(request: Request):
         route = request.scope["route"].path
-        if route == "/login" or route.startswith("/mcp/"):
+        if route in ("/login", "/theme.css") or route.startswith("/mcp/"):
             return
         session = request.state.session
         if not session:
@@ -663,6 +684,7 @@ def make_app(archive=None, start=True):
                 "/",
                 "/logout",
                 "/portal",
+                "/language.js",
                 "/portal/password",
                 "/portal/search",
                 "/portal/edit/{doc}",
@@ -688,6 +710,18 @@ def make_app(archive=None, start=True):
     from .portal import register
 
     register(app, store, templates, account, ph, sessions, digest, reserve, inbox, assistant)
+
+    def chosen_language():
+        with store.connect() as db:
+            return i18n.load(db)
+
+    app.state.language = chosen_language
+
+    def current_look():
+        with store.connect() as db:
+            return look.Look.load(db)
+
+    app.state.look = current_look
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -696,7 +730,7 @@ def make_app(archive=None, start=True):
     async def guard(req: Request, next):
         # The URL also contains the Host header. Only the routed path decides about access.
         path = req.scope["path"]
-        public = path == "/login" or path.startswith(("/static/", "/mcp/"))
+        public = path in ("/login", "/theme.css") or path.startswith(("/static/", "/mcp/"))
         sid = req.cookies.get(cookie, "")
         session = sessions.get(sid)
         if session and session[0] < time.time():
@@ -759,6 +793,14 @@ def make_app(archive=None, start=True):
     @app.exception_handler(HTTPException)
     def refused(req, exc):
         return JSONResponse(error_body(exc.detail), exc.status_code, exc.headers)
+
+    @app.get("/language.js")
+    def language_script():
+        return Response(i18n.script(chosen_language()), media_type="text/javascript")
+
+    @app.get("/theme.css")
+    def own_accent():
+        return Response(current_look().css, media_type="text/css")
 
     @app.get("/login")
     def login_page(request: Request):

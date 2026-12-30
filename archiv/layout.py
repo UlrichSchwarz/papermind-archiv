@@ -11,6 +11,7 @@ SIZES = {"small": "Klein", "medium": "Mittel", "large": "Groß", "wide": "Extrag
 SMALL, ALL = ("small", "medium"), tuple(SIZES)
 # Name, possible sizes, size at the start. Small and medium tiles show less than the large ones.
 TILES = {
+    "mix": ("Dokumenttypen", ("wide",), "wide"),
     "todo": ("Aufgaben", ALL, "small"),
     "security": ("Sicherheit", ALL[:3], "small"),
     "backup": ("Sicherungen", ALL[:3], "small"),
@@ -41,6 +42,8 @@ class Layout(BaseModel, extra="forbid"):
     tiles: list[Tile] = Field(max_length=len(TILES))
     # Hints that the owner has marked as settled.
     done: list[Literal["backup", "check"]] = Field(default_factory=list, max_length=2)
+    # An arrangement from before version 2 does not know the strip with the document types.
+    version: int = 1
 
     @field_validator("tiles")
     @classmethod
@@ -61,15 +64,23 @@ class Done(BaseModel, extra="forbid"):
 
 
 def standard():
-    return Layout(tiles=[Tile(key=key, size=size) for key, (_, _, size) in TILES.items()])
+    return Layout(
+        version=2, tiles=[Tile(key=key, size=size) for key, (_, _, size) in TILES.items()]
+    )
 
 
 def load(db):
     row = db.execute("SELECT value FROM settings WHERE key=?", (KEY,)).fetchone()
     try:
-        return Layout.model_validate_json(row[0]) if row else standard()
+        layout = Layout.model_validate_json(row[0]) if row else standard()
     except ValueError:
         return standard()
+    if layout.version < 2:
+        others = [t for t in layout.tiles if t.key != "mix"]
+        layout = layout.model_copy(
+            update={"version": 2, "tiles": [Tile(key="mix", size="wide"), *others]}
+        )
+    return layout
 
 
 def save(db, layout):

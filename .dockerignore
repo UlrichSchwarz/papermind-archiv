@@ -8,7 +8,10 @@
 !archiv/
 !archiv/**/*.py
 !archiv/schema.sql
+!archiv/locales/*.json
 !archiv/templates/*.html
 !archiv/static/*.js
 !archiv/static/*.css
 !archiv/static/*.svg
+!archiv/static/*.webp
+!archiv/static/geist*
