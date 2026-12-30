@@ -10,7 +10,7 @@ import unicodedata
 from datetime import date
 
 from .core import nfkc, norm
-from .processing import ADDRESSEE, MAX_TITLE_TEXT
+from .processing import ADDRESSEE, MAX_TITLE_TEXT, UNTIL, full_year
 from .sheets import MONTHS
 
 # The names in the answer of the AI and those in the archive.
@@ -87,13 +87,13 @@ def sender(value, text, known=()):
 
 def as_date(day, month, year):
     try:
-        return date(int(year) + (2000 if len(str(year)) == 2 else 0), int(month), int(day))
+        return date(full_year(year), int(month), int(day))
     except ValueError:
         return None
 
 
-def dates(text):
-    """All dates of the text, except dates of birth."""
+def dates(text, deadlines=True):
+    """All dates of the text, except dates of birth and, if asked, those after "bis"."""
     text = norm(text)
     months = "|".join(sorted(MONTHS, key=len, reverse=True))
     found = set()
@@ -104,18 +104,22 @@ def dates(text):
     for m in re.finditer(rf"(?<!\d)(\d{{1,2}})\.?\s?({months})\.?\s?(\d{{4}})(?!\d)", text):
         found.add((as_date(m[1], MONTHS[m[2]], m[3]), m.start()))
     return {
-        d for d, at in found if d and not re.search(r"\bgeb[a-z.]*\W+(?:am\W+)?$", text[:at][-20:])
+        d
+        for d, at in found
+        if d
+        and not re.search(r"\bgeb[a-z.]*\W+(?:am\W+)?$", text[:at][-20:])
+        and (deadlines or not UNTIL.search(text[:at][-50:]))
     }
 
 
-def day(value, text):
+def day(value, text, deadlines=True):
     m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", value.strip())
     if m:
         found = as_date(m[3], m[2], m[1])
     else:
         m = re.fullmatch(r"(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})", value.strip())
         found = as_date(*m.groups()) if m else None
-    return found.isoformat() if found and found in dates(text) else ""
+    return found.isoformat() if found and found in dates(text, deadlines) else ""
 
 
 def reference(value, text):
@@ -165,7 +169,7 @@ def verified(answer, text, known=()):
     text = text[: 5 * MAX_TITLE_TEXT]
     found = {
         "party": sender(given["absender"], text, known),
-        "day": day(given["datum"], text),
+        "day": day(given["datum"], text, False),
         "reference": reference(given["referenz"], text),
         "amount": amount(given["betrag"], text),
         "due": day(given["faellig"], text),

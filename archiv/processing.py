@@ -5,7 +5,7 @@ import re
 import shutil
 import tempfile
 import time
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from . import edits, kinds, stains, twins
@@ -143,20 +143,47 @@ def retitled(title, old, new):
     return re.sub(rf"(?i)\b{re.escape(old)}\b", lambda _: new, title) if old else title
 
 
+# Years with two digits are common on older receipts.
+DAY = r"(\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d\d)(?!\.?\d)|\d{4}-\d{2}-\d{2})"
+# The end of a period or a deadline says nothing about when a document was written.
+UNTIL = re.compile(r"\bbis(?:\s+(?:zum|spätestens|einschließlich|inkl\.?))*\s*$")
+
+
+def full_year(year, ahead=10):
+    """The year 13 is 2013, but 98 is 1998. A deadline may lie some years ahead."""
+    if len(str(year)) > 2:
+        return int(year)
+    value = 2000 + int(year)
+    return value if value <= date.today().year + ahead else value - 100
+
+
+def printed_day(value, ahead=10):
+    """The date in a match of DAY, or nothing if there is no such day."""
+    parts = re.findall(r"\d+", value)
+    if "-" not in value:
+        parts.reverse()
+    try:
+        return date(full_year(parts[0], ahead), int(parts[1]), int(parts[2])).isoformat()
+    except ValueError:
+        return ""
+
+
 def letter_date(line):
     """The date line of a letter: a place and a date, and nothing else."""
     m = re.fullmatch(
-        r"[^\W\d_][^\d,;:]{1,40},?\s+(?:(?:den|am)\s+)?(\d{1,2})\.\s?(?:(\d{1,2})\.|([^\W\d_]{3,9})\.?)\s?(\d{4})",
+        r"[^\W\d_][^\d,;:]{1,40},?\s+(?:(?:den|am)\s+)?(\d{1,2})\.\s?(?:(\d{1,2})\.|([^\W\d_]{3,9})\.?)\s?(\d{4}|\d\d)",
         line,
     )
     # Without a comma this could be any sentence that ends with a date.
     if not m or not re.search(r",|\bden\b", line[: m.start(1)]):
         return ""
+    if re.search(r"\bbis\b", norm(line[: m.start(1)])):
+        return ""
     if m[3] and norm(m[3]) not in MONTHS:
         return ""
     try:
         month = MONTHS[norm(m[3])] if m[3] else int(m[2])
-        return date(int(m[4]), month, int(m[1])).isoformat()
+        return date(full_year(m[4], 0), month, int(m[1])).isoformat()
     except ValueError:
         return ""
 
@@ -226,16 +253,14 @@ def suggestions(db, pages):
                 number = re.sub(r"(?<=\d) +(?=\d)", "", m[1])
                 add("reference", number, page, line, "Rechnungsnummer")
         m = re.search(
-            r"(?i)^(rechnungsdatum|belegdatum|datum|fällig(?:keit| am)?|zahlbar bis|invoice date)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})",
+            r"(?i)^(rechnungsdatum|belegdatum|datum|fällig(?:keit| am)?|zahlbar bis|invoice date)\s*:?\s*"
+            + DAY
+            + r"(?!\s*bis\b)",
             line,
         )
         if m:
-            try:
-                dt = datetime.strptime(m[2], "%d.%m.%Y" if "." in m[2] else "%Y-%m-%d")
-                key = "due" if norm(m[1]).startswith(("fällig", "zahlbar")) else "day"
-                add(key, dt.date().isoformat(), page, line, m[1])
-            except ValueError:
-                pass
+            due = norm(m[1]).startswith(("fällig", "zahlbar"))
+            add("due" if due else "day", printed_day(m[2], 10 if due else 0), page, line, m[1])
         m = re.search(
             r"(?i)^(?:gesamtbetrag|rechnungsbetrag|endbetrag|summe brutto)\s*:?\s*(?:EUR|€)?\s*(-?[\d. ]+,\d\d)(?![.,]?\d)\s*(€|EUR|CHF|USD)?",
             line,
@@ -289,6 +314,15 @@ def suggestions(db, pages):
         value, line = ("", "") if heading or invoice else title_kind("\n".join(x for _, x in first))
         if value:
             add("kind", value, 1, line, "Überschrift")
+    # A letter also mentions when something was bought or agreed. That is not its own date.
+    if not any(f[0] == "day" for f in found) and any(
+        f[0] == "kind" and norm(f[1]).endswith(("vertrag", "rechnung", "quittung")) for f in found
+    ):
+        for page, line in lines:
+            m = re.match(r"(?i)(kaufdatum|vertragsdatum)\s*:?\s*" + DAY + r"(?!\s*bis\b)", line)
+            if m and (day := printed_day(m[2], 0)):
+                add("day", day, page, line, m[1])
+                break
     if home and any(f == "party" and "stadtwerke" in norm(v) for f, v, *_ in found):
         add("tags", "Wohnen", *home, "Versorger und Stromlieferung")
     found.sort(key=lambda t: 0 if norm(t[4]) == "rechnungsdatum" else 1)
