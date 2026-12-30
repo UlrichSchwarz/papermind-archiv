@@ -184,19 +184,20 @@
 :root:not([data-theme="classic"]) :is(h1,h2) {font-weight:560}
 :root:not([data-theme="classic"]) h1 {letter-spacing:-.035em}
 
-/* The light behind the page. The two pictures only say where it shines, the theme gives the color. */
+/* The light behind the page. The two pictures only say where it shines, the theme gives the color.
+   They do so with their transparency: with mask-mode:luminance Safari on a Mac showed one bright area. */
 :root:not([data-theme="classic"]) body {position:relative}
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::before,
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
 .lookPicture::before,.lookPicture::after {
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(98deg,var(--silk-a),var(--silk-b) 34% 72%,var(--silk-a));
-  mask:url("/static/silk.webp") 0 0/cover no-repeat;mask-mode:luminance;
+  mask:url("/static/silk.webp") 0 0/cover no-repeat;
 }
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
 .lookPicture::after {
   background:var(--rim);
-  mask:url("/static/rim.webp") 0 0/cover no-repeat;mask-mode:luminance;
+  mask:url("/static/rim.webp") 0 0/cover no-repeat;
 }
 /* How dark the light is. A picture in the settings shows the same with an attribute of its own. */
 [data-backdrop] {--silk-o:1;--rim-o:1;--ground:var(--base)}
@@ -225,6 +226,7 @@
 }
 .shell,.box,.status,.galleryCard,.agentCard,#markBar,#editBar,dialog {--r:16px;--x:36%;--fill:var(--glass,var(--panel))}
 .status {--r:12px;--fill:var(--glass,var(--sunken))}
+aside .status {--fill:var(--panel)}
 .agentCard {--r:13px;--fill:var(--glass,var(--rail))}
 :is(#markBar,#editBar,dialog) {--fill:var(--panel)}
 [data-theme="classic"] :is(.results,.login,.systemLoad) {--fill:radial-gradient(ellipse at 0 0,var(--tint-a),transparent 58%),radial-gradient(ellipse at 96% 0,var(--tint-b),transparent 50%),var(--panel)}
@@ -313,7 +315,7 @@
 .mixPart i::before {
   content:"";position:absolute;inset:0;opacity:var(--threads);
   background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,var(--hot)),var(--hot));
-  mask:url("/static/threads.webp") 0 0/100% 100% no-repeat;mask-mode:luminance;
+  mask:url("/static/threads.webp") 0 0/100% 100% no-repeat;
 }
 .mixPart i::after {
   content:"";position:absolute;inset:0;border-radius:inherit;
