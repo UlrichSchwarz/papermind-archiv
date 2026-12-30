@@ -55,7 +55,7 @@ async function sheetHint(c) {
   $("sheetInfo").textContent = tr("{0} im Eingang verglichen{1}", plural(amount, tr("gescanntes Blatt"), tr("gescannte Blätter")), blank ? tr(", {0} vermutlich leer", blank) : "");
   $("sheetOpen").classList.toggle("primary", !!title);
 }
-$("sheetOpen").onclick = () => { if (mayLeave()) openSheets(); };
+$("sheetOpen").onclick = async () => { if (await mayLeave()) openSheets(); };
 
 async function openSheets(first = 0, options = {}) {
   const turn = ++sheetTurn;
@@ -147,8 +147,8 @@ function bindSheets(body, changed, docs) {
   const {groups, documents, removed} = sheetPlan;
   const place = value => value === "bin" ? value : Number(value);
   const pages = value => value === "bin" ? removed : groups[value]?.pages;
-  const again = () => {
-    if (sheetPlan.touched && !confirm(tr("Deine Änderungen an der Zuordnung gehen verloren. Trotzdem neu vergleichen?"))) return drawSheets();
+  const again = async () => {
+    if (sheetPlan.touched && !await ask(tr("Trotzdem neu vergleichen?"), tr("Deine Änderungen an der Zuordnung gehen verloren."), tr("Neu vergleichen"), true)) return drawSheets();
     openSheets(sheetOptions.first, {filed: $("sheetFiled").checked, duplex: $("sheetDuplex").checked ? "yes" : "no"});
   };
   $("sheetDuplex").onchange = $("sheetFiled").onchange = again;
@@ -196,9 +196,10 @@ function sheetFamily(plan, group) {
   }
   return {groups: family, docs: [...docs], removed: plan.removed.filter(([doc]) => docs.has(doc))};
 }
-function joinSheets(button, group) {
+async function joinSheets(button, group) {
   const {groups, docs, removed} = sheetFamily(sheetPlan, group);
-  if (groups.length > 1 && !confirm(tr("In diesem Scan stecken noch andere Dokumente. Es entstehen {0} Dokumente auf einmal, so wie sie hier stehen. Fortfahren?", groups.length))) return;
+  if (groups.length > 1 && !await ask(tr("Alle {0} Dokumente übernehmen?", groups.length),
+    tr("In diesem Scan stecken noch andere Dokumente. Es entstehen {0} Dokumente auf einmal, so wie sie hier stehen.", groups.length), tr("Übernehmen"))) return;
   return applySheets(button, groups, removed, docs, true);
 }
 // The turned preview is stored at once. The new document takes it over.

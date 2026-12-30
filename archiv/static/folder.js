@@ -18,7 +18,7 @@ function offerFolder() {
     const files = [...input.files];
     input.value = "";
     if (!files.length) return notice(tr("In diesem Ordner sind keine Dateien."));
-    if (!mayLeave()) return;
+    if (!await mayLeave()) return;
     $("pickFolder").disabled = true;
     $("pickFolder").textContent = tr("Wird eingelesen …");
     try {

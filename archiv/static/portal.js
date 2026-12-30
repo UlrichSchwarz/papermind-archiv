@@ -47,7 +47,7 @@ function render(d){
     const restore=byId("mode").value==="trash";
     const action=node(box,"button",restore?tr("Wiederherstellen"):tr("In den Papierkorb"));
     handle(action,"click",async()=>{
-      if(!restore && !confirm(tr("In den Papierkorb verschieben? Alle Freigaben werden entzogen. Das Original bleibt erhalten.")))return;
+      if(!restore && !await ask(tr("In den Papierkorb verschieben?"),tr("Alle Freigaben werden entzogen. Das Original bleibt erhalten."),tr("In den Papierkorb"),true))return;
       await api("/portal/trash/"+d.id+"?"+new URLSearchParams({restore,revision:d.revision}),"PUT");
       offset=0;await load();
     });
@@ -256,7 +256,7 @@ if(userForm){
     finally{buttons.forEach(b=>b.disabled=false)}
   });
   handle(byId("removeMail"),"click",async()=>{
-    if(!confirm(tr("Postfach entfernen? Importierte Dokumente bleiben im Archiv.")))return;
+    if(!await ask(tr("Postfach entfernen?"),tr("Importierte Dokumente bleiben im Archiv."),tr("Entfernen"),true))return;
     await api("/portal/mail/delete","POST",{id:currentBox.id,revision:currentBox.revision});
     mailForm.reset();
     await listMail();
@@ -350,8 +350,10 @@ if(scannerForm){
   handle(scannerForm,"submit",async e=>{
     const apply=e.submitter?.value==="apply";
     const {root,folder}=scannerForm.elements;
-    if(apply && !confirm(tr("Eingang auf „{0}/{1}“ umstellen? Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht.", root.value, folder.value)))return;
-    await api("/portal/scanner","PUT",{root:root.value,folder:folder.value,revision:scanRevision,apply,check:scanCheck});
+    // What was on screen counts, the report may be read again while the question is open.
+    const revision=scanRevision,check=scanCheck;
+    if(apply && !await ask(tr("Eingang auf „{0}/{1}“ umstellen?",root.value,folder.value),tr("Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht."),tr("Umstellen")))return;
+    await api("/portal/scanner","PUT",{root:root.value,folder:folder.value,revision,apply,check});
     await loadScanner();
   });
 }
@@ -360,9 +362,9 @@ if(folderForm){
   handle(folderForm,"submit",async e=>{
     const apply=e.submitter?.value==="apply" && folderChecked;
     const path=wantedFolder();
-    if(apply && !confirm(tr("Scans ab jetzt aus „{0}“ holen?", folderChecked.path)+
-      (folderChecked.count?" " + tr("Dort gefunden: {0}. Papermind übernimmt vorhandene Dateien ins Archiv und entfernt sie danach aus dem Ordner.", pdfCount(folderChecked.count)):
-        " " + tr("Papermind entfernt übernommene Dateien aus dem Ordner."))))return;
+    if(apply && !await ask(tr("Scans ab jetzt aus „{0}“ holen?",folderChecked.path),
+      folderChecked.count?tr("Schon vorhanden: {0}. Papermind übernimmt vorhandene Dateien ins Archiv und entfernt sie danach aus dem Ordner.",pdfCount(folderChecked.count)):
+        tr("Papermind entfernt übernommene Dateien aus dem Ordner."),tr("Übernehmen")))return;
     const serial=++folderSerial;
     byId("folderNote").textContent=tr("Wird geprüft …");
     let found;
@@ -636,8 +638,8 @@ if(agentEditor){
   };
   byId("cancelAgent").onclick=()=>agentCreate.hidden=true;
   byId("cancelRights").onclick=()=>agentEditor.hidden=true;
-  byId("closeKey").onclick=()=>{
-    if(keyUrl&&!keySaved&&!confirm(tr("Ohne gespeicherte Datei musst du den Schlüssel später erneuern. Trotzdem schließen?")))return;
+  byId("closeKey").onclick=async()=>{
+    if(keyUrl&&!keySaved&&!await ask(tr("Trotzdem schließen?"),tr("Ohne gespeicherte Datei musst du den Schlüssel später erneuern."),tr("Schließen"),true))return;
     clearKey();
   };
   window.addEventListener("pagehide",clearKey);
@@ -646,7 +648,7 @@ if(agentEditor){
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(name))
       throw Error(tr("Beginne mit einem Buchstaben oder einer Zahl. Leerzeichen, Punkt, Bindestrich und Unterstrich sind erlaubt."));
     const access=agentCreate.elements.access.value;
-    if(access!=="individual"&&!confirm(tr("„{0}“ Zugriff auf alle jetzigen und künftigen Ablagen {1} gewähren?", name, access==="text"?tr("mit Volltext"):tr("nur mit Metadaten"))))return;
+    if(access!=="individual"&&!await ask(tr("„{0}“ Zugriff auf alle jetzigen und künftigen Ablagen {1} gewähren?",name,access==="text"?tr("mit Volltext"):tr("nur mit Metadaten")),"",tr("Zugriff gewähren")))return;
     const button=agentCreate.querySelector(".primary");
     button.disabled=true;
     try{
@@ -693,8 +695,8 @@ if(agentEditor){
     handle(byId(id),"click",async()=>{
       if(keyUrl){byId("downloadKey").focus();return}
       const item=agentIdentity();
-      if(!confirm(action==="rotate"?tr("Schlüssel für „{0}“ erneuern? Der bisherige Schlüssel wird sofort ungültig.", item.name):
-        tr("„{0}“ entfernen? Schlüssel und alle Freigaben dieses Agenten werden gelöscht.", item.name)))return;
+      if(!await(action==="rotate"?ask(tr("Schlüssel für „{0}“ erneuern?",item.name),tr("Der bisherige Schlüssel wird sofort ungültig."),tr("Erneuern"),true):
+        ask(tr("„{0}“ entfernen?",item.name),tr("Schlüssel und alle Freigaben dieses Agenten werden gelöscht."),tr("Entfernen"),true)))return;
       const button=byId(id);
       button.disabled=true;
       let data;
@@ -955,12 +957,12 @@ function drawCopies({items}){
     node(about,"small",tr("{0} Uhr", new Date(item.at*1000).toLocaleString(locale,{dateStyle:"medium",timeStyle:"short"})) + (item.automatic?" · " + tr("automatisch gesichert"):""));
     const tools=node(row,"div");tools.className="inline";
     handle(node(tools,"button",tr("Wiederherstellen")),"click",async()=>{
-      if(!confirm(tr("Alle Einstellungen auf den Stand „{0}“ zurücksetzen? Der jetzige Stand wird vorher automatisch gesichert.", item.name)))return;
+      if(!await ask(tr("Alle Einstellungen auf den Stand „{0}“ zurücksetzen?",item.automatic?said(item.name):item.name),tr("Der jetzige Stand wird vorher automatisch gesichert."),tr("Zurücksetzen")))return;
       await restored(await api("/portal/copies/"+item.id+"/restore","POST"));
     });
     const link=node(tools,"a",tr("Als Datei speichern"));link.className="button";link.href="/portal/copies/"+item.id+"/file";link.download="";
     handle(node(tools,"button",tr("Löschen")),"click",async()=>{
-      if(confirm(tr("Den gesicherten Stand „{0}“ löschen?", item.name)))drawCopies(await api("/portal/copies/"+item.id,"DELETE"));
+      if(await ask(tr("Den gesicherten Stand „{0}“ löschen?",item.automatic?said(item.name):item.name),"",tr("Löschen"),true))drawCopies(await api("/portal/copies/"+item.id,"DELETE"));
     });
   }
 }
@@ -983,7 +985,7 @@ if(copyForm){
     try{
       let body;
       try{body=JSON.parse(await file.text())}catch{throw failure(tr("Das ist keine gesicherte Einstellung von Papermind, oder die Datei ist beschädigt."))}
-      if(!confirm(tr("Alle Einstellungen durch den Stand aus „{0}“ ersetzen? Der jetzige Stand wird vorher automatisch gesichert.", file.name)))return;
+      if(!await ask(tr("Alle Einstellungen durch den Stand aus „{0}“ ersetzen?",file.name),tr("Der jetzige Stand wird vorher automatisch gesichert."),tr("Ersetzen")))return;
       await restored(await api("/portal/copies/file","POST",body));
     }catch(err){describe(byId("notice"),err.message,err.technical)}
   };

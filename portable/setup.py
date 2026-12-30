@@ -96,6 +96,10 @@ def setup(base, done):
     def script():
         return FileResponse(HERE / "setup.js", media_type="text/javascript")
 
+    @app.get("/ask.js")
+    def questions():
+        return FileResponse(HERE.parent / "archiv/static/ask.js", media_type="text/javascript")
+
     @app.get("/setup.css")
     def style():
         return FileResponse(HERE / "setup.css", media_type="text/css")

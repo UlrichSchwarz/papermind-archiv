@@ -84,7 +84,7 @@ async function openCompare(id, other, waiting = 0) {
   };
   for (const button of body.querySelectorAll("[data-delete]")) button.onclick = async () => {
     const gone = docs.find(d => d.id === Number(button.dataset.delete)), left = docs.find(d => d !== gone);
-    if (!confirm(tr("„{0}“ (D-{1}) in den Papierkorb legen? Freigaben für dieses Dokument enden.", gone.title, gone.id))) return;
+    if (!await ask(tr("„{0}“ (D-{1}) in den Papierkorb legen?", gone.title, gone.id), tr("Freigaben für dieses Dokument enden."), tr("In den Papierkorb"), true)) return;
     const buttons = body.querySelectorAll("[data-delete]");
     buttons.forEach(b => b.disabled = true);
     try {

@@ -29,7 +29,7 @@ const causeTexts = {
 };
 function askCause(button, count) { return askAgain(button, count, "doubt"); }
 async function chooseCause(key) {
-  if (!mayLeave()) return;
+  if (!await mayLeave()) return;
   editing = false;
   cause = key;
   offset = 0;
@@ -62,7 +62,7 @@ function drawCauses({causes, busy, strict}) {
     '<button type="button" class="link" id="causeAll">' + tr("Alle Gründe zeigen") + "</button></div>";
   if (offered) $("causeAct").onclick = async event => {
     const button = event.currentTarget;
-    if (!mayLeave()) return;
+    if (!await mayLeave()) return;
     button.disabled = true;
     try { await act(button, now.count); } catch (error) { notice(error.message, error.technical); }
     button.disabled = false;
@@ -113,8 +113,8 @@ async function inboxWhy(c) {
       ? tr("{0} ohne Rückfrage ab", plural(rules, tr("Regel legt"), tr("Regeln legen")))
       : tr("Bisher legt keine Regel ohne Rückfrage ab. Das geht")) + "</p>" +
     '<button type="button" id="whyRules">' + tr("Ablageregeln öffnen") + "</button></div>");
-    if (strict) $("whyKind").onclick = () => { if (mayLeave()) location.href = "/portal#localAI"; };
-    $("whyRules").onclick = () => { if (mayLeave()) openSettings("ruleConfig"); };
+    if (strict) $("whyKind").onclick = async () => { if (await mayLeave()) location.href = "/portal#localAI"; };
+    $("whyRules").onclick = async () => { if (await mayLeave()) openSettings("ruleConfig"); };
   };
   $("inboxWhy").hidden = false;
 }

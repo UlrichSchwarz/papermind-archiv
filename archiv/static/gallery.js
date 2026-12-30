@@ -1,7 +1,7 @@
 "use strict";
-$("gallery").onclick = () => {
+$("gallery").onclick = async () => {
   if (view !== "all" && view !== "gallery") return reset("gallery");
-  if (!mayLeave()) return;
+  if (!await mayLeave()) return;
   clearTimeout(debounce);
   selection++;
   current = offset = 0;
@@ -266,8 +266,8 @@ $("addTag").onclick = addGalleryTag;
 $("galleryTag").onkeydown = e => {
   if (e.key === "Enter") { e.preventDefault(); addGalleryTag(); }
 };
-function canLeave() {
-  return !pending && (!dirty || confirm(tr("Ungespeicherte Änderungen verwerfen?")));
+async function canLeave() {
+  return !pending && (!dirty || await ask(tr("Ungespeicherte Änderungen verwerfen?"), tr("Was du eingetragen hast, geht dabei verloren."), tr("Verwerfen"), true));
 }
 function fillEditor() {
   $("galleryTitle").value = entry.title;
@@ -280,7 +280,7 @@ function fillEditor() {
   $("galleryMessage").textContent = blocked ? tr("Bearbeitung nach Verarbeitung möglich.") : "";
 }
 async function inspectCard(i) {
-  if (!canLeave() || offset+i < 0 || offset+i >= result.total) return;
+  if (offset+i < 0 || offset+i >= result.total || !await canLeave()) return;
   pending = true;
   try {
     if (i < 0 || i >= result.items.length) {
@@ -354,12 +354,16 @@ viewer.onkeydown = e => {
   const id = {ArrowLeft:"backDoc",ArrowRight:"forwardDoc",PageUp:"galleryBackPage",PageDown:"forwardPage"}[e.key];
   if (id) { e.preventDefault(); $(id).click(); }
 };
-$("exitViewer").onclick = () => { if (canLeave()) viewer.close(); };
+async function leaveViewer() { if (await canLeave()) viewer.close(); }
+$("exitViewer").onclick = leaveViewer;
 viewer.oncancel = e => {
   if (viewer.classList.contains("focused")) {
     e.preventDefault();
     focusImage(false);
-  } else if (!canLeave()) e.preventDefault();
+  } else if (pending || dirty) {
+    e.preventDefault();
+    leaveViewer();
+  }
 };
 viewer.onclose = async () => {
   dirty = false;
