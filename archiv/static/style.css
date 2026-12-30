@@ -845,7 +845,7 @@ textarea[name=description] {
   padding:16px clamp(12px,3vw,23px) 24px;
 }
 #close {font-size:15px;min-height:42px;padding:7px 12px}
-#close::before {content:"Schließen"}
+#close::before {content:attr(aria-label)}
 body:has(#modal[open]) {overflow:hidden}
 .settingsIntro {font-weight:650;font-size:18px;margin-bottom:4px}
 .setting {border:1px solid var(--stroke);border-radius:12px;padding:13px 15px;margin-top:12px;background:#1b1c23}
