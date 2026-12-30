@@ -12,8 +12,9 @@ import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .contracts import FileSize
+
 BASE = Path(__file__).resolve().parent
-LIMIT = 100 * 1024**2
 BASIC = ("title", "party", "kind", "day", "reference", "amount", "currency", "due")
 
 
@@ -244,6 +245,10 @@ class Archive:
         finally:
             db.close()
 
+    def limit(self):
+        with self.connect() as db:
+            return FileSize.load(db)
+
     def ingest(
         self,
         stream,
@@ -254,8 +259,10 @@ class Archive:
         expected=None,
         mail_meta=None,
         revive=True,
+        limit=None,
     ):
         """Store an original once. A deliberate re-import returns it from the trash."""
+        limit = limit or self.limit()
         name = Path(name).name[:240]
         ext = Path(name).suffix.lower()
         if not re.fullmatch(r"\.[a-z0-9]{1,10}", ext):
@@ -265,16 +272,16 @@ class Archive:
             h = hashlib.sha256()
             with part.open("xb") as f:
                 while block := stream.read(1024 * 1024):
-                    if f.tell() + len(block) > LIMIT:
-                        raise ValueError("Datei größer als 100 MiB.")
+                    limit.check(f.tell() + len(block))
                     h.update(block)
                     f.write(block)
                 f.flush()
                 os.fsync(f.fileno())
                 size = f.tell()
             sha = h.hexdigest()
-            if not size or (expected and sha != expected):
-                raise ValueError("Leere oder während der Übernahme veränderte Datei.")
+            limit.check(size)
+            if expected and sha != expected:
+                raise ValueError("Datei während der Übernahme verändert.")
             with self.connect(True) as db:
                 row = db.execute("SELECT id FROM documents WHERE sha=?", (sha,)).fetchone()
                 if row:

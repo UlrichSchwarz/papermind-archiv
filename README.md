@@ -83,6 +83,18 @@ Nach einem Endlos-Scan liegen oft Blätter aus mehreren Briefen durcheinander, e
 
 Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch sein, vor allem bei Folgeseiten ohne Seitenzahl, Nummer oder Absender.
 
+### Ganze Ordner importieren
+
+**Importieren → Ordner auswählen** liest einen Ordner mit allen Unterordnern ein, auch einen verbundenen Netzwerkordner. Papermind zeigt zuerst alle lesbaren Dateien. Erst **Importieren** überträgt die ausgewählten in den Eingang. Die Dateien im Ordner bleiben unverändert.
+
+- **Gleicher Dateiname:** Papermind markiert Dateien, deren Name schon im Archiv ist. Stimmt auch die Größe überein, ist die Datei abgewählt. **Vergleichen** zeigt Größe, Datum und die erste Seite aus dem Archiv und öffnet die neue Datei in einem eigenen Tab.
+- **Gleicher Inhalt:** Eine genau gleiche Datei wird nie doppelt gespeichert, auch nicht unter anderem Namen. Liegt sie im Papierkorb, holt der Import sie zurück. Ähnliche Dokumente findet Papermind nach der Verarbeitung.
+- **Browser:** Manche Browser auf dem Handy können keine Ordner auswählen. Dort fehlt der Knopf.
+
+### Größte erlaubte Datei
+
+Unter **Einstellungen → Dateigröße** legen Administratoren fest, wie groß eine Datei sein darf. Üblich sind 100 MB, möglich sind 50 bis 500 MB. Das Limit gilt für den Scannereingang, den Import im Browser und die Übernahme aus Paperless. Große Dateien belegen beim Verarbeiten ein Mehrfaches ihrer Größe auf dem Speicher. Je Datei bleiben höchstens 200 Seiten möglich, je E-Mail 40 MB. Ein separater Scannerverteiler muss das Limit über `scanner_bridge` abfragen, sonst gilt dort sein eigenes.
+
 ### Eigener Name
 
 Unter **Einstellungen → Name** können Administratoren den angezeigten Namen ändern, zum Beispiel um mehrere Installationen zu unterscheiden. Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Ein leeres Feld stellt „Papermind“ wieder her. Der Name liegt im Archiv und bleibt bei Updates und in Sicherungen erhalten.

@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import secrets
 import threading
 import time
@@ -10,7 +11,7 @@ from functools import lru_cache
 from io import BytesIO
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -25,13 +26,22 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import checks, edits, filters, intake, kinds, layout, sheets, twins
-from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
+from .contracts import (
+    ArchiveName,
+    Document,
+    FileSize,
+    Identifier,
+    Pages,
+    Results,
+    Search,
+    Selection,
+)
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .inbox import Inbox
 from .local_ai import Assistant
 from .pause import updating
 from .processing import AI_REVIEW, REPEATED, version_warning, worker
-from .scanner import waiting_scans
+from .scanner import EMPTY, waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
 
 templates = Jinja2Templates(directory=BASE / "templates")
@@ -54,7 +64,8 @@ class LimitedHasher(PasswordHasher):
 ph = LimitedHasher()
 
 # Only the document import needs a large body. Nothing big is read before the login.
-UPLOAD_LIMIT = 102 * 1024**2
+# The form around the file needs a little room as well.
+UPLOAD_ROOM = 2 * 1024**2
 REQUEST_LIMIT = 8 * 1024**2
 OPEN_LIMIT = 64 * 1024
 
@@ -121,6 +132,10 @@ class GalleryTags(BaseModel):
     revisions: dict[int, int] = Field(min_length=1, max_length=10000)
     add: list[str] = Field(default_factory=list, max_length=200)
     remove: list[str] = Field(default_factory=list, max_length=10000)
+
+
+class FileNames(BaseModel):
+    names: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=1, max_length=1000)
 
 
 class Revisions(BaseModel):
@@ -406,9 +421,9 @@ PLAIN_ERRORS = {
     "Vorhandenes Original fehlt oder ist verändert.": "Dieses Dokument ist schon im Archiv, aber die gespeicherte Datei ist beschädigt oder fehlt. Behalte deine Datei und lösche nichts.",
     "Prüfsumme des Originalpfads stimmt nicht.": "Eine bereits gespeicherte Datei ist beschädigt. Behalte deine Datei und lösche nichts.",
     "Original fehlt oder ist verändert. Sicherung prüfen.": "Das Dokument kann nicht abgelegt werden, weil die Originaldatei fehlt oder verändert ist. Sie muss aus der Sicherung geholt werden.",
-    "Leere oder während der Übernahme veränderte Datei.": "Die Datei ist leer oder wurde beim Hochladen verändert. Prüfe die Datei und versuche es noch einmal.",
-    "Datei größer als 100 MiB.": "Die Datei ist zu groß. Erlaubt sind höchstens 100 MB. Teile sie auf mehrere Dateien auf.",
-    "Datei zu groß.": "Die Datei ist zu groß. Erlaubt sind höchstens 100 MB. Teile sie auf mehrere Dateien auf.",
+    "Leere Datei.": "Die Datei hat keinen Inhalt. Prüfe, ob sie sich auf deinem Computer öffnen lässt.",
+    "Datei während der Übernahme verändert.": "Die Datei wurde beim Hochladen verändert. Versuche es noch einmal.",
+    "Datei zu groß.": "Das ist zu viel auf einmal. Lade die Seite neu und versuche es noch einmal.",
     "Dateigröße fehlt.": "Das Hochladen wurde nicht richtig gestartet. Lade die Seite neu und versuche es noch einmal.",
     "Falscher Ursprung.": "Papermind wurde über eine unerwartete Adresse geöffnet. Öffne es über die gewohnte Adresse.",
     "Sitzung abgelaufen.": "Deine Anmeldung ist abgelaufen. Lade die Seite neu und melde dich wieder an.",
@@ -426,16 +441,26 @@ PLAIN_ERRORS = {
 }
 
 
+def too_large(reason):
+    if found := re.search(r"Datei größer als (\d+) Mi?B", str(reason)):
+        return f"Die Datei ist größer als {found[1]} MB. Erhöhe das Limit unter Einstellungen → Dateigröße, oder teile sie auf mehrere Dateien auf."
+    return None
+
+
 def error_body(message):
-    plain = PLAIN_ERRORS.get(message)
+    plain = PLAIN_ERRORS.get(message) or too_large(message)
     return {"detail": plain, "technical": message} if plain else {"detail": message}
 
 
 def import_help(reason):
+    if plain := too_large(reason):
+        return plain
+    if "Leere Datei" in reason:
+        return EMPTY
     if "verändert" in reason:
         return "Die Datei wurde noch geschrieben, während Papermind sie übernehmen wollte. Warte, bis der Scan fertig ist. Papermind versucht es von selbst noch einmal."
     if "Dateigröße" in reason or "Datei zu groß" in reason:
-        return "Die Datei ist leer oder größer als 100 MB. Scanne das Dokument noch einmal oder teile es auf mehrere Dateien auf."
+        return "Die Datei ist leer oder zu groß. Scanne das Dokument noch einmal oder teile es auf mehrere Dateien auf."
     if "Passwort" in reason:
         return "Die Datei ist mit einem Passwort gesperrt. Speichere sie ohne Passwort und importiere diese Kopie."
     if "Original" in reason:
@@ -672,15 +697,15 @@ def make_app(archive=None, start=True):
                 or not req.headers.get("content-length", "0").isdigit()
             ):
                 return JSONResponse(error_body("Dateigröße fehlt."), 411)
-            limit = (
-                OPEN_LIMIT
-                if public
-                else UPLOAD_LIMIT
+            size = int(req.headers.get("content-length", "0"))
+            if not public and path == "/api/documents" and (not session or session[2] == account):
                 # The body is stored before the role is checked. Other accounts cannot import.
-                if path == "/api/documents" and (not session or session[2] == account)
-                else REQUEST_LIMIT
-            )
-            if int(req.headers.get("content-length", "0")) > limit:
+                allowed = await run_in_threadpool(store.limit)
+                if size > allowed.bytes + UPLOAD_ROOM:
+                    return JSONResponse(
+                        error_body(f"Datei größer als {allowed.megabytes} MB."), 413
+                    )
+            elif size > (OPEN_LIMIT if public else REQUEST_LIMIT):
                 return JSONResponse(error_body("Datei zu groß."), 413)
         if not public:
             if not session:
@@ -939,7 +964,7 @@ def make_app(archive=None, start=True):
                         + " Die Datei liegt weiterhin im Scannerordner."
                     }
                     | p
-                    for p in waiting_scans(store.db.parent)
+                    for p in waiting_scans(store.db.parent, FileSize.load(db))
                 ]
                 + [
                     {"name": Path(r[0]).name, "reason": r[1], "help": import_help(r[1])}
@@ -952,6 +977,7 @@ def make_app(archive=None, start=True):
                     for r in db.execute("""SELECT a.alias,l.name FROM aliases a JOIN labels l
                     ON a.category=l.category AND a.key=l.key WHERE a.category='party'""")
                 ],
+                "file_limit": FileSize.load(db).megabytes,
                 "clients": [r[0] for r in db.execute("SELECT name FROM clients")],
                 "rules": [dict(r) for r in db.execute("SELECT * FROM rules ORDER BY id DESC")],
             }
@@ -1004,6 +1030,11 @@ def make_app(archive=None, start=True):
             )
 
             return explain_results(db, result)
+
+    @app.post("/api/documents/names")
+    def file_names(item: FileNames):
+        with store.connect() as db:
+            return {"matches": intake.same_name(db, item.names)}
 
     @app.post("/api/documents")
     def upload(file: UploadFile, trusted: bool = Form(False)):

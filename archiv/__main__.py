@@ -3,6 +3,7 @@ import os
 import resource
 import secrets
 import sys
+import tempfile
 import threading
 import webbrowser
 from contextlib import suppress
@@ -114,6 +115,8 @@ def main():
             # Some systems report a higher limit than they accept.
             with suppress(OSError, ValueError):
                 resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+        # Large uploads wait on disk. The usual place is often a small part of the memory.
+        tempfile.tempdir = str(store.home / "tmp")
         uvicorn.run(
             make_app(), host=args.host, port=args.port, access_log=False, proxy_headers=False
         )

@@ -1126,11 +1126,19 @@ function bindEditor(d) {
     notice(state === "held" ? "Zurückgestellt." : "Angaben gespeichert.");
   };
 }
+const importTypes = [".pdf", ".png", ".jpeg", ".jpg", ".tif", ".tiff", ".eml", ".txt", ".heic", ".heif", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods"];
+function importFile(file, trusted) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("trusted", trusted);
+  return api("/api/documents", "POST", fd);
+}
 $("add").onclick = () => {
   show(
     "Dokumente importieren",
-    '<form id="upload"><label>PDF, E-Mail, Office, Text oder Bild · max. 100 MiB je Datei<input type="file" id="files" multiple required accept=".pdf,.png,.jpeg,.jpg,.tif,.tiff,.eml,.txt,.heic,.heif,.doc,.docx,.xls,.xlsx,.odt,.ods"></label><label class="check"><input type="checkbox" id="trusted">Quelle ist bekannt. Jetzt verarbeiten.</label><small>Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.</small><button class="primary">Importieren</button></form>',
+    '<form id="upload"><label>PDF, E-Mail, Office, Text oder Bild · max. ' + catalog.file_limit + ' MB je Datei<input type="file" id="files" multiple required accept="' + importTypes.join() + '"></label><label class="check"><input type="checkbox" id="trusted">Quelle ist bekannt. Jetzt verarbeiten.</label><small>Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.</small><button class="primary">Importieren</button></form>' + folderChoice(),
   );
+  offerFolder();
   $("upload").onsubmit = async (e) => {
     e.preventDefault();
     if (!mayLeave()) return;
@@ -1138,11 +1146,8 @@ $("add").onclick = () => {
     button.disabled = true;
     const results = [], failed = [];
     for (const file of [...$("files").files]) {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("trusted", trusted);
       try {
-        results.push(await api("/api/documents", "POST", fd));
+        results.push(await importFile(file, trusted));
       } catch (error) {
         failed.push(file.name + ": " + error.message);
       }
@@ -1471,6 +1476,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
+  "0.35.0":"Du kannst jetzt ganze Ordner importieren: Papermind zeigt dir vorher alle Dateien, du wählst aus und vergleichst gleichnamige mit dem Archiv. Wie groß eine Datei sein darf, legst du unter Einstellungen → Dateigröße fest, bis 500 MB. Bei abgelehnten Scans steht jetzt, ob die Datei leer oder zu groß ist.",
   "0.34.0":"Das Dashboard gehört jetzt dir: Mit „Anpassen“ verschiebst, entfernst und vergrößerst du Kacheln, größere zeigen mehr. Unter „Suchläufe“ findest und korrigierst du Dubletten, fehlerhafte Dokumente, verdrehte und leere Seiten. Drehungen bleiben dauerhaft gespeichert. Die KI sucht jetzt auch Absender, Datum, Nummer und Beträge, wenn sie fehlen. Alle Einstellungen und Ansichten kannst du sichern und wiederherstellen.",
   "0.33.0":"In den KI-Einstellungen kannst du erlauben, dass Papermind auch Dokumente ablegt, bei denen nur der Typ nicht im Text steht. Sie bekommen das Tag „Typ ungeprüft“, damit du sie später leicht findest. Dokumente mit einer Seite ohne lesbaren Text enden bei erneuter Erkennung nicht mehr mit einem Fehler.",
   "0.32.0":"Im Eingang kannst du die KI noch einmal fragen, wenn der bisherige Vorschlag von einer anderen KI stammt und nicht zum Text passte. Klare Fälle legt Papermind danach selbst ab. Außerdem zählen zusammengesetzte Wörter wie Mietvertrag jetzt als Beleg für den Dokumenttyp.",

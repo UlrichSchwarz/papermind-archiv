@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pyrage
 
-from .core import LIMIT, activate, checksum, event, label, sync_dir, tags, update_meta
+from .core import activate, checksum, event, label, sync_dir, tags, update_meta
 from .filters import ZONE
 
 
@@ -320,6 +320,7 @@ def paperless(store, directory, apply=False):
         "ignored": dict(Counter(left_out[r["model"]] for r in records if r["model"] in left_out)),
     }
     seen = set()
+    limit = store.limit()
     for r in docs:
         f = r["fields"]
         orig = file_inside(base, r["__exported_file_name__"])
@@ -342,8 +343,8 @@ def paperless(store, directory, apply=False):
                 "SELECT legacy_id,confirmed FROM documents WHERE sha=?", (sha,)
             ).fetchone()
         reason = ""
-        if orig.stat().st_size > LIMIT:
-            reason = "Datei größer als 100 MiB."
+        if orig.stat().st_size > limit.bytes:
+            reason = f"Datei größer als {limit.megabytes} MB."
         elif sha in seen or (known and known[0] != r["pk"] and (known[0] is not None or known[1])):
             reason = "Original bereits mit anderer Zuordnung vorhanden. Manuell vergleichen."
         if reason:

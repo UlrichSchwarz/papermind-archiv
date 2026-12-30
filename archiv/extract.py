@@ -548,7 +548,11 @@ def compose(plan):
 
 
 def run():
-    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024**2,) * 2)
+    # A recognised copy can be larger than the scan. The room grows with the size of the input.
+    size = (
+        sum(p.stat().st_size for p in Path.cwd().glob("*.pdf")) or Path(sys.argv[1]).stat().st_size
+    )
+    resource.setrlimit(resource.RLIMIT_FSIZE, (max(256 * 1024**2, 3 * size),) * 2)
     resource.setrlimit(resource.RLIMIT_CPU, (240, ocr_timeout(MAX_PAGES)))
     if sys.platform == "linux":
         resource.setrlimit(resource.RLIMIT_AS, (2500 * 1024**2,) * 2)

@@ -1,6 +1,8 @@
-"""What the owner can do with the whole inbox at once."""
+"""What the owner can do with the whole inbox or a whole folder at once."""
 
-from .core import event
+from pathlib import Path
+
+from .core import event, norm
 from .processing import LATE, REPEATED
 
 HERE = "d.id NOT IN (SELECT doc FROM trash)"
@@ -58,3 +60,21 @@ def file(db, revisions):
         event(db, doc, UNSEEN, "Ganzer Eingang", "Nutzer")
         count += 1
     return {"count": count}
+
+
+def same_name(db, names):
+    """For each file name, the documents that came in under it. The newest is first."""
+    # The name is cut when it is stored. macOS also writes umlauts in another form.
+    keys = [norm(Path(name).name[:240]) for name in names]
+    found = {key: [] for key in keys}
+    for d in db.execute(
+        """SELECT d.id,d.name,d.title,d.imported,f.size,
+        EXISTS(SELECT 1 FROM trash t WHERE t.doc=d.id) trash,
+        EXISTS(SELECT 1 FROM files p WHERE p.doc=d.id AND p.version=d.version
+        AND p.role='preview-1') preview
+        FROM documents d JOIN files f ON f.doc=d.id AND f.role='original' ORDER BY d.id DESC"""
+    ):
+        same = found.get(norm(d["name"]))
+        if same is not None and len(same) < 5:
+            same.append(dict(d))
+    return [found[key] for key in keys]

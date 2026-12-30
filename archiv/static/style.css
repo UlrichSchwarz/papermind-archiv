@@ -1379,3 +1379,31 @@ button.tileLine:hover {color:var(--cyan)}
 .askAI small {display:block;margin-top:4px}
 .turnState {font-size:13px;color:var(--green)}
 .turnState .link,#galleryTurns .turnState .link {min-height:0;font-size:13px}
+
+/* Ganzen Ordner importieren */
+.folderChoice {margin-top:22px;padding-top:6px;border-top:1px solid var(--stroke)}
+.folderTools {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:14px}
+.folderTools .inline {flex-wrap:wrap}
+#modalBody .folderFiles {list-style:none;margin:12px 0;padding:0 12px;max-height:46dvh;overflow:auto;border:1px solid var(--stroke);border-radius:12px}
+.folderFiles li {display:grid;grid-template-columns:minmax(0,1fr) auto 76px 118px;gap:4px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--stroke)}
+.folderFiles li:last-child {border-bottom:0}
+.folderFiles label {display:flex;align-items:center;gap:10px;margin:0;min-width:0;color:var(--type)}
+.folderFiles label span {min-width:0;overflow-wrap:anywhere}
+.folderFiles input {flex:none;width:18px;height:18px;margin:0}
+.folderFiles li > small {text-align:right}
+.folderFiles li > .inline {justify-content:flex-end}
+.folderState {color:var(--amber)}
+.folderFiles .done .folderState {color:var(--muted)}
+.folderFiles .blocked label {color:var(--muted)}
+.folderCompare {grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:6px 0}
+.folderCompare section {min-width:0;padding:12px;border:1px solid var(--stroke);border-radius:12px}
+#modalBody .folderCompare h3 {margin:0;font-size:15px;letter-spacing:0;text-transform:none;color:var(--type);overflow-wrap:anywhere}
+.folderCompare dl {margin:8px 0}
+.folderCompare dl div {display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.folderCompare dt {color:var(--muted)}
+.folderCompare dd {margin:0}
+.folderCompare .differs dd {color:var(--amber);font-weight:600}
+.folderCompare img {display:block;max-width:100%;max-height:260px;border-radius:6px;background:#fff}
+.folderStart {display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
+.folderStart span {min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.folderFiles li {grid-template-columns:minmax(0,1fr) auto auto}.folderFiles label {grid-column:1/-1}.folderFiles li > small {text-align:left}}
