@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import copies, local_ai, mail, refile, scanner, twins
+from . import copies, i18n, local_ai, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event
 from .search import AgentPolicy, agent_query, agent_record, agent_rights, search
@@ -101,6 +101,10 @@ class Account(BaseModel):
     create: bool = False
 
 
+class Language(BaseModel):
+    language: str = Field(max_length=10)
+
+
 class Password(BaseModel):
     current: str = Field(max_length=1024)
     password: str = Field(min_length=12, max_length=1024)
@@ -153,6 +157,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 "archive_name": name,
                 "blank_pages": blank_pages,
                 "file_size": file_size,
+                "languages": i18n.LANGUAGES,
             },
         )
 
@@ -392,6 +397,14 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
 
         await run_in_threadpool(save)
         return {"name": name}
+
+    @app.put("/portal/language")
+    def save_language(item: Language):
+        with store.connect(True) as db:
+            if item.language != i18n.load(db):
+                i18n.save(db, item.language)
+                event(db, None, "Sprache geändert", i18n.LANGUAGES[item.language], "Nutzer")
+        return item
 
     @app.put("/portal/blank-pages")
     def save_blank_pages(item: BlankPages):

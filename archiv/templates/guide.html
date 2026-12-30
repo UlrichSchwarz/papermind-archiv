@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · {{ archive_name or 'Papermind' }}</title>
+<html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ _(title) }} · {{ archive_name or 'Papermind' }}</title>
 <link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"></head>
 <body class="guidePage"><article class="guide">
 <p><a href="/">← Zum Archiv</a></p>
-<h1>{{ title }}</h1>
+<h1>{{ _(title) }}</h1>
 {% include page %}
 </article></body></html>

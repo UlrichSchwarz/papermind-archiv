@@ -7,19 +7,19 @@ function describe(target,message,technical){
   target.textContent=message;
   if(!technical)return;
   const box=node(target,"details");
-  node(box,"summary","Technische Details");
+  node(box,"summary",tr("Technische Details"));
   box.append(technical);
 }
 async function api(url,method="GET",body,signal) {
   const r=await fetch(url,{method,headers:{"X-CSRF":csrf,"Content-Type":"application/json"},body:JSON.stringify(body),signal}).catch(e=>{
-    throw failure("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.",e.message);
+    throw failure(tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal."),e.message);
   });
-  if(r.status===401){location.replace("/login");throw Error("Bitte erneut anmelden.")}
+  if(r.status===401){location.replace("/login");throw Error(tr("Bitte erneut anmelden."))}
   const data=await r.json().catch(()=>({}));
-  if(!r.ok) throw failure(typeof data.detail==="string"?data.detail:
-    r.status>=500?"In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal.":
-    "Eine Eingabe passt nicht oder dir fehlt das nötige Recht.",
-    data.technical||(typeof data.detail==="string"?"":"HTTP "+r.status+" · "+method+" "+url.split("?")[0]));
+  if(!r.ok) throw failure(typeof data.detail==="string"?said(data.detail):
+    r.status>=500?tr("In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal."):
+    tr("Eine Eingabe passt nicht oder dir fehlt das nötige Recht."),
+    said(data.technical)||(typeof data.detail==="string"?"":"HTTP "+r.status+" · "+method+" "+url.split("?")[0]));
   return data;
 }
 function handle(element,event,fn){
@@ -41,13 +41,13 @@ function render(d){
   const heading=node(box,"h3",d.title);
   const line=()=>[d.day,d.kind,d.party,...d.tags].filter(Boolean).join(" · ");
   const facts=node(box,"p",line());
-  const link=node(box,"a","Original herunterladen");
+  const link=node(box,"a",tr("Original herunterladen"));
   link.href="/api/documents/"+d.id+"/file/original";
   if(byId("rights")){
     const restore=byId("mode").value==="trash";
-    const action=node(box,"button",restore?"Wiederherstellen":"In den Papierkorb");
+    const action=node(box,"button",restore?tr("Wiederherstellen"):tr("In den Papierkorb"));
     handle(action,"click",async()=>{
-      if(!restore && !confirm("In den Papierkorb verschieben? Alle Freigaben werden entzogen. Das Original bleibt erhalten."))return;
+      if(!restore && !confirm(tr("In den Papierkorb verschieben? Alle Freigaben werden entzogen. Das Original bleibt erhalten.")))return;
       await api("/portal/trash/"+d.id+"?"+new URLSearchParams({restore,revision:d.revision}),"PUT");
       offset=0;await load();
     });
@@ -60,21 +60,21 @@ function render(d){
       select.value=Object.hasOwn(levels,client||user)?levels[client||user]:"none";
       if(client&&d.managed_agents.includes(client)){
         select.disabled=true;
-        node(select.parentElement,"small","In den Agenteneinstellungen geregelt");
+        node(select.parentElement,"small",tr("In den Agenteneinstellungen geregelt"));
         continue;
       }
       handle(select,"change",async()=>{
         if(client) await api("/api/documents/"+d.id+"/grant?"+new URLSearchParams({client,level:select.value}),"PUT");
         else await api("/portal/grant/"+d.id,"PUT",{login:user,access:select.value});
-        byId("notice").textContent="Freigabe gespeichert.";
+        byId("notice").textContent=tr("Freigabe gespeichert.");
       });
     }
   }
   if(d.editable){
     const form=node(box,"form");
-    const title=node(node(form,"label","Titel"),"input");title.value=d.title;title.required=true;
-    const tags=node(node(form,"label","Tags (eine Zeile pro Tag)"),"textarea");tags.value=d.tags.join("\n");
-    node(form,"button","Speichern");
+    const title=node(node(form,"label",tr("Titel")),"input");title.value=d.title;title.required=true;
+    const tags=node(node(form,"label",tr("Tags (eine Zeile pro Tag)")),"textarea");tags.value=d.tags.join("\n");
+    node(form,"button",tr("Speichern"));
     handle(form,"submit",async()=>{
       if(form.inert)return;
       form.inert=true;
@@ -84,7 +84,7 @@ function render(d){
         // Only this box changes. The other forms may hold unsaved input.
         Object.assign(d,change,{revision:d.revision+1});
         heading.textContent=d.title;facts.textContent=line();
-        byId("notice").textContent="Gespeichert.";
+        byId("notice").textContent=tr("Gespeichert.");
       }finally{form.inert=false;}
     });
   }
@@ -95,7 +95,7 @@ async function load(){
   if(stamp!==serial)return;
   byId("items").replaceChildren();
   r.items.forEach(render);
-  byId("count").textContent=r.total? (offset+1)+"–"+(offset+r.items.length)+" von "+r.total:"Keine Dokumente";
+  byId("count").textContent=r.total? tr("{0}–{1} von {2}", offset+1, offset+r.items.length, r.total):tr("Keine Dokumente");
   byId("prev").disabled=!offset;byId("next").disabled=offset+r.items.length>=r.total;
 }
 if(byId("mode"))handle(byId("mode"),"change",()=>{offset=0;return load()});
@@ -122,35 +122,34 @@ function edit(form,title,values) {
 }
 function editUser(button){
   const u=button?.dataset;
-  edit(userForm,u?"Benutzer bearbeiten":"Benutzer anlegen",u?{...u,active:u.active==="1"}:{});
+  edit(userForm,u?tr("Benutzer bearbeiten"):tr("Benutzer anlegen"),u?{...u,active:u.active==="1"}:{});
   const fields=userForm.elements;
   fields.login.readOnly=!!u;
   fields.password.required=!u;
-  fields.password.placeholder=u?"Leer lassen zum Beibehalten":"Mindestens 12 Zeichen";
+  fields.password.placeholder=u?tr("Leer lassen zum Beibehalten"):tr("Mindestens 12 Zeichen");
   (u?fields.role:fields.login).focus();
 }
 let currentBox;
 function editMail(box){
   ruleEditor.reset();
   currentBox=box;
-  edit(mailForm,box?"Postfach bearbeiten":"Postfach hinzufügen",box||{});
+  edit(mailForm,box?tr("Postfach bearbeiten"):tr("Postfach hinzufügen"),box||{});
   byId("mailNote").textContent="";
   byId("mailRule").hidden=!!box;
   byId("removeMail").hidden=!box||box.active;
   mailForm.elements.password.required=!box;
-  mailForm.elements.password.placeholder=box?"Leer lassen bei unverändertem Zugang":"";
+  mailForm.elements.password.placeholder=box?tr("Leer lassen bei unverändertem Zugang"):"";
   mailForm.elements.host.focus();
 }
 const ruleEditor=byId("ruleEditor");
 let ruleBox, ruleOrder;
 function describeRule(r){
-  const selection=r.action===3?"Ungelesene Nachrichten":"Auch gelesene Nachrichten ohne Kennzeichen „"+r.keyword+"“";
-  const match=r.subject?" mit „"+r.subject+"“ im Betreff":" mit beliebigem Betreff";
-  const scope=["","Anhänge","Nachricht (EML)","Nachricht und Anhänge"][r.scope];
-  const mark=r.action===3?"als gelesen markieren":"Kennzeichen „"+r.keyword+"“ setzen";
-  return selection+match+" · "+r.days+(r.days===1?" Tag":" Tage")+" · "+scope+
-    (r.scope===2?"":" ("+r.include+")")+". Danach "+mark+"."+
-    (r.kind?" Typ „"+r.kind+"“.":"")+(r.tags.length?" Tags „"+r.tags.join("“, „")+"“.":"");
+  const selection=r.action===3?tr("Ungelesene Nachrichten"):tr("Auch gelesene Nachrichten ohne Kennzeichen „{0}“", r.keyword);
+  const match=r.subject?" " + tr("mit „{0}“ im Betreff", r.subject):" " + tr("mit beliebigem Betreff");
+  const scope=["",tr("Anhänge"),tr("Nachricht (EML)"),tr("Nachricht und Anhänge")][r.scope];
+  const mark=r.action===3?tr("als gelesen markieren"):tr("Kennzeichen „{0}“ setzen", r.keyword);
+  return selection+match + " · " + (r.days===1?tr("1 Tag"):tr("{0} Tage", r.days)) + " · " + scope + (r.scope===2?"":" ("+r.include+")") + ". " + tr("Danach {0}.", mark)+
+    (r.kind?" " + tr("Typ „{0}“.", r.kind):"") + (r.tags.length?" " + tr("Tags „{0}“.", r.tags.join("“, „")):"");
 }
 function ruleValues(){
   const f=ruleEditor.elements;
@@ -163,14 +162,14 @@ function previewRule(){
   fields.include.disabled=r.scope===2;
   fields.keyword.disabled=r.action!==5;
   fields.keyword.required=r.action===5;
-  const state=!r.active?"Regel pausiert. ":!ruleBox.active?"Postfach pausiert. ":"";
+  const state=!r.active?tr("Regel pausiert.") + " ":!ruleBox.active?tr("Postfach pausiert.") + " ":"";
   byId("ruleSummary").textContent=state+describeRule(r);
 }
 function editRule(box,rule,index){
   mailForm.reset();
   ruleBox=box;
   ruleOrder=rule?.order??null;
-  edit(ruleEditor,(rule?"Regel "+(index+1)+" bearbeiten":"Neue Importregel")+" · "+box.user,
+  edit(ruleEditor,(rule?tr("Regel {0} bearbeiten", index+1):tr("Neue Importregel"))+" · "+box.user,
     rule?{...rule,tags:rule.tags.join("\n")}:{});
   byId("ruleNote").textContent="";
   previewRule();
@@ -180,17 +179,17 @@ function renderRules(list,box,opened){
   const panel=node(list,"details");
   panel.className="mailRules";
   panel.open=opened;
-  node(panel,"summary","Importregeln · "+box.rules.filter(r=>r.active).length+" von "+box.rules.length+" aktiv");
-  node(panel,"small","Papermind prüft die Regeln nacheinander. Eine frühere Markierung kann beeinflussen, welche Nachrichten spätere Regeln finden.");
+  node(panel,"summary",tr("Importregeln · {0} von {1} aktiv", box.rules.filter(r=>r.active).length, box.rules.length));
+  node(panel,"small",tr("Papermind prüft die Regeln nacheinander. Eine frühere Markierung kann beeinflussen, welche Nachrichten spätere Regeln finden."));
   box.rules.forEach((rule,index)=>{
     const line=node(panel,"div");line.className="ruleLine";
     const text=node(line,"div");
-    node(text,"strong","Regel "+(index+1));
-    node(text,"span",rule.active?"Aktiv":"Pausiert").className="badge"+(rule.active?" on":"");
+    node(text,"strong",tr("Regel {0}", index+1));
+    node(text,"span",rule.active?tr("Aktiv"):tr("Pausiert")).className="badge"+(rule.active?" on":"");
     node(text,"p",describeRule(rule));
-    node(line,"button","Bearbeiten").onclick=()=>editRule(box,rule,index);
+    node(line,"button",tr("Bearbeiten")).onclick=()=>editRule(box,rule,index);
   });
-  node(panel,"button","＋ Regel hinzufügen").onclick=()=>editRule(box);
+  node(panel,"button","＋ " + tr("Regel hinzufügen")).onclick=()=>editRule(box);
 }
 async function listMail(openId){
 
@@ -198,16 +197,16 @@ async function listMail(openId){
   const boxes=await api("/portal/mail");
   list.replaceChildren();
   byId("newMail").disabled=false;
-  if(!boxes.length)node(list,"div","Noch kein Postfach eingerichtet.").className="account";
+  if(!boxes.length)node(list,"div",tr("Noch kein Postfach eingerichtet.")).className="account";
   for(const box of boxes){
     const row=node(list,"div");row.className="account";
     const text=node(row,"div");
     node(text,"strong",box.user);
     node(text,"small",box.host);
-    const [plain,technical]=box.status.split(" · Technisch: ");
+    const [plain,technical]=box.status.split(" · Technisch: ").map(said);
     describe(node(text,"small"),plain,technical);
-    node(row,"span",box.active?"Aktiv":"Pausiert").className="badge"+(box.active?" on":"");
-    node(row,"button","Konto bearbeiten").onclick=()=>editMail(box);
+    node(row,"span",box.active?tr("Aktiv"):tr("Pausiert")).className="badge"+(box.active?" on":"");
+    node(row,"button",tr("Konto bearbeiten")).onclick=()=>editMail(box);
     renderRules(list,box,openId===box.id || boxes.length===1);
   }
 }
@@ -225,14 +224,14 @@ if(userForm){
     const buttons=document.querySelectorAll("#mail button");
     buttons.forEach(b=>b.disabled=true);
     const note=byId("ruleNote");
-    note.textContent="Speichere …";
+    note.textContent=tr("Speichere …");
     try{
       const rule=ruleValues();
       await api("/portal/mail/rules","PUT",{id:ruleBox.id,revision:ruleBox.revision,rule});
       ruleEditor.reset();
       await listMail(ruleBox.id);
-      byId("notice").textContent=!rule.active?"Regel gespeichert und pausiert.":ruleBox.active?
-        "Regel gespeichert. Sie gilt ab dem nächsten Abruf.":"Regel gespeichert. Das Postfach ist pausiert.";
+      byId("notice").textContent=!rule.active?tr("Regel gespeichert und pausiert."):ruleBox.active?
+        tr("Regel gespeichert. Sie gilt ab dem nächsten Abruf."):tr("Regel gespeichert. Das Postfach ist pausiert.");
     }catch(error){describe(byId(ruleEditor.hidden?"notice":"ruleNote"),error.message,error.technical)}
     finally{buttons.forEach(b=>b.disabled=false)}
   });
@@ -243,21 +242,21 @@ if(userForm){
     const note=byId("mailNote");
     const buttons=document.querySelectorAll("#mail button");
     buttons.forEach(b=>b.disabled=true);
-    note.textContent=action==="test"||fields.active?"Verbindung wird geprüft …":"Speichere …";
+    note.textContent=action==="test"||fields.active?tr("Verbindung wird geprüft …"):tr("Speichere …");
     try{
       await api("/portal/mail/"+action,"POST",{...fields,id:currentBox?.id||"",revision:currentBox?.revision||"",
         active:!!fields.active,days:Number(fields.days),scope:Number(fields.scope)});
-      if(action==="test") note.textContent="Verbindung erfolgreich. Kein Import gestartet. Zum Übernehmen bitte speichern.";
+      if(action==="test") note.textContent=tr("Verbindung erfolgreich. Kein Import gestartet. Zum Übernehmen bitte speichern.");
       else {
         mailForm.reset();
         await listMail();
-        byId("notice").textContent=fields.active?"Gespeichert. Abruf aktiv.":"Gespeichert. Abruf pausiert.";
+        byId("notice").textContent=fields.active?tr("Gespeichert. Abruf aktiv."):tr("Gespeichert. Abruf pausiert.");
       }
     }catch(error){describe(byId(mailForm.hidden?"notice":"mailNote"),error.message,error.technical)}
     finally{buttons.forEach(b=>b.disabled=false)}
   });
   handle(byId("removeMail"),"click",async()=>{
-    if(!confirm("Postfach entfernen? Importierte Dokumente bleiben im Archiv."))return;
+    if(!confirm(tr("Postfach entfernen? Importierte Dokumente bleiben im Archiv.")))return;
     await api("/portal/mail/delete","POST",{id:currentBox.id,revision:currentBox.revision});
     mailForm.reset();
     await listMail();
@@ -274,7 +273,7 @@ function selectFolder(){
 }
 const folderForm=byId("folderForm");
 let folderChecked=null, folderActive="", folderSerial=0;
-const pdfCount=n=>n===1?"1 PDF-Datei":n+" PDF-Dateien";
+const pdfCount=n=>n===1?tr("1 PDF-Datei"):tr("{0} PDF-Dateien", n);
 function wantedFolder(){
   const {kind,path}=folderForm.elements;
   return kind.value==="custom"?path.value.trim():"";
@@ -290,14 +289,14 @@ function selectFolderKind(){
 }
 function drawFolder(box,initial){
   byId("scannerCurrent").textContent=box.path;
-  byId("scannerHealth").textContent=box.available===undefined?"Wird geprüft …":!box.available?box.error:
-    (box.count?pdfCount(box.count)+" im Ordner. ":"Bereit. ")+"Neue Scans übernimmt Papermind nach etwa zwei bis drei Minuten.";
+  byId("scannerHealth").textContent=box.available===undefined?tr("Wird geprüft …"):!box.available?said(box.error):
+    tr("{0}Neue Scans übernimmt Papermind nach etwa zwei bis drei Minuten.", box.count?tr("{0} im Ordner.", pdfCount(box.count)) + " ":tr("Bereit.") + " ");
   folderActive=box.custom?box.path:"";
   if(!initial)return;
   byId("folderStandard").textContent=box.standard;
   byId("folderHint").textContent=box.docker?
-    "Papermind sieht nur Ordner, die für den Container freigegeben sind. Einen Ordner des Rechners trägst du in der Datei .env ein und lässt hier den Standardordner stehen. Die Anleitung zeigt die Befehle.":
-    "Der Ordner muss schon existieren und unter /srv, /mnt oder /media liegen.";
+    tr("Papermind sieht nur Ordner, die für den Container freigegeben sind. Einen Ordner des Rechners trägst du in der Datei .env ein und lässt hier den Standardordner stehen. Die Anleitung zeigt die Befehle."):
+    tr("Der Ordner muss schon existieren und unter /srv, /mnt oder /media liegen.");
   folderForm.elements.kind.value=box.custom?"custom":"standard";
   folderForm.elements.path.value=box.custom?box.path:"";
   selectFolderKind();
@@ -311,16 +310,16 @@ async function loadScanner(initial=false){
   if(inbox){
     scannerForm.hidden=true;
     drawFolder(inbox,initial);
-    scannerTimer=setTimeout(()=>loadScanner().catch(()=>{byId("scannerHealth").textContent="Verbindung unterbrochen. Bitte neu laden."}),15000);
+    scannerTimer=setTimeout(()=>loadScanner().catch(()=>{byId("scannerHealth").textContent=tr("Verbindung unterbrochen. Bitte neu laden.")}),15000);
     return;
   }
   const now=Date.now()/1000;
   const online=s && now-s.at<180;
   const waiting=pending && pending.expires>=now;
-  byId("scannerCurrent").textContent=s?s.active.join("/"):"Kein Scannerverteiler verbunden";
-  byId("scannerHealth").textContent=!s?"Für die automatische Abholung wird ein separater Scannerverteiler benötigt.":
-    !online?"Der Scannereingang meldet sich gerade nicht. Prüfe, ob der Server läuft.":
-    s.available?"Verteiler verbunden · Eingang erreichbar":"Der Scannerordner ist nicht erreichbar. Prüfe, ob TrueNAS läuft und es den Ordner noch gibt.";
+  byId("scannerCurrent").textContent=s?s.active.join("/"):tr("Kein Scannerverteiler verbunden");
+  byId("scannerHealth").textContent=!s?tr("Für die automatische Abholung wird ein separater Scannerverteiler benötigt."):
+    !online?tr("Der Scannereingang meldet sich gerade nicht. Prüfe, ob der Server läuft."):
+    s.available?tr("Verteiler verbunden · Eingang erreichbar"):tr("Der Scannerordner ist nicht erreichbar. Prüfe, ob TrueNAS läuft und es den Ordner noch gibt.");
   scannerForm.hidden=!online;
   if(online){
     const {root,folder}=scannerForm.elements;
@@ -329,8 +328,7 @@ async function loadScanner(initial=false){
       [root.value,folder.value]=s.active;
       selectFolder();
       scanRevision=s.revision;
-      byId("scannerRoots").textContent=(s.roots.length===1?"Eingerichtet ist bisher nur „"+s.roots[0]+"“. ":"")+
-        "Zur Auswahl stehen nur Freigaben, die am Scannerverteiler eingetragen sind. Papermind legt keine Freigaben oder Ordner an.";
+      byId("scannerRoots").textContent=tr("{0}Zur Auswahl stehen nur Freigaben, die am Scannerverteiler eingetragen sind. Papermind legt keine Freigaben oder Ordner an.", s.roots.length===1?tr("Eingerichtet ist bisher nur „{0}“.", s.roots[0]) + " ":"");
     }
     const match=s.target?.[0]===root.value && s.target?.[1]===folder.value;
     const valid=match && s.result==="checked" && s.until>=now;
@@ -338,21 +336,21 @@ async function loadScanner(initial=false){
     for(const input of scannerForm.elements)input.disabled=!!waiting;
     scannerForm.querySelector(".primary").disabled=!!waiting || !valid || s.active.every((v,i)=>v===s.target[i]);
     const messages={
-      checked:valid?"Ordner erreichbar · "+s.count+" PDF-Dateien. "+(s.active.every((v,i)=>v===s.target[i])?"Dieser Eingang ist bereits aktiv. Zum Ändern einen Unterordner eintragen"+(s.roots.length>1?" oder eine andere Freigabe wählen.":"."):"Du kannst den Pfad jetzt übernehmen."):"Prüfung abgelaufen. Bitte erneut prüfen.",
-      applied:"Der neue Eingang ist aktiv.", busy:"Im bisherigen Eingang warten noch PDFs oder Bestätigungen. Bitte später erneut prüfen.",
-      invalid:"Ordner nicht erreichbar oder unzulässig. Pfad und Zugriffsrechte prüfen.",
-      stale:"Einstellung oder Prüfstand geändert. Bitte erneut prüfen."
+      checked:valid?tr("Ordner erreichbar · {0} PDF-Dateien.", s.count) + " " + (s.active.every((v,i)=>v===s.target[i])?tr("Dieser Eingang ist bereits aktiv. Zum Ändern einen Unterordner eintragen") + (s.roots.length>1?" " + tr("oder eine andere Freigabe wählen."):"."):tr("Du kannst den Pfad jetzt übernehmen.")):tr("Prüfung abgelaufen. Bitte erneut prüfen."),
+      applied:tr("Der neue Eingang ist aktiv."), busy:tr("Im bisherigen Eingang warten noch PDFs oder Bestätigungen. Bitte später erneut prüfen."),
+      invalid:tr("Ordner nicht erreichbar oder unzulässig. Pfad und Zugriffsrechte prüfen."),
+      stale:tr("Einstellung oder Prüfstand geändert. Bitte erneut prüfen.")
     };
-    byId("scannerNote").textContent=waiting?"Warte auf den nächsten Verteilerlauf …":match?messages[s.result]||"":"";
+    byId("scannerNote").textContent=waiting?tr("Warte auf den nächsten Verteilerlauf …"):match?messages[s.result]||"":"";
   }
-  scannerTimer=setTimeout(()=>loadScanner().catch(()=>{scannerForm.hidden=true;byId("scannerHealth").textContent="Verbindung unterbrochen. Bitte neu laden."}),waiting?2500:15000);
+  scannerTimer=setTimeout(()=>loadScanner().catch(()=>{scannerForm.hidden=true;byId("scannerHealth").textContent=tr("Verbindung unterbrochen. Bitte neu laden.")}),waiting?2500:15000);
 }
 if(scannerForm){
   scannerForm.oninput=selectFolder;
   handle(scannerForm,"submit",async e=>{
     const apply=e.submitter?.value==="apply";
     const {root,folder}=scannerForm.elements;
-    if(apply && !confirm("Eingang auf „"+root.value+"/"+folder.value+"“ umstellen? Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht."))return;
+    if(apply && !confirm(tr("Eingang auf „{0}/{1}“ umstellen? Auch vorhandene PDFs werden nach doppelter Bestätigung aus diesem Ordner entfernt. Der bisherige Ordner wird danach nicht mehr überwacht.", root.value, folder.value)))return;
     await api("/portal/scanner","PUT",{root:root.value,folder:folder.value,revision:scanRevision,apply,check:scanCheck});
     await loadScanner();
   });
@@ -362,11 +360,11 @@ if(folderForm){
   handle(folderForm,"submit",async e=>{
     const apply=e.submitter?.value==="apply" && folderChecked;
     const path=wantedFolder();
-    if(apply && !confirm("Scans ab jetzt aus „"+folderChecked.path+"“ holen?"+
-      (folderChecked.count?" Dort "+(folderChecked.count===1?"liegt":"liegen")+" schon "+pdfCount(folderChecked.count)+". Papermind übernimmt sie ins Archiv und entfernt sie danach aus dem Ordner.":
-        " Papermind entfernt übernommene Dateien aus dem Ordner.")))return;
+    if(apply && !confirm(tr("Scans ab jetzt aus „{0}“ holen?", folderChecked.path)+
+      (folderChecked.count?" " + tr("Dort gefunden: {0}. Papermind übernimmt vorhandene Dateien ins Archiv und entfernt sie danach aus dem Ordner.", pdfCount(folderChecked.count)):
+        " " + tr("Papermind entfernt übernommene Dateien aus dem Ordner."))))return;
     const serial=++folderSerial;
-    byId("folderNote").textContent="Wird geprüft …";
+    byId("folderNote").textContent=tr("Wird geprüft …");
     let found;
     try{found=await api("/portal/scanner/folder","PUT",{path,apply:!!apply})}
     catch(err){
@@ -378,19 +376,18 @@ if(folderForm){
     }
     if(apply){
       await loadScanner(true);
-      byId("folderNote").textContent="Gespeichert. Papermind holt Scans jetzt aus diesem Ordner.";
+      byId("folderNote").textContent=tr("Gespeichert. Papermind holt Scans jetzt aus diesem Ordner.");
       return;
     }
     if(serial!==folderSerial)return;
     const same=(path?found.path:"")===folderActive;
     folderChecked=same?null:found;
     folderForm.querySelector(".primary").disabled=same;
-    byId("folderNote").textContent="Ordner erreichbar · "+pdfCount(found.count)+". "+
-      (same?"Dieser Ordner ist bereits aktiv.":"Du kannst ihn jetzt übernehmen.");
+    byId("folderNote").textContent=tr("Ordner erreichbar · {0}. {1}", pdfCount(found.count), same?tr("Dieser Ordner ist bereits aktiv."):tr("Du kannst ihn jetzt übernehmen."));
   });
 }
 const agentEditor=byId("agentEditor"), agentCreate=byId("agentCreate");
-const scopeLabels={individual:"Einzelfreigaben",filter:"Nach Kriterien",all:"Alle abgelegten Dokumente"};
+const scopeLabels={individual:tr("Einzelfreigaben"),filter:tr("Nach Kriterien"),all:tr("Alle abgelegten Dokumente")};
 let selectedAgent, agentTypes=[], selectedKinds, previewStamp="", keyUrl, agentSerial=0, previewSerial=0;
 let setupName, availableDocs, keySaved=false;
 function clearKey(){
@@ -408,29 +405,29 @@ function showKey(name,token=null){
   const panel=byId("agentKey");
   const download=byId("downloadKey");
   setupName=name;
-  let keyHint="Verwende den bereits eingerichteten Papermind-Schlüssel aus dem lokalen Geheimnisspeicher oder der zugehörigen Schlüsseldatei.";
+  let keyHint=tr("Verwende den bereits eingerichteten Papermind-Schlüssel aus dem lokalen Geheimnisspeicher oder der zugehörigen Schlüsseldatei.");
   if(token){
     const id=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,"0");
     download.download="papermind-"+id+".key";
     keyUrl=URL.createObjectURL(new Blob([token+"\n"],{type:"application/octet-stream"}));
     download.href=keyUrl;
-    keyHint="Verwende die Schlüsseldatei "+download.download+" aus meinem lokalen Downloadordner. Falls sie fehlt, frage mich nur nach dem lokalen Dateipfad.";
+    keyHint=tr("Verwende die Schlüsseldatei {0} aus meinem lokalen Downloadordner. Falls sie fehlt, frage mich nur nach dem lokalen Dateipfad.", download.download);
   }
   byId("saveAgentKey").hidden=!token;
   byId("existingKey").hidden=!!token;
-  panel.querySelector("h2").textContent=(token?"2 · ":"")+name+" verbinden";
+  panel.querySelector("h2").textContent=tr("{0} verbinden", (token?"2 · ":"")+name);
   byId("agentPrompt").value=[
-    "Richte für dich den lokalen MCP-Server Papermind ein. Übernimm die Einrichtung selbst, wenn du deine lokalen Einstellungen bearbeiten kannst.",
-    "Verwende Streamable HTTP unter "+byId("agentAddress").value+" und die Anmeldung per Bearer-Token.",
+    tr("Richte für dich den lokalen MCP-Server Papermind ein. Übernimm die Einrichtung selbst, wenn du deine lokalen Einstellungen bearbeiten kannst."),
+    tr("Verwende Streamable HTTP unter {0} und die Anmeldung per Bearer-Token.", byId("agentAddress").value),
     keyHint,
-    "Binde den Schlüssel über einen geschützten lokalen Speicher ein. Gib ihn niemals im Chat, in Protokollen oder in der URL aus. Erhalte bestehende Verbindungen und ändere keine Freigaben.",
-    "Arbeite ausschließlich im lokalen Netz. Gib keine Archivdaten an externe Dienste weiter. Prüfe das Serverzertifikat. Bei einem Fehler halte an und nenne mir den nötigen Schritt.",
-    "Rufe zum Abschluss nur check_connection auf. Suche und öffne keine Dokumente. Melde Erfolg erst nach der Bestätigung connected=true. Falls du die Verbindung nicht selbst einrichten kannst, nenne mir den nächsten Klick in deiner Oberfläche."
+    tr("Binde den Schlüssel über einen geschützten lokalen Speicher ein. Gib ihn niemals im Chat, in Protokollen oder in der URL aus. Erhalte bestehende Verbindungen und ändere keine Freigaben."),
+    tr("Arbeite ausschließlich im lokalen Netz. Gib keine Archivdaten an externe Dienste weiter. Prüfe das Serverzertifikat. Bei einem Fehler halte an und nenne mir den nötigen Schritt."),
+    tr("Rufe zum Abschluss nur check_connection auf. Suche und öffne keine Dokumente. Melde Erfolg erst nach der Bestätigung connected=true. Falls du die Verbindung nicht selbst einrichten kannst, nenne mir den nächsten Klick in deiner Oberfläche.")
   ].join("\n\n");
   byId("promptStatus").textContent=byId("addressStatus").textContent="";
   byId("showPrompt").open=byId("agentSetup").open=false;
   byId("setupCheck").classList.remove("checked");
-  byId("setupCheck").textContent="Warte auf den Verbindungstest des Agenten …";
+  byId("setupCheck").textContent=tr("Warte auf den Verbindungstest des Agenten …");
   agentEditor.hidden=agentCreate.hidden=true;
   panel.hidden=false;
   (token?download:byId("copyAgentPrompt")).focus({preventScroll:true});
@@ -440,35 +437,35 @@ async function copySetup(field,status){
   const source=byId(field);
   try{
     await navigator.clipboard.writeText(source.value);
-    byId(status).textContent=field==="agentPrompt"?"Kopiert. Jetzt im lokalen Agenten einfügen.":"Adresse kopiert.";
+    byId(status).textContent=field==="agentPrompt"?tr("Kopiert. Jetzt im lokalen Agenten einfügen."):tr("Adresse kopiert.");
   }catch{
     source.closest("details").open=true;
     source.select();
-    byId(status).textContent="Text markiert. Drücke ⌘C oder Strg+C.";
+    byId(status).textContent=tr("Text markiert. Drücke ⌘C oder Strg+C.");
   }
 }
 function setupScope(){
   const access=agentCreate.elements.access.value;
   byId("setupScope").textContent=access==="individual"?
-    "Noch kein Dokumentzugriff. Wähle später unter „Verwalten“ einzelne Dokumente oder Kriterien wie Typ und Datum.":
-    "Der Agent kann "+availableDocs.total+" abgelegte Dokumente "+(access==="text"?"einschließlich der Texte lesen.":"anhand ihrer Metadaten durchsuchen.")+" Das gilt auch für künftige Ablagen.";
+    tr("Noch kein Dokumentzugriff. Wähle später unter „Verwalten“ einzelne Dokumente oder Kriterien wie Typ und Datum."):
+    tr("Der Agent kann {0} abgelegte Dokumente {1} Das gilt auch für künftige Ablagen.", availableDocs.total, access==="text"?tr("einschließlich der Texte lesen."):tr("anhand ihrer Metadaten durchsuchen."));
 }
 function agentCounts(data){
-  return data.total+" Dokument"+(data.total===1?"":"e")+" · "+data.text+" mit Volltext";
+  return (data.total===1?tr("1 Dokument"):tr("{0} Dokumente", data.total))+" · "+tr("{0} mit Volltext", data.text);
 }
 function agentIdentity(){
   return {name:selectedAgent.name,revision:selectedAgent.revision};
 }
 function drawKinds(){
   const select=byId("agentKind");
-  select.replaceChildren(new Option(selectedKinds.size?"Weiteren Typ hinzufügen …":"Alle Typen",""));
+  select.replaceChildren(new Option(selectedKinds.size?tr("Weiteren Typ hinzufügen …"):tr("Alle Typen"),""));
   for(const kind of agentTypes)if(!selectedKinds.has(kind))select.add(new Option(kind,kind));
   const box=byId("agentKinds");
   box.replaceChildren();
   for(const kind of selectedKinds){
     const remove=node(box,"button",kind+" ×");
     remove.type="button";
-    remove.setAttribute("aria-label",kind+" entfernen");
+    remove.setAttribute("aria-label",tr("{0} entfernen", kind));
     remove.onclick=()=>{selectedKinds.delete(kind);drawKinds();resetAgentPreview()};
   }
 }
@@ -481,13 +478,13 @@ function resetAgentPreview(){
   byId("agentFilters").hidden=!filter;
   for(const input of byId("agentFilters").querySelectorAll("input"))input.disabled=!filter;
   byId("agentScopeHint").textContent=individual?
-    "Einzelne Dokumente unter „Freigaben“ oder „Details und Freigaben“ auswählen. Gespeichert sind "+selectedAgent.individual+" Einzelfreigaben.":
-    "Die Auswahl gilt auch für künftig abgelegte und wiederhergestellte Dokumente. Einzelfreigaben bleiben gespeichert und sind in diesem Modus inaktiv.";
-  byId("agentLevelHint").textContent=f.paused.checked?"Während der Pause sind alle Zugriffe gesperrt.":
-    individual?"Das Leserecht wird pro Dokument festgelegt.":
-    f.level.value==="metadata"?"Der Agent kann z. B. Titel, Datum und Tags lesen. Seitentexte bleiben gesperrt.":
-    "Der Agent darf auch den vollständigen erkannten Text durchsuchen und lesen.";
-  byId("agentPreview").textContent="Prüfe vor dem Speichern die neue Auswahl.";
+    tr("Einzelne Dokumente unter „Freigaben“ oder „Details und Freigaben“ auswählen. Gespeichert sind {0} Einzelfreigaben.", selectedAgent.individual):
+    tr("Die Auswahl gilt auch für künftig abgelegte und wiederhergestellte Dokumente. Einzelfreigaben bleiben gespeichert und sind in diesem Modus inaktiv.");
+  byId("agentLevelHint").textContent=f.paused.checked?tr("Während der Pause sind alle Zugriffe gesperrt."):
+    individual?tr("Das Leserecht wird pro Dokument festgelegt."):
+    f.level.value==="metadata"?tr("Der Agent kann z. B. Titel, Datum und Tags lesen. Seitentexte bleiben gesperrt."):
+    tr("Der Agent darf auch den vollständigen erkannten Text durchsuchen und lesen.");
+  byId("agentPreview").textContent=tr("Prüfe vor dem Speichern die neue Auswahl.");
   agentEditor.querySelector('[value="save"]').disabled=true;
 }
 function editAgent(item){
@@ -501,7 +498,7 @@ function editAgent(item){
   f.paused.checked=p.paused;
   selectedKinds=new Set(p.kinds);
   drawKinds();
-  agentEditor.querySelector("h2").textContent="Zugriff für "+item.name;
+  agentEditor.querySelector("h2").textContent=tr("Zugriff für {0}", item.name);
   agentEditor.querySelector("details").open=false;
   resetAgentPreview();
   agentEditor.hidden=false;
@@ -509,20 +506,20 @@ function editAgent(item){
   agentEditor.scrollIntoView({block:"start"});
 }
 const agentRows=new Map();
-const mcpActions={search_documents:"Suche",get_document:"Dokumentangaben",read_pages:"Seitentext",check_connection:"Verbindungstest"};
+const mcpActions={search_documents:tr("Suche"),get_document:tr("Dokumentangaben"),read_pages:tr("Seitentext"),check_connection:tr("Verbindungstest")};
 let networkTimer,networkSerial=0;
 function stopNetwork(){
   clearTimeout(networkTimer);
   networkSerial++;
 }
 function connectionState(item,now,latest){
-  if(!item)return ["unknown","Status unbekannt"];
-  if(item.paused)return ["paused","Pausiert"];
-  if(item.running)return ["running","Anfrage läuft"];
-  if(!item.last)return ["unused","Noch kein Kontakt"];
-  if(now-item.last<=300)return ["recent","Kürzlich aktiv"];
-  if(item.last===latest)return ["latest","Zuletzt aktiv"];
-  return ["idle","Keine aktuelle Anfrage"];
+  if(!item)return ["unknown",tr("Status unbekannt")];
+  if(item.paused)return ["paused",tr("Pausiert")];
+  if(item.running)return ["running",tr("Anfrage läuft")];
+  if(!item.last)return ["unused",tr("Noch kein Kontakt")];
+  if(now-item.last<=300)return ["recent",tr("Kürzlich aktiv")];
+  if(item.last===latest)return ["latest",tr("Zuletzt aktiv")];
+  return ["idle",tr("Keine aktuelle Anfrage")];
 }
 function renderNetwork(data){
   const byName=new Map(data?.items.map(item=>[item.name,item]));
@@ -530,10 +527,10 @@ function renderNetwork(data){
     const agent=byName.get(setupName);
     const checked=agent?.checked&&!agent.paused;
     byId("setupCheck").classList.toggle("checked",!!checked);
-    byId("setupCheck").textContent=!agent?"Status derzeit nicht verfügbar.":agent.paused?
-      "Der Zugang ist pausiert. Aktiviere ihn unter „Verwalten“.":checked?
-      "Letzter erfolgreicher Verbindungstest · "+new Date(agent.checked*1000).toLocaleString("de-DE"):
-      "Warte auf den Verbindungstest des Agenten …";
+    byId("setupCheck").textContent=!agent?tr("Status derzeit nicht verfügbar."):agent.paused?
+      tr("Der Zugang ist pausiert. Aktiviere ihn unter „Verwalten“."):checked?
+      tr("Letzter erfolgreicher Verbindungstest") + " · " + new Date(agent.checked*1000).toLocaleString(locale):
+      tr("Warte auf den Verbindungstest des Agenten …");
   }
   const latest=data?.items.reduce((last,item)=>item.paused?last:Math.max(last,item.last||0),0);
   let running=0, calls=0;
@@ -543,19 +540,19 @@ function renderNetwork(data){
     view.row.dataset.state=state;
     view.status.textContent=label;
     const last=item?.last?new Date(item.last*1000):null;
-    const stamp=last?.toLocaleString("de-DE",{dateStyle:"short",timeStyle:"medium"});
-    view.contact.textContent=last?"Letzter Kontakt "+stamp+" · "+mcpActions[item.action]:"";
+    const stamp=last?.toLocaleString(locale,{dateStyle:"short",timeStyle:"medium"});
+    view.contact.textContent=last?tr("Letzter Kontakt {0}", stamp) + " · " + mcpActions[item.action]:"";
     view.contact.hidden=!last;
-    view.activity.textContent=item?item.calls+(item.calls===1?" Anfrage":" Anfragen")+" in 24 h":"";
+    view.activity.textContent=item?tr("{0} in 24 h", item.calls+(item.calls===1?" " + tr("Anfrage"):" " + tr("Anfragen"))):"";
     running+=item?.running||0;
     calls+=item?.calls||0;
   }
   const changed=data&&(byName.size!==agentRows.size||[...agentRows.keys()].some(n=>!byName.has(n)));
-  byId("networkSummary").textContent=!data?"Status unbekannt":running?
-    running+(running===1?" Anfrage läuft":" Anfragen laufen"):
-    calls+(calls===1?" Anfrage in 24 h":" Anfragen in 24 h");
-  byId("networkTime").textContent=!data?"Status nicht erreichbar":changed?"Zugänge geändert · Seite neu laden":
-    "Stand "+new Date(data.now*1000).toLocaleTimeString("de-DE");
+  byId("networkSummary").textContent=!data?tr("Status unbekannt"):running?
+    running+(running===1?" " + tr("Anfrage läuft"):" " + tr("Anfragen laufen")):
+    calls+(calls===1?" " + tr("Anfrage in 24 h"):" " + tr("Anfragen in 24 h"));
+  byId("networkTime").textContent=!data?tr("Status nicht erreichbar"):changed?tr("Zugänge geändert · Seite neu laden"):
+    tr("Stand {0}", new Date(data.now*1000).toLocaleTimeString(locale));
 }
 async function updateNetwork(){
   stopNetwork();
@@ -587,7 +584,7 @@ async function loadAgents(){
   byId("agentGraph").classList.toggle("hasAgents",!!data.items.length);
   const rights=byId("rights").content;
   for(const element of rights.querySelectorAll("select[data-client]"))element.closest("label").remove();
-  if(!data.items.length)node(list,"p","Noch kein Agent angebunden.");
+  if(!data.items.length)node(list,"p",tr("Noch kein Agent angebunden."));
   for(const item of data.items){
     const row=node(list,"div");
     row.className="agentBranch";
@@ -600,19 +597,19 @@ async function loadAgents(){
     const title=node(card,"div");
     title.className="agentTitle";
     node(title,"strong",item.name);
-    const status=node(title,"span","Status wird geladen …");
+    const status=node(title,"span",tr("Status wird geladen …"));
     status.className="connectionBadge";
     const contact=node(card,"small");
     const activity=node(card,"small");
     node(card,"small",scopeLabels[item.policy.scope]+" · "+agentCounts(item));
     agentRows.set(item.name,{row,status,contact,activity});
-    const manage=node(card,"button","Verwalten");
+    const manage=node(card,"button",tr("Verwalten"));
     manage.type="button";
-    manage.setAttribute("aria-label","Verwalten · "+item.name);
+    manage.setAttribute("aria-label",tr("Verwalten") + " · " + item.name);
     manage.onclick=()=>editAgent(item);
-    const select=node(node(rights,"label","Agent · "+item.name),"select");
+    const select=node(node(rights,"label",tr("Agent") + " · " + item.name),"select");
     select.dataset.client=item.name;
-    for(const [key,value] of [["none","Kein Zugriff"],["metadata","Metadaten"],["text","Mit Volltext"]])
+    for(const [key,value] of [["none",tr("Kein Zugriff")],["metadata",tr("Metadaten")],["text",tr("Mit Volltext")]])
       select.add(new Option(value,key));
   }
   await updateNetwork();
@@ -640,16 +637,16 @@ if(agentEditor){
   byId("cancelAgent").onclick=()=>agentCreate.hidden=true;
   byId("cancelRights").onclick=()=>agentEditor.hidden=true;
   byId("closeKey").onclick=()=>{
-    if(keyUrl&&!keySaved&&!confirm("Ohne gespeicherte Datei musst du den Schlüssel später erneuern. Trotzdem schließen?"))return;
+    if(keyUrl&&!keySaved&&!confirm(tr("Ohne gespeicherte Datei musst du den Schlüssel später erneuern. Trotzdem schließen?")))return;
     clearKey();
   };
   window.addEventListener("pagehide",clearKey);
   handle(agentCreate,"submit",async()=>{
     const name=agentCreate.elements.agentName.value.trim();
     if(!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u.test(name))
-      throw Error("Beginne mit einem Buchstaben oder einer Zahl. Leerzeichen, Punkt, Bindestrich und Unterstrich sind erlaubt.");
+      throw Error(tr("Beginne mit einem Buchstaben oder einer Zahl. Leerzeichen, Punkt, Bindestrich und Unterstrich sind erlaubt."));
     const access=agentCreate.elements.access.value;
-    if(access!=="individual"&&!confirm("„"+name+"“ Zugriff auf alle jetzigen und künftigen Ablagen "+(access==="text"?"mit Volltext":"nur mit Metadaten")+" gewähren?"))return;
+    if(access!=="individual"&&!confirm(tr("„{0}“ Zugriff auf alle jetzigen und künftigen Ablagen {1} gewähren?", name, access==="text"?tr("mit Volltext"):tr("nur mit Metadaten"))))return;
     const button=agentCreate.querySelector(".primary");
     button.disabled=true;
     try{
@@ -672,8 +669,8 @@ if(agentEditor){
       Object.assign(policy,{kinds:[...selectedKinds],start:f.start.value||null,end:f.end.value||null,
         party:f.party.value.trim(),tag:f.tag.value.trim()});
       if(!policy.kinds.length&&!policy.start&&!policy.end&&!policy.party&&!policy.tag)
-        throw Error("Wähle mindestens ein Kriterium oder ausdrücklich alle abgelegten Dokumente.");
-      if(policy.end&&policy.start&&policy.end<policy.start)throw Error("Das Enddatum liegt vor dem Startdatum.");
+        throw Error(tr("Wähle mindestens ein Kriterium oder ausdrücklich alle abgelegten Dokumente."));
+      if(policy.end&&policy.start&&policy.end<policy.start)throw Error(tr("Das Enddatum liegt vor dem Startdatum."));
     }
     const save=e.submitter?.value==="save";
     if(save&&!previewStamp)return;
@@ -683,12 +680,12 @@ if(agentEditor){
     saveButton.disabled=true;
     const result=await api(save?"/portal/agents/access":"/portal/agents/preview",save?"PUT":"POST",data);
     if(save){
-      byId("notice").textContent="Zugriff für "+identity.name+" gespeichert.";
+      byId("notice").textContent=tr("Zugriff für {0} gespeichert.", identity.name);
       await loadAgents();
     }else if(serial===previewSerial && item===selectedAgent && !agentEditor.hidden){
       previewStamp=result.preview;
-      byId("agentPreview").textContent="Bisher "+agentCounts(item)+" · Neu "+agentCounts(result)+
-        (policy.paused?" · Zugang pausiert":"");
+      byId("agentPreview").textContent=tr("Bisher {0} · Neu {1}", agentCounts(item), agentCounts(result))+
+        (policy.paused?" · " + tr("Zugang pausiert"):"");
       saveButton.disabled=false;
     }
   });
@@ -696,15 +693,15 @@ if(agentEditor){
     handle(byId(id),"click",async()=>{
       if(keyUrl){byId("downloadKey").focus();return}
       const item=agentIdentity();
-      if(!confirm(action==="rotate"?"Schlüssel für „"+item.name+"“ erneuern? Der bisherige Schlüssel wird sofort ungültig.":
-        "„"+item.name+"“ entfernen? Schlüssel und alle Freigaben dieses Agenten werden gelöscht."))return;
+      if(!confirm(action==="rotate"?tr("Schlüssel für „{0}“ erneuern? Der bisherige Schlüssel wird sofort ungültig.", item.name):
+        tr("„{0}“ entfernen? Schlüssel und alle Freigaben dieses Agenten werden gelöscht.", item.name)))return;
       const button=byId(id);
       button.disabled=true;
       let data;
       try{data=await api("/portal/agents/key/"+action,"POST",item)}
       finally{button.disabled=false}
       if(data.token)showKey(item.name,data.token);
-      else byId("notice").textContent="Zugang entfernt.";
+      else byId("notice").textContent=tr("Zugang entfernt.");
       await loadAgents();
     });
   }
@@ -719,13 +716,13 @@ function showAI(){
   minutes.disabled=byId("aiApply").disabled=auto;
   const value=auto?estimate:Number(minutes.value);
   if(auto)minutes.value=estimate;
-  const label=value===1?"1 Minute":value+" Minuten";
+  const label=value===1?tr("1 Minute"):tr("{0} Minuten", value);
   minutes.setAttribute("aria-valuetext",label);
-  byId("aiValue").textContent=auto?"Automatisch · Beispiel "+label:label;
-  byId("aiEstimate").textContent="Etwa "+estimate+" Minuten";
+  byId("aiValue").textContent=auto?tr("Automatisch · Beispiel {0}", label):label;
+  byId("aiEstimate").textContent=tr("Etwa {0} Minuten", estimate);
   byId("aiMode").textContent=auto?
-    "Die Beispielgröße dient zur Vorschau. Entscheidend ist die tatsächliche Seitenzahl der erkannten Fassung.":
-    "Für alle Dokumente gilt die eingestellte Wartezeit.";
+    tr("Die Beispielgröße dient zur Vorschau. Entscheidend ist die tatsächliche Seitenzahl der erkannten Fassung."):
+    tr("Für alle Dokumente gilt die eingestellte Wartezeit.");
   byId("aiStatus").textContent="";
 }
 function setAI(settings){
@@ -738,16 +735,16 @@ async function loadAI(){
   const {settings,presets,pages}=await api("/portal/local-ai");
   aiPresets=presets;
   aiForm.elements.size.replaceChildren(...pages.map((end,i)=>
-    new Option((i?pages[i-1]+1:1)+"–"+end+" Seiten",i)));
+    new Option(tr("{0}–{1} Seiten", i?pages[i-1]+1:1, end),i)));
   setAI(settings);
   aiForm.hidden=false;
 }
 const aiService=byId("aiService");
 const aiHetzner="https://inference.hetzner.com";
 const aiHints={
-  local:"Geeignet sind Programme mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. Die Adresse muss in deinem eigenen Netzwerk liegen.",
-  hetzner:"Den Schlüssel legst du in der Hetzner Console in deinem Projekt unter „Inference“ an. Dort setzt du auch eine monatliche Ausgabengrenze.",
-  other:"Der Anbieter muss die OpenAI-Schnittstelle anbieten. Die Adresse beginnt mit https:// und steht in seiner Anleitung."
+  local:tr("Geeignet sind Programme mit OpenAI-Schnittstelle, zum Beispiel Ollama, LM Studio oder llama.cpp. Die Adresse muss in deinem eigenen Netzwerk liegen."),
+  hetzner:tr("Den Schlüssel legst du in der Hetzner Console in deinem Projekt unter „Inference“ an. Dort setzt du auch eine monatliche Ausgabengrenze."),
+  other:tr("Der Anbieter muss die OpenAI-Schnittstelle anbieten. Die Adresse beginnt mit https:// und steht in seiner Anleitung.")
 };
 let aiKeySaved=false;
 function showAIService(){
@@ -757,11 +754,11 @@ function showAIService(){
   byId("aiAddressHint").textContent=aiHints[kind];
   byId("aiOnline").hidden=kind==="local";
   byId("aiCertificate").hidden=kind!=="local";
-  byId("aiPlace").textContent=address.value.trim().replace(/^https?:\/\//i,"").replace(/[/:].*/,"")||"den Anbieter";
+  byId("aiPlace").textContent=address.value.trim().replace(/^https?:\/\//i,"").replace(/[/:].*/,"")||tr("den Anbieter");
   byId("aiKeyHint").textContent=aiKeySaved?
-    "Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein.":
-    kind==="local"?"Nur nötig, wenn deine KI einen verlangt.":
-    "Papermind speichert ihn in der Datenbank des Archivs und zeigt ihn nicht wieder an.";
+    tr("Leer lassen, um den gespeicherten Schlüssel zu behalten. Für eine andere Adresse gib ihn neu ein."):
+    kind==="local"?tr("Nur nötig, wenn deine KI einen verlangt."):
+    tr("Papermind speichert ihn in der Datenbank des Archivs und zeigt ihn nicht wieder an.");
 }
 function setAIService(saved){
   const {provider,agreed,address,model,active,key}=aiService.elements;
@@ -776,12 +773,12 @@ function setAIService(saved){
   byId("aiCertificateFile").value="";
   byId("aiCertificate").open=!!saved.certificate;
   byId("aiCertificateHint").textContent=saved.certificate?
-    "Gespeichert: "+saved.certificate.name+", gültig bis "+saved.certificate.until.split("-").reverse().join(".")+". Zum Entfernen den Text löschen und speichern.":"";
+    tr("Gespeichert: {0}, gültig bis {1}. Zum Entfernen den Text löschen und speichern.", saved.certificate.name, showDay(saved.certificate.until)):"";
   key.value="";
-  key.placeholder=saved.key?"Gespeichert":"";
+  key.placeholder=saved.key?tr("Gespeichert"):"";
   showAIService();
-  byId("aiServiceStatus").textContent=!saved.settings.active?"":saved.error||
-    (saved.answered?"Letzte Antwort der KI: "+new Date(saved.answered*1000).toLocaleString("de-DE")+".":"Eingeschaltet. Bisher gab es seit dem Start keine Anfrage.");
+  byId("aiServiceStatus").textContent=!saved.settings.active?"":said(saved.error)||
+    (saved.answered?tr("Letzte Antwort der KI: {0}.", new Date(saved.answered*1000).toLocaleString(locale)):tr("Eingeschaltet. Bisher gab es seit dem Start keine Anfrage."));
 }
 async function loadAIService(){
   aiService.hidden=true;
@@ -811,28 +808,28 @@ if(aiForm){
   byId("aiCertificateFile").onchange=async e=>{
     const file=e.target.files[0],hint=byId("aiCertificateHint");
     if(!file)return;
-    if(file.size>40000){e.target.value="";hint.textContent="Diese Datei ist zu groß für ein Zertifikat.";return}
+    if(file.size>40000){e.target.value="";hint.textContent=tr("Diese Datei ist zu groß für ein Zertifikat.");return}
     const bytes=new Uint8Array(await file.arrayBuffer());
     let text=new TextDecoder().decode(bytes);
     // Some systems export the same certificate in binary form.
     if(!text.includes("-----BEGIN"))text="-----BEGIN CERTIFICATE-----\n"+
       btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replace(/.{64}/g,"$&\n")+"\n-----END CERTIFICATE-----\n";
     aiService.elements.ca.value=text;
-    hint.textContent="Eingelesen. Klicke auf „Verbindung prüfen“ und dann auf „Speichern“.";
+    hint.textContent=tr("Eingelesen. Klicke auf „Verbindung prüfen“ und dann auf „Speichern“.");
   };
   handle(byId("aiTest"),"click",async()=>{
     const button=byId("aiTest"),status=byId("aiServiceStatus");
     button.disabled=true;
-    status.textContent="Papermind fragt die KI …";
+    status.textContent=tr("Papermind fragt die KI …");
     try{
       const {address,models}=await api("/portal/ai-service/test","POST",aiServiceInput());
       aiService.elements.address.value=address;
       byId("aiModels").replaceChildren(...models.map(name=>new Option(name,name)));
       const model=aiService.elements.model;
       if(!model.value&&models.length===1)model.value=models[0];
-      status.textContent=!models.length?"Die KI antwortet, hat aber noch kein Modell geladen.":
-        model.value&&!models.includes(model.value)?"Die KI antwortet, kennt dieses Modell aber nicht. Vorhanden: "+models.join(", "):
-        "Die Verbindung steht. Vorhandene Modelle: "+models.join(", ");
+      status.textContent=!models.length?tr("Die KI antwortet, hat aber noch kein Modell geladen."):
+        model.value&&!models.includes(model.value)?tr("Die KI antwortet, kennt dieses Modell aber nicht. Vorhanden: {0}", models.join(", ")):
+        tr("Die Verbindung steht. Vorhandene Modelle: {0}", models.join(", "));
     }catch(error){status.textContent="";throw error}
     finally{button.disabled=false}
   });
@@ -841,7 +838,7 @@ if(aiForm){
     button.disabled=true;
     try{
       setAIService(await api("/portal/ai-service","PUT",aiServiceInput()));
-      byId("aiServiceStatus").textContent="Gespeichert.";
+      byId("aiServiceStatus").textContent=tr("Gespeichert.");
     }finally{button.disabled=false}
   });
   aiForm.oninput=showAI;
@@ -858,10 +855,22 @@ if(aiForm){
     try{
       await api("/portal/local-ai","PUT",{profile:Number(profile.value),size:Number(size.value),
         minutes:Number(minutes.value),automatic:automatic.checked});
-      byId("aiStatus").textContent="Gespeichert. Das Zeitlimit gilt ab der nächsten KI-Anfrage.";
+      byId("aiStatus").textContent=tr("Gespeichert. Das Zeitlimit gilt ab der nächsten KI-Anfrage.");
     }finally{button.disabled=false}
   });
 }
+const languageForm=byId("languageForm");
+if(languageForm)handle(languageForm,"submit",async()=>{
+  const button=languageForm.querySelector("button");
+  button.disabled=true;
+  try{
+    await api("/portal/language","PUT",{language:languageForm.elements.language.value});
+    location.reload();
+  }catch(error){
+    describe(byId("languageStatus"),error.message,error.technical);
+    button.disabled=false;
+  }
+});
 const nameForm=byId("nameForm");
 if(nameForm)handle(nameForm,"submit",async()=>{
   const button=nameForm.querySelector("button");
@@ -880,7 +889,7 @@ if(blankForm)handle(blankForm,"submit",async()=>{
     const saved=await api("/portal/blank-pages","PUT",{scanner:scanner.checked,upload:upload.checked});
     scanner.checked=scanner.defaultChecked=saved.scanner;
     upload.checked=upload.defaultChecked=saved.upload;
-    byId("blankStatus").textContent="Gespeichert.";
+    byId("blankStatus").textContent=tr("Gespeichert.");
   }finally{button.disabled=false}
 });
 const sizeForm=byId("sizeForm");
@@ -891,7 +900,7 @@ if(sizeForm)handle(sizeForm,"submit",async()=>{
   try{
     const saved=await api("/portal/file-size","PUT",{megabytes:Number(field.value)});
     field.value=field.defaultValue=saved.megabytes;
-    byId("sizeStatus").textContent="Gespeichert.";
+    byId("sizeStatus").textContent=tr("Gespeichert.");
   }finally{button.disabled=false}
 });
 const copyForm=byId("copyForm");
@@ -899,7 +908,7 @@ let tiles=null;
 async function saveTiles(chosen){
   byId("tileStatus").textContent="";
   drawTiles(await api("/api/layout","PUT",{tiles:chosen}));
-  byId("tileStatus").textContent="Gespeichert.";
+  byId("tileStatus").textContent=tr("Gespeichert.");
 }
 async function loadTiles(){byId("tileStatus").textContent="";drawTiles(await api("/api/layout"))}
 function drawTiles(report){
@@ -914,17 +923,17 @@ function drawTiles(report){
     const row=node(list,"div");row.className="account tileChoice";
     const label=node(row,"label");label.className="check";
     const box=control(node(label,"input"),tile.key,"on");box.type="checkbox";box.checked=on;
-    label.append(" "+tile.name);
+    label.append(" "+said(tile.name));
     handle(box,"change",()=>saveTiles(box.checked?[...tiles.tiles,{key:tile.key,size:tile.size}]:tiles.tiles.filter(t=>t.key!==tile.key)));
     const size=control(node(row,"select"),tile.key,"size");
-    size.setAttribute("aria-label","Größe von "+tile.name);
-    for(const s of tile.sizes)size.add(new Option(tiles.sizes[s],s));
+    size.setAttribute("aria-label",tr("Größe von {0}", said(tile.name)));
+    for(const s of tile.sizes)size.add(new Option(said(tiles.sizes[s]),s));
     size.value=on?tiles.tiles[place].size:tile.size;size.disabled=!on;
     handle(size,"change",()=>saveTiles(tiles.tiles.map(t=>t.key===tile.key?{...t,size:size.value}:t)));
     const moves=node(row,"div");moves.className="inline";
-    for(const [step,sign,text] of [[-1,"↑","nach vorn"],[1,"↓","nach hinten"]]){
+    for(const [step,sign,text] of [[-1,"↑",tr("nach vorn")],[1,"↓",tr("nach hinten")]]){
       const button=control(node(moves,"button",sign),tile.key,step);button.type="button";
-      button.setAttribute("aria-label",tile.name+" "+text);
+      button.setAttribute("aria-label",said(tile.name)+" "+text);
       button.disabled=!on||place+step<0||place+step>=shown.length;
       handle(button,"click",()=>{
         const next=[...tiles.tiles];next.splice(place+step,0,...next.splice(place,1));
@@ -938,33 +947,33 @@ async function loadCopies(){byId("copyStatus").textContent="";drawCopies(await a
 function drawCopies({items}){
   const list=byId("copyList");
   list.replaceChildren();
-  if(!items.length)node(list,"p","Noch kein Stand gesichert.").className="account";
+  if(!items.length)node(list,"p",tr("Noch kein Stand gesichert.")).className="account";
   for(const item of items){
     const row=node(list,"div");row.className="account copyRow";
     const about=node(row,"div");
-    node(about,"strong",item.name);
-    node(about,"small",new Date(item.at*1000).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"})+" Uhr"+(item.automatic?" · automatisch gesichert":""));
+    node(about,"strong",item.automatic?said(item.name):item.name);
+    node(about,"small",tr("{0} Uhr", new Date(item.at*1000).toLocaleString(locale,{dateStyle:"medium",timeStyle:"short"})) + (item.automatic?" · " + tr("automatisch gesichert"):""));
     const tools=node(row,"div");tools.className="inline";
-    handle(node(tools,"button","Wiederherstellen"),"click",async()=>{
-      if(!confirm("Alle Einstellungen auf den Stand „"+item.name+"“ zurücksetzen? Der jetzige Stand wird vorher automatisch gesichert."))return;
+    handle(node(tools,"button",tr("Wiederherstellen")),"click",async()=>{
+      if(!confirm(tr("Alle Einstellungen auf den Stand „{0}“ zurücksetzen? Der jetzige Stand wird vorher automatisch gesichert.", item.name)))return;
       await restored(await api("/portal/copies/"+item.id+"/restore","POST"));
     });
-    const link=node(tools,"a","Als Datei speichern");link.className="button";link.href="/portal/copies/"+item.id+"/file";link.download="";
-    handle(node(tools,"button","Löschen"),"click",async()=>{
-      if(confirm("Den gesicherten Stand „"+item.name+"“ löschen?"))drawCopies(await api("/portal/copies/"+item.id,"DELETE"));
+    const link=node(tools,"a",tr("Als Datei speichern"));link.className="button";link.href="/portal/copies/"+item.id+"/file";link.download="";
+    handle(node(tools,"button",tr("Löschen")),"click",async()=>{
+      if(confirm(tr("Den gesicherten Stand „{0}“ löschen?", item.name)))drawCopies(await api("/portal/copies/"+item.id,"DELETE"));
     });
   }
 }
 async function restored({notes}){
   await loadCopies();
-  byId("copyStatus").textContent=["Wiederhergestellt.",...notes].join(" ");
+  byId("copyStatus").textContent=[tr("Wiederhergestellt."),...notes.map(said)].join(" ");
 }
 if(copyForm){
   handle(byId("tileDefault"),"click",()=>saveTiles(tiles.standard));
   handle(copyForm,"submit",async()=>{
     drawCopies(await api("/portal/copies","POST",{name:copyForm.elements.name.value}));
     copyForm.reset();
-    byId("copyStatus").textContent="Gesichert.";
+    byId("copyStatus").textContent=tr("Gesichert.");
   });
   handle(byId("copyFile"),"click",()=>byId("copyInput").click());
   byId("copyInput").onchange=async e=>{
@@ -973,8 +982,8 @@ if(copyForm){
     if(!file)return;
     try{
       let body;
-      try{body=JSON.parse(await file.text())}catch{throw failure("Das ist keine gesicherte Einstellung von Papermind, oder die Datei ist beschädigt.")}
-      if(!confirm("Alle Einstellungen durch den Stand aus „"+file.name+"“ ersetzen? Der jetzige Stand wird vorher automatisch gesichert."))return;
+      try{body=JSON.parse(await file.text())}catch{throw failure(tr("Das ist keine gesicherte Einstellung von Papermind, oder die Datei ist beschädigt."))}
+      if(!confirm(tr("Alle Einstellungen durch den Stand aus „{0}“ ersetzen? Der jetzige Stand wird vorher automatisch gesichert.", file.name)))return;
       await restored(await api("/portal/copies/file","POST",body));
     }catch(err){describe(byId("notice"),err.message,err.technical)}
   };
@@ -982,7 +991,7 @@ if(copyForm){
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",nameForm&&"nameView",languageForm&&"languageView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -990,7 +999,7 @@ async function navigate(){
     if(link.hash==="#"+target)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
-  userForm?.reset();nameForm?.reset();blankForm?.reset();sizeForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
+  userForm?.reset();nameForm?.reset();languageForm?.reset();blankForm?.reset();sizeForm?.reset();mailForm?.reset();ruleEditor?.reset();byId("password").reset();
   if(blankForm)byId("blankStatus").textContent="";
   if(sizeForm)byId("sizeStatus").textContent="";
   if(target==="scanner")await loadScanner(true);

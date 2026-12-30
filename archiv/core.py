@@ -183,7 +183,7 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import checks, copies, edits, usage
+        from . import checks, copies, edits, i18n, usage
         from .progress import Progress
 
         self.progress = Progress()
@@ -208,6 +208,7 @@ class Archive:
                 for name in ("Wohnen", "Mobilität", "Gesundheit", "Steuer"):
                     label(db, "tag", name)
                 db.execute("UPDATE labels SET favorite=1 WHERE category='tag'")
+                i18n.save(db, i18n.FIRST)
             db.execute(
                 """CREATE TABLE IF NOT EXISTS twins (a INTEGER, b INTEGER,
                 kept INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(a,b))"""

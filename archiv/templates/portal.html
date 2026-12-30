@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="{{ lang }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>Einstellungen · {{ archive_name or 'Papermind' }}</title>
-<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><script defer src="/static/portal.js"></script></head>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/portal.js"></script></head>
 <body class="portal"><div class="shell">
 <aside>{% include 'brand.html' %}
 {% if admin %}<a class="portalLink" href="/">← Zum Archiv</a>{% endif %}
@@ -20,9 +20,10 @@
 <a href="/portal#dashboardView">Dashboard</a>
 <a href="/portal#copiesView">Sichern und Wiederherstellen</a>
 <a href="/portal#nameView">Name</a>
+<a href="/portal#languageView">Sprache</a>
 <a href="/portal#passwordView">Mein Passwort</a>
 {% for key,label in [('filterConfig','Meine Filter'),('pinConfig','Favoriten'),('ruleConfig','Ablageregeln'),('aliasConfig','Absender')] %}
-<a href="/#{{key}}" data-config="{{key}}">{{label}}</a>
+<a href="/#{{key}}" data-config="{{key}}">{{ _(label) }}</a>
 {% endfor %}
 </div>
 
@@ -45,6 +46,13 @@
 <label>Angezeigter Name<input name="name" maxlength="40" placeholder="Papermind" autocomplete="off" value="{{ archive_name or '' }}"></label>
 <small>Er erscheint oben links, im Browser-Tab und auf der Anmeldeseite, dort auch ohne Anmeldung. Leer lassen, um wieder „Papermind“ anzuzeigen.</small>
 <footer><button class="primary">Speichern</button></footer></form></section>
+<section id="languageView" hidden>
+<h1>Sprache</h1><p>Die Sprache der Oberfläche, für alle Benutzer und für die Anmeldeseite.</p>
+<form method="post" class="box editor" id="languageForm">
+<label>Sprache<select name="language">{% for code,name in languages.items() %}<option value="{{code}}" lang="{{code}}"{% if code==lang %} selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<small>Deine Dokumente, ihre Typen und Tags bleiben, wie sie sind.</small>
+<p role="status" id="languageStatus"></p>
+<footer><button class="primary">Speichern</button></footer></form></section>
 <section id="dashboardView" hidden>
 <h1>Dashboard</h1><p>Wähle aus, welche Kacheln das Dashboard zeigt und wie groß sie sind. Größere Kacheln zeigen mehr. Die Reihenfolge änderst du hier mit den Pfeilen oder auf dem Dashboard mit „Anpassen“.</p>
 <div class="box list" id="tileList"></div>
@@ -58,7 +66,7 @@
 <p role="status" id="copyStatus"></p></form>
 <div class="box list" id="copyList"></div>
 <div class="box"><h2>Was enthalten ist</h2>
-<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
+<p>Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Sprache, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
 <h2>Was fehlt</h2>
 <p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben und der Scannerordner. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
 <section id="sizeView" hidden>
@@ -89,7 +97,7 @@
 <div class="box list">
 <div class="account"><strong>{{login}}</strong><span>Administrator</span><span class="badge on">Aktiv</span><a href="#passwordView">Passwort ändern</a></div>
 {% for u in users %}
-<div class="account"><strong>{{u.login}}</strong><span>{{"Bearbeiter" if u.role=="editor" else "Leser"}}</span><span class="badge {{'on' if u.active}}">{{"Aktiv" if u.active else "Gesperrt"}}</span>
+<div class="account"><strong>{{u.login}}</strong><span>{{ _("Bearbeiter") if u.role=="editor" else _("Leser") }}</span><span class="badge {{'on' if u.active}}">{{ _("Aktiv") if u.active else _("Gesperrt") }}</span>
 <button data-login="{{u.login}}" data-role="{{u.role}}" data-active="{{u.active}}">Bearbeiten</button></div>
 {% endfor %}
 </div>
@@ -334,6 +342,6 @@
 <template id="rights">{% for u in users %}<label>{{u.login}}<select data-user="{{u.login}}"><option value="none">Kein Zugriff</option><option value="read">Lesen</option>{% if u.role=="editor" %}<option value="edit">Bearbeiten</option>{% endif %}</select></label>{% endfor %}
 {% for c in clients %}<label>MCP · {{c}}<select data-client="{{c}}"><option value="none">Kein Zugriff</option><option value="metadata">Metadaten</option><option value="text">Mit Volltext</option></select></label>{% endfor %}</template>
 {% endif %}
-<section id="rightsView" hidden><h1>{{"Freigaben und Papierkorb" if admin else "Meine Dokumente"}}</h1><form id="find">{% if admin %}<select id="mode" aria-label="Ansicht"><option value="all">Alle Dokumente</option><option value="shared">Benutzerfreigaben</option><option value="mcp">MCP-Freigaben</option><option value="trash">Papierkorb</option></select>{% endif %}<input name="q" type="search" placeholder="Dokumente suchen" aria-label="Dokumente suchen"><button class="primary">Suchen</button></form>
+<section id="rightsView" hidden><h1>{{ _("Freigaben und Papierkorb") if admin else _("Meine Dokumente") }}</h1><form id="find">{% if admin %}<select id="mode" aria-label="Ansicht"><option value="all">Alle Dokumente</option><option value="shared">Benutzerfreigaben</option><option value="mcp">MCP-Freigaben</option><option value="trash">Papierkorb</option></select>{% endif %}<input name="q" type="search" placeholder="Dokumente suchen" aria-label="Dokumente suchen"><button class="primary">Suchen</button></form>
 <div id="items"></div><small>Papermind v{% include "version.html" %}</small><footer><button id="prev">Zurück</button><span id="count"></span><button id="next">Weiter</button></footer></section>
 </div></main></div></body></html>

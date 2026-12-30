@@ -2,14 +2,12 @@
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-const fmt = (v) => (v ? v.split("-").reverse().join(".") : "Ohne Datum");
-const berlinDate = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric"
-});
+const fmt = (v) => (v ? showDay(v) : tr("Ohne Datum"));
+const berlinDate = new Intl.DateTimeFormat(locale, {...dayFormat.resolvedOptions(), timeZone: "Europe/Berlin"});
 function resultDate(item) {
   if (!filter.sort.value.startsWith("imported_")) return fmt(item.day);
   const stamp = new Date(item.imported);
-  return Number.isFinite(stamp.getTime()) ? "Eingang " + berlinDate.format(stamp) : "Ohne Eingangsdatum";
+  return Number.isFinite(stamp.getTime()) ? tr("Eingang {0}", berlinDate.format(stamp)) : tr("Ohne Eingangsdatum");
 }
 const opts = (items) =>
   items
@@ -20,21 +18,21 @@ const form = $("filters"),
   modal = $("modal");
 const archiveName = $("heading").textContent;
 const names = {
-  title: "Titel",
-  party: "Absender",
-  kind: "Typ",
-  day: "Dokumentdatum",
-  reference: "Referenz",
-  amount: "Betrag",
-  currency: "Währung",
-  due: "Fälligkeit",
-  tags: "Tags",
+  title: tr("Titel"),
+  party: tr("Absender"),
+  kind: tr("Typ"),
+  day: tr("Dokumentdatum"),
+  reference: tr("Referenz"),
+  amount: tr("Betrag"),
+  currency: tr("Währung"),
+  due: tr("Fälligkeit"),
+  tags: tr("Tags"),
 };
 const stages = {
-  queued: "Wartet auf Erkennung",
-  working: "Erkennung läuft",
-  quarantine: "Verarbeitung gesperrt",
-  error: "Prüfung erforderlich",
+  queued: tr("Wartet auf Erkennung"),
+  working: tr("Erkennung läuft"),
+  quarantine: tr("Verarbeitung gesperrt"),
+  error: tr("Prüfung erforderlich"),
 };
 const linked = () => location.hash.match(/^#doc-(\d+)(?:-page-(\d+))?$/);
 const initial = linked();
@@ -56,7 +54,7 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   debounce;
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 function mayLeave() {
-  if (unsaved && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
+  if (unsaved && !confirm(tr("Ungespeicherte Änderungen verwerfen?"))) return false;
   unsaved = false;
   return true;
 }
@@ -70,14 +68,14 @@ function describe(target, message, technical) {
   target.textContent = message;
   if (!technical) return;
   const box = document.createElement("details"), title = document.createElement("summary");
-  title.textContent = "Technische Details";
+  title.textContent = tr("Technische Details");
   box.className = "technical";
   box.append(title, technical);
   target.append(box);
 }
 function helpBox({title, what, step}) {
   return '<div class="helpBox"><strong>'+esc(title)+'</strong>'+(what ? '<p>'+esc(what)+'</p>' : "")+
-    (step ? '<p><b>Was du tun kannst</b> '+esc(step)+'</p>' : "")+'</div>';
+    (step ? "<p>" + tr("<b>Was du tun kannst</b> {0}", esc(step)) + "</p>" : "")+'</div>';
 }
 // Few plain words first. The explanation is in the details, which stay open across refreshes.
 function explainPanel(target, problems, technical, brief = "") {
@@ -86,8 +84,8 @@ function explainPanel(target, problems, technical, brief = "") {
   if (tile) fill(tile, problems.slice(0, 2).map(({title}) => '<p class="attention">' + esc(title) + "</p>").join("") + brief);
   const open = target.querySelector(":scope > details")?.open;
   target.innerHTML = problems.map(({title, step}) => helpBox({title, step})).join("")+brief+
-    '<details'+(open?" open":"")+'><summary>Details</summary>'+
-    problems.map(({what}) => '<p>'+esc(what)+'</p>').join("")+technical+'</details>';
+    "<details" + (open?" open":"") + "><summary>" + tr("Details") + "</summary>"+
+    problems.map(({what}) => '<p>'+esc(what)+'</p>').join("") + technical + "</details>";
 }
 function notice(message, technical) {
   clearTimeout(messageTimer);
@@ -115,7 +113,7 @@ window.addEventListener("unhandledrejection", (e) =>
   notice(
     e.reason?.technical !== undefined
       ? e.reason.message
-      : "Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.",
+      : tr("Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal."),
     e.reason?.technical ?? String(e.reason?.message || e.reason || ""),
   ),
 );
@@ -129,25 +127,25 @@ async function api(url, method = "GET", body) {
   }
   const r = await fetch(url, { headers, method, body }).catch((e) => {
     throw failure(
-      "Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.",
+      tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal."),
       method + " " + url.split("?")[0] + " · " + e.message,
     );
   });
   if (r.status === 401) {
     if (unsaved)
-      throw failure("Deine Sitzung ist abgelaufen. Kopiere deine Eingaben aus dem Formular, lade die Seite neu und melde dich an.");
+      throw failure(tr("Deine Sitzung ist abgelaufen. Kopiere deine Eingaben aus dem Formular, lade die Seite neu und melde dich an."));
     location.href = "/login";
-    throw failure("Bitte erneut anmelden.");
+    throw failure(tr("Bitte erneut anmelden."));
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok)
     throw failure(
       r.status >= 500 && !data.detail
-        ? "In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal."
+        ? tr("In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal.")
         : typeof data.detail === "string"
-          ? data.detail
-          : "Eine Eingabe passt nicht. Prüfe deine Angaben und versuche es noch einmal.",
-      data.technical || (typeof data.detail === "string" ? "" : "HTTP " + r.status + " · " + method + " " + url.split("?")[0]),
+          ? said(data.detail)
+          : tr("Eine Eingabe passt nicht. Prüfe deine Angaben und versuche es noch einmal."),
+      said(data.technical) || (typeof data.detail === "string" ? "" : "HTTP " + r.status + " · " + method + " " + url.split("?")[0]),
     );
   return data;
 }
@@ -178,7 +176,7 @@ async function info() {
   const c = catalog;
   $("problems").hidden = !c.problems.length || view !== "inbox";
   $("problems").innerHTML = c.problems
-    .map(p=>"<div><strong>"+esc(p.name)+"</strong><p>"+esc(p.help)+"</p><details><summary>Technische Details</summary>"+esc(p.reason)+"</details></div>")
+    .map(p=>"<div><strong>" + esc(p.name) + "</strong><p>" + esc(said(p.help)) + "</p><details><summary>" + tr("Technische Details") + "</summary>" + esc(said(p.reason)) + "</details></div>")
     .join("");
   sheetHint(c);
   inboxWhy(c);
@@ -189,12 +187,11 @@ async function info() {
   $("count").hidden = !c.inbox && !c.problems.length;
   $("review").hidden = view === "inbox" || (!c.inbox && !c.problems.length);
   $("summary").innerHTML =
-    (c.total === 1 ? "1 Dokument" : c.total + " Dokumente") +
+    (c.total === 1 ? tr("1 Dokument") : tr("{0} Dokumente", c.total)) +
     (c.inbox + c.problems.length
       ? ' &nbsp;·&nbsp; <span class="warn">' +
-        (c.inbox + c.problems.length) +
-        " zur Prüfung</span>"
-      : " · Alles abgelegt");
+        tr("{0} zur Prüfung", c.inbox + c.problems.length) + "</span>"
+      : " · " + tr("Alles abgelegt"));
   if (view === "inbox") inboxSummary(c);
   $("summaries").hidden = !c.summaries;
   $("summaries").setAttribute("aria-pressed", view === "summaries");
@@ -206,11 +203,11 @@ async function info() {
   $("galleryPanel").hidden = view !== "gallery";
   $("gallery").setAttribute("aria-pressed", view === "gallery");
   $("dashboard").setAttribute("aria-pressed", view === "dashboard");
-  $("heading").textContent = view === "gallery" ? "Galerie" : view === "dashboard" ? "Dashboard" :
-    view === "summaries" ? "Kurzfassungen" : view === "photos"
-      ? "Fotos"
+  $("heading").textContent = view === "gallery" ? tr("Galerie") : view === "dashboard" ? tr("Dashboard") :
+    view === "summaries" ? tr("Kurzfassungen") : view === "photos"
+      ? tr("Fotos")
       : view === "inbox"
-        ? "Eingang"
+        ? tr("Eingang")
         : archiveName;
   showProgress(c.busy);
   $("search").setAttribute("aria-pressed", view === "all" && !activeFilter);
@@ -226,7 +223,7 @@ async function info() {
     );
   const year = filter.year.value;
   filter.year.innerHTML =
-    '<option value="">Alle</option><option value="unknown">Datum unbekannt</option>' +
+    '<option value="">' + tr("Alle") + '</option><option value="unknown">' + tr("Datum unbekannt") + "</option>" +
     opts(c.years);
   filter.year.value = year;
   $("favorites").replaceChildren();
@@ -274,12 +271,12 @@ async function load(id = 0, focusPage = 0, background = 0) {
   }
   const filtered = !!activeFilter || [...new FormData(form).values()].some(Boolean);
   $("listTitle").textContent = view === "inbox" && cause ? causeTexts[cause][0] : filtered
-    ? "Suchergebnisse"
+    ? tr("Suchergebnisse")
     : view === "inbox"
-      ? "Zur Prüfung"
+      ? tr("Zur Prüfung")
       : view === "photos"
-        ? "Mit Bildbeschreibung"
-        : view === "summaries" ? "Mit Zusammenfassung" : "Zuletzt importiert";
+        ? tr("Mit Bildbeschreibung")
+        : view === "summaries" ? tr("Mit Zusammenfassung") : tr("Zuletzt importiert");
   $("total").textContent = r.total;
   $("paging").hidden = r.total <= 50;
   $("prev").disabled = !offset;
@@ -291,11 +288,11 @@ async function load(id = 0, focusPage = 0, background = 0) {
     b.className = "item";
     b.dataset.id = d.id;
     const label =
-      d.review_label || stages[d.job] ||
+      said(d.review_label) || stages[d.job] ||
       (d.state === "held"
-        ? "Zurückgestellt"
+        ? tr("Zurückgestellt")
         : d.state === "inbox"
-          ? "Unbestätigt"
+          ? tr("Unbestätigt")
           : "");
     b.innerHTML =
       "<strong>" +
@@ -310,7 +307,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
       (label ? '<small class="warn">' + esc(label) + "</small>" : "") +
       (d.snippet
         ? '<div class="snippet">' +
-          (d.page ? "S. " + d.page : "Alttext") +
+          (d.page ? tr("S. {0}", d.page) : tr("Alttext")) +
           " · " +
           esc(d.snippet) +
           "</div>"
@@ -329,9 +326,9 @@ async function load(id = 0, focusPage = 0, background = 0) {
   if (!r.items.length)
     list.innerHTML = empty(
       view === "inbox" && !filtered && !catalog.problems.length
-        ? "Alles erledigt"
-        : "Keine Treffer",
-      filtered ? "Suchbegriff oder Filter ändern." : "",
+        ? tr("Alles erledigt")
+        : tr("Keine Treffer"),
+      filtered ? tr("Suchbegriff oder Filter ändern.") : "",
     );
   if (unsaved || (background && (editing || modal.open || background !== selection))) return;
   const target =
@@ -352,10 +349,10 @@ async function load(id = 0, focusPage = 0, background = 0) {
     doc = null;
     $("detail").classList.remove("checking");
     $("detail").innerHTML = empty(
-      catalog.total ? "Kein Dokument ausgewählt" : "Das Archiv ist leer",
+      catalog.total ? tr("Kein Dokument ausgewählt") : tr("Das Archiv ist leer"),
       catalog.total
-        ? "Wähle einen Treffer für die Vorschau."
-        : "Importiere ein PDF, E-Mail, Office, Text oder Bild, um zu beginnen.",
+        ? tr("Wähle einen Treffer für die Vorschau.")
+        : tr("Importiere ein PDF, E-Mail, Office, Text oder Bild, um zu beginnen."),
     );
   }
 }
@@ -436,13 +433,10 @@ form.querySelector("[type=reset]").onclick = (e) => {
 };
 function nav() {
   return (
-    '<div class="inline pageNav"><button id="backPage" aria-label="Vorige Seite" ' +
+    '<div class="inline pageNav"><button id="backPage" aria-label="' + tr("Vorige Seite") + '" ' +
     (page <= 1 ? "disabled" : "") +
-    ">‹</button><small>Seite " +
-    page +
-    " von " +
-    doc.pages.length +
-    '</small><button id="nextPage" aria-label="Nächste Seite" ' +
+    ">‹</button><small>" +
+    tr("Seite {0} von {1}", page, doc.pages.length) + '</small><button id="nextPage" aria-label="' + tr("Nächste Seite") + '" ' +
     (page >= doc.pages.length ? "disabled" : "") +
     ">›</button></div>"
   );
@@ -491,23 +485,23 @@ function evidence(text) {
   );
 }
 function turnButtons() {
-  return '<div class="inline turns" role="group" aria-label="Seite drehen">' +
-    '<button type="button" data-turn="-90" title="90° nach links drehen" aria-label="90° nach links drehen">↶</button>' +
-    '<button type="button" data-turn="90" title="90° nach rechts drehen" aria-label="90° nach rechts drehen">↷</button><span class="turnState" role="status"></span></div>';
+  return '<div class="inline turns" role="group" aria-label="' + tr("Seite drehen") + '">' +
+    '<button type="button" data-turn="-90" title="' + tr("90° nach links drehen") + '" aria-label="' + tr("90° nach links drehen") + '">↶</button>' +
+    '<button type="button" data-turn="90" title="' + tr("90° nach rechts drehen") + '" aria-label="' + tr("90° nach rechts drehen") + '">↷</button><span class="turnState" role="status"></span></div>';
 }
 function turnSaved(state, item, outdated) {
-  state.textContent = "Dauerhaft gespeichert. ";
+  state.textContent = tr("Dauerhaft gespeichert.") + " ";
   if (!outdated) return;
   const read = document.createElement("button");
   read.type = "button";
   read.className = "link";
-  read.textContent = "Text neu lesen";
-  read.title = "Liest den Text aus der gedrehten Seite";
+  read.textContent = tr("Text neu lesen");
+  read.title = tr("Liest den Text aus der gedrehten Seite");
   read.onclick = async () => {
     read.disabled = true;
     try {
       await api(base(item.id)+"/retry","POST");
-      state.textContent = "Gespeichert. Der Text wird neu gelesen.";
+      state.textContent = tr("Gespeichert. Der Text wird neu gelesen.");
     } catch (error) {
       state.textContent = error.message;
     }
@@ -543,8 +537,8 @@ function retryButton(d, prominent=false){
   if(["queued","working"].includes(d.job))return "";
   const locked=d.job==="quarantine";
   return '<button type="button" id="retry" class="'+(prominent||locked?"primary":"link")+'"'+
-    (locked?'':' title="Text aus dem Original neu lesen"')+'>'+
-    (locked?"Vertrauen und erkennen":"Erneut erkennen")+'</button>';
+    (locked?'':' title="' + tr("Text aus dem Original neu lesen") + '"')+'>'+
+    (locked?tr("Vertrauen und erkennen"):tr("Erneut erkennen"))+'</button>';
 }
 function reviewPanel(d){
   if(!d.review)return "";
@@ -552,29 +546,29 @@ function reviewPanel(d){
   const pages=d.pages.filter(p=>p.warning);
   const target=main.target;
   const action={
-    kind:["Zum Dokumenttyp","kind"],
-    form:["Zu den Angaben","fields"],
-    integrity:["Original prüfen","checkIntegrity"],
-    original:["Original laden","originalLink"],
-    similar:d.similar.length?["Beide vergleichen","similar"]:null,
-    proof:d.suggestions.length?["Fundstellen vergleichen","proof"]:["Zu den Angaben","fields"],
-    sheets:["Blätter zuordnen","sheets"],
-    page:d.pages.length?[pages.length?"Seiten prüfen ("+pages.length+")":"Seiten ansehen","page"]:null
+    kind:[tr("Zum Dokumenttyp"),"kind"],
+    form:[tr("Zu den Angaben"),"fields"],
+    integrity:[tr("Original prüfen"),"checkIntegrity"],
+    original:[tr("Original laden"),"originalLink"],
+    similar:d.similar.length?[tr("Beide vergleichen"),"similar"]:null,
+    proof:d.suggestions.length?[tr("Fundstellen vergleichen"),"proof"]:[tr("Zu den Angaben"),"fields"],
+    sheets:[tr("Blätter zuordnen"),"sheets"],
+    page:d.pages.length?[pages.length?tr("Seiten prüfen ({0})", pages.length):tr("Seiten ansehen"),"page"]:null
   }[target];
   const jump=action?'<button type="button" data-jump="'+action[1]+'"'+
     (["integrity","sheets","similar"].includes(target)?' class="primary"':'')+'>'+action[0]+'</button>':"";
   const other=["sheets","similar"].includes(target);
   const retry=target==="integrity"?"":retryButton(d,!other);
-  const details=others.map(r=>'<p><b>'+esc(r.title)+'</b> '+esc(r.step)+'</p>').join("")+
+  const details=others.map(r=>'<p><b>'+esc(said(r.title))+'</b> '+esc(said(r.step))+'</p>').join("")+
     (pages.length>1?'<div class="inline">'+pages.map(p=>
-      '<button type="button" data-review-page="'+Number(p.number)+'">Seite '+Number(p.number)+'</button>').join("")+'</div>':"")+
-    [d.warning,d.error].filter(Boolean).map(s=>'<p>'+esc(s)+'</p>').join("");
-  return '<section class="reviewGuide" aria-label="Prüfhinweise">'+
-    '<strong>'+esc(main.title)+'</strong>'+
+      '<button type="button" data-review-page="' + Number(p.number) + '">' + tr("Seite {0}", Number(p.number)) + "</button>").join("")+'</div>':"")+
+    [d.warning,d.error].filter(Boolean).map(s=>'<p>'+esc(said(s))+'</p>').join("");
+  return '<section class="reviewGuide" aria-label="' + tr("Prüfhinweise") + '">'+
+    "<strong>" + esc(said(main.title)) + "</strong>"+
     (d.note?'<p class="reviewNote">'+esc(d.note)+'</p>':"")+
-    '<p>'+esc(main.step)+'</p>'+
+    "<p>" + esc(said(main.step)) + "</p>"+
     (retry||jump?'<div class="inline">'+(other?jump+retry:retry+jump)+'</div>':"")+
-    (details?'<details><summary>Weitere Hinweise</summary>'+details+'</details>':"")+'</section>';
+    (details?"<details><summary>" + tr("Weitere Hinweise") + "</summary>" + details + "</details>":"") + "</section>";
 }
 function reveal(target){
   for(let box=target.closest("details");box;box=box.parentElement.closest("details"))box.open=true;
@@ -631,13 +625,13 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   panel.classList.toggle("checking", showForm);
   panel.innerHTML =
     '<div class="row"><h2>' +
-    (showForm ? "Angaben prüfen" : "Fundstelle") +
+    (showForm ? tr("Angaben prüfen") : tr("Fundstelle")) +
     "</h2>" +
     (showForm ? '<div class="inline" id="pageTools"></div>' : data ? nav() : "") +
     "</div>" +
     (showForm ? '<div id="checkPage"></div><div class="checkFields">' : "") +
     reviewPanel(d) +
-    (d.ai_filed?'<p class="muted">Automatisch abgelegt · KI-Vorschlag mit dem Dokumenttext abgeglichen</p>':"") +
+    (d.ai_filed?'<p class="muted">' + tr("Automatisch abgelegt · KI-Vorschlag mit dem Dokumenttext abgeglichen") + "</p>":"") +
     (showForm ? "" : '<div class="paper"><div class="muted">' +
     esc(d.reference || "D-" + id) +
     '</div><h2 class="title">' +
@@ -647,16 +641,16 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     "</div>" +
     (d.summary
       ? '<div class="photoCaption"><small>' +
-        (d.summary_source.startsWith("KI-Mac") ? "KI-Vorschlag · " : "Zusammenfassung · ") +
-        esc(d.summary_source) + "</small>" + esc(d.summary) + "</div>"
+        (d.summary_source.startsWith("KI-Mac") ? tr("KI-Vorschlag") + " · " : tr("Zusammenfassung") + " · ") +
+        esc(said(d.summary_source)) + "</small>" + esc(d.summary) + "</div>"
       : "") +
     (d.description
       ? '<div class="photoCaption"><small>' +
         (d.description_source.startsWith("KI-Mac")
-          ? "KI-Vorschlag"
-          : "Bildbeschreibung") +
+          ? tr("KI-Vorschlag")
+          : tr("Bildbeschreibung")) +
         " · " +
-        esc(d.description_source) +
+        esc(said(d.description_source)) +
         "</small>" +
         esc(d.description) +
         "</div>"
@@ -665,36 +659,31 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       ? (d.description && !data.text
           ? ""
           : '<div class="excerpt">' +
-            (evidence(data.text) || "Keine Textstelle erkannt.") +
+            (evidence(data.text) || tr("Keine Textstelle erkannt.")) +
             "</div>") +
         '<button class="preview' +
         (d.description && preview ? " largePhoto" : "") +
         '" id="preview">' +
         (preview ? '<img alt="" src="' + file + "preview-" + page + '">' : "") +
         "<span>" +
-        (preview ? "Seitenvorschau" : "Seitentext") +
-        " öffnen<small>" +
-        esc(data.source) +
-        " · Seite " +
-        page +
-        "</small></span>↗</button>" + (preview ? turnButtons() : "")
+        tr("{0} öffnen", preview ? tr("Seitenvorschau") : tr("Seitentext")) + "<small>" +
+        esc(said(data.source)) + " · " + tr("Seite {0}", page) + "</small></span>↗</button>" + (preview ? turnButtons() : "")
       : "") +
     "</div>") +
     (d.review ? "" : [d.note,stages[d.job]]
       .filter(Boolean)
       .map((s) => '<p class="warning">' + esc(s) + "</p>")
       .join("") + (d.warning || d.error
-        ? '<div class="warning">Beim Lesen dieses Dokuments ist etwas aufgefallen. Das Original ist gespeichert.<details class="technical"><summary>Technische Details</summary>' +
-          esc([d.warning,d.error].filter(Boolean).join(" · ")) + "</details></div>"
+        ? '<div class="warning">' + tr("Beim Lesen dieses Dokuments ist etwas aufgefallen. Das Original ist gespeichert.") + '<details class="technical"><summary>' + tr("Technische Details") + "</summary>" +
+          esc([d.warning,d.error].filter(Boolean).map(said).join(" · ")) + "</details></div>"
         : "")) +
     d.similar
       .map(
         (v) =>
           '<button class="link similar" data-ref="' +
           v +
-          '">Mit ähnlichem Dokument D-' +
-          v +
-          " vergleichen</button>",
+          '">' +
+          tr("Mit ähnlichem Dokument D-{0} vergleichen", v) + "</button>",
       )
       .join("") +
     (showForm
@@ -703,39 +692,38 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         esc(d.kind) +
         d.tags.map((t) => '<span class="tag">' + esc(t) + "</span>").join("") +
         "</div>" +
-        (d.due ? '<p class="muted">Fälligkeit · ' + fmt(d.due) + "</p>" : "")) +
-    (showForm ? '<details class="checkMore"><summary>Original, Prüfung und Freigaben</summary>' : "") +
+        (d.due ? '<p class="muted">' + tr("Fälligkeit") + " · " + fmt(d.due) + "</p>" : "")) +
+    (showForm ? '<details class="checkMore"><summary>' + tr("Original, Prüfung und Freigaben") + "</summary>" : "") +
     '<div class="inline controls">' +
     (!showForm && d.job === "done"
-      ? '<button id="edit">Bearbeiten</button>'
+      ? '<button id="edit">' + tr("Bearbeiten") + "</button>"
       : "") +
     '<a id="originalLink" class="button" download href="' +
     file +
-    'original">Original laden</a><button type="button" id="checkIntegrity">Integrität prüfen</button><small id="checkResult" role="status"></small>' +
-    (d.has_legacy_text ? '<button id="alttext">Alttext lesen</button>' : "") +
+    'original">' + tr("Original laden") + '</a><button type="button" id="checkIntegrity">' + tr("Integrität prüfen") + '</button><small id="checkResult" role="status"></small>' +
+    (d.has_legacy_text ? '<button id="alttext">' + tr("Alttext lesen") + "</button>" : "") +
     (d.files.includes("ocr")
-      ? '<a class="button" download href="' + file + 'ocr">OCR-PDF</a>'
+      ? '<a class="button" download href="' + file + 'ocr">' + tr("OCR-PDF") + "</a>"
       : "") +
     (d.files.includes("pdfa")
-      ? '<a class="button" download href="' + file + 'pdfa">PDF/A-2b laden</a>'
+      ? '<a class="button" download href="' + file + 'pdfa">' + tr("PDF/A-2b laden") + "</a>"
       : "") +
     (d.files.includes("archive")
       ? '<a class="button" download href="' +
         file +
-        'archive">Archivfassung</a>'
+        'archive">' + tr("Archivfassung") + "</a>"
       : "") +
     (d.review ? "" : retryButton(d)) +
     "</div>" +
-    (showForm ? "<small>" : "<details><summary>Details und Freigaben</summary><small>") +
+    (showForm ? "<small>" : "<details><summary>" + tr("Details und Freigaben") + "</summary><small>") +
     esc(d.name) +
     " · D-" +
     id +
-    "</small><small>Importiert am " +
-    esc(new Date(d.imported).toLocaleDateString("de-DE")) +
-    "</small>" +
-    (d.legacy_id ? "<small>Paperless-ID " + d.legacy_id + "</small>" : "") +
+    "</small><small>" +
+    tr("Importiert am {0}", esc(new Date(d.imported).toLocaleDateString(locale))) + "</small>" +
+    (d.legacy_id ? "<small>" + tr("Paperless-ID {0}", d.legacy_id) + "</small>" : "") +
     (d.versions.length > 1
-      ? '<label>Aktive Textfassung<select id="version">' +
+      ? "<label>" + tr("Aktive Textfassung") + '<select id="version">' +
         opts(d.versions) +
         "</select></label>"
       : "") +
@@ -747,16 +735,16 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
               esc(c) +
               '<select id="grant' +
               i +
-              '"><option value="none">Gesperrt</option><option value="metadata">Metadaten</option><option value="text">Metadaten und Text</option></select></label>',
+              '"><option value="none">' + tr("Gesperrt") + '</option><option value="metadata">' + tr("Metadaten") + '</option><option value="text">' + tr("Metadaten und Text") + "</option></select></label>",
           )
           .join("")
-      : "<small>Keine MCP-Clients eingerichtet.</small>") +
+      : "<small>" + tr("Keine MCP-Clients eingerichtet.") + "</small>") +
     "</details>" + (showForm ? "</div>" : "");
   if ($("alttext"))
     $("alttext").onclick = async () => {
       const r = await api(base(id) + "/legacy");
       show(
-        "Paperless-Text ohne Seitenangabe",
+        tr("Paperless-Text ohne Seitenangabe"),
         '<pre class="fulltext">' + esc(r.text) + "</pre>",
         true,
       );
@@ -769,24 +757,24 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   $("checkIntegrity").onclick=async e=>{
     const button=e.currentTarget, result=$("checkResult");
     button.disabled=true;
-    result.textContent="Lese Original und Arbeitsfassungen …";
+    result.textContent=tr("Lese Original und Arbeitsfassungen …");
     try {
       const r=await api(base(id)+"/integrity","POST");
       if(r.state==="alarm") securityStatus();
-      if(r.help) describe(result,r.help.title+". "+r.help.what+" "+r.help.step,
-        securityLabels[r.state]+(r.files ? " · "+decimal(r.files)+" Dateien · "+decimal(r.damaged||0)+" abweichend" : ""));
-      else result.textContent=securityLabels[r.state]+(r.files ? " · "+decimal(r.files)+" Dateien" : "")+
-        (r.state==="ok" && r.dual_verified ? " · SHA-256 stimmt überein · Signaturen gültig (Ed25519 und ML-DSA-65)" : "");
+      if(r.help) describe(result,said(r.help.title)+". "+said(r.help.what)+" "+said(r.help.step),
+        securityLabels[r.state]+(r.files ? " · " + tr("{0} Dateien · {1} abweichend", decimal(r.files), decimal(r.damaged||0)) : ""));
+      else result.textContent=securityLabels[r.state]+(r.files ? " · " + tr("{0} Dateien", decimal(r.files)) : "")+
+        (r.state==="ok" && r.dual_verified ? " · " + tr("SHA-256 stimmt überein · Signaturen gültig (Ed25519 und ML-DSA-65)") : "");
     } finally { button.disabled=false; }
   };
   if ($("retry"))
     $("retry").onclick = async e => {
       const button=e.currentTarget;
       if(button.disabled)return;
-      if(editing && !confirm("Ungespeicherte Änderungen gehen verloren. Trotzdem erneut erkennen?"))return;
+      if(editing && !confirm(tr("Ungespeicherte Änderungen gehen verloren. Trotzdem erneut erkennen?")))return;
       button.disabled=true;
       const label=button.textContent;
-      button.textContent="Erkennung startet …";
+      button.textContent=tr("Erkennung startet …");
       try{
         await api(base(id) + "/retry", "POST");
         if(current!==id||!button.isConnected)return;
@@ -802,7 +790,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     $("version").value = d.version;
     $("version").onchange = async (e) => {
       try {
-        if (!mayLeave()) throw failure("Speichere zuerst deine Änderungen.");
+        if (!mayLeave()) throw failure(tr("Speichere zuerst deine Änderungen."));
         await api(base(id) + "/version/" + e.target.value, "POST");
       } catch (error) {
         e.target.value = d.version;
@@ -823,7 +811,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       : "none";
     if(d.managed_agents?.includes(c)){
       select.disabled=true;
-      select.after("Über Einstellungen → Agenten geregelt");
+      select.after(tr("Über Einstellungen → Agenten geregelt"));
       return;
     }
     let granted = select.value;
@@ -837,7 +825,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         select.value = granted;
         throw error;
       }
-      notice("Freigabe gespeichert.");
+      notice(tr("Freigabe gespeichert."));
     };
   });
   if (showForm) drawCheckPage(d, data);
@@ -858,12 +846,12 @@ function drawCheckPage(d, data) {
   const preview = d.files.includes("preview-" + number);
   $("pageTools").innerHTML = data ? (preview ? turnButtons() : "") + nav() : "";
   $("checkPage").innerHTML = !data
-    ? '<p class="muted">Keine Vorschau vorhanden.</p>'
+    ? '<p class="muted">' + tr("Keine Vorschau vorhanden.") + "</p>"
     : preview
-      ? '<button type="button" class="preview" id="preview" title="Seite vergrößern"><img alt="Seite ' + number +
-        ' vergrößern" src="' + base(d.id) + "/file/preview-" + number + '"></button>'
-      : '<div class="excerpt">' + (esc(data.text.trim()) || "Keine Textstelle erkannt.") +
-        '</div><button type="button" class="link" id="preview">Seitentext öffnen</button>';
+      ? '<button type="button" class="preview" id="preview" title="' + tr("Seite vergrößern") + '"><img alt="' +
+        tr("Seite {0} vergrößern", number) + '" src="' + base(d.id) + "/file/preview-" + number + '"></button>'
+      : '<div class="excerpt">' + (esc(data.text.trim()) || tr("Keine Textstelle erkannt.")) +
+        '</div><button type="button" class="link" id="preview">' + tr("Seitentext öffnen") + "</button>";
   if (!data) return;
   const step = async (target) => {
     const n = selection;
@@ -891,18 +879,17 @@ async function viewPage(id, num, textOnly = false) {
     doc.title + " · " + num + " / " + doc.pages.length,
     '<div class="row"><button id="earlier" ' +
       (num === 1 ? "disabled" : "") +
-      ">Zurück</button>" +
+      ">" + tr("Zurück") + "</button>" +
       (has && !textOnly ? turnButtons() : "") +
       (has
-        ? '<button id="toggle">' + (textOnly ? "Seite" : "Text") + "</button>"
+        ? '<button id="toggle">' + (textOnly ? tr("Seite") : tr("Text")) + "</button>"
         : "") +
       '<button id="later" ' +
       (num === doc.pages.length ? "disabled" : "") +
-      ">Weiter</button></div>" +
+      ">" + tr("Weiter") + "</button></div>" +
       (has && !textOnly
-        ? '<img class="docpage" alt="Dokumentseite ' +
-          num +
-          '" src="' +
+        ? '<img class="docpage" alt="' +
+          tr("Dokumentseite {0}", num) + '" src="' +
           base(id) +
           "/file/preview-" +
           num +
@@ -927,7 +914,7 @@ function editForm(d) {
     esc(d[k]) +
     '"></label>';
   const origin = (source) =>
-    source ? " · " + esc(source.startsWith("KI-Mac") ? "KI-Vorschlag" : source) : "";
+    source ? " · " + esc(source.startsWith("KI-Mac") ? tr("KI-Vorschlag") : said(source)) : "";
   return (
     '<form id="editForm">' +
     field("title", "required maxlength=400") +
@@ -938,16 +925,16 @@ function editForm(d) {
     '<div id="invoice">' + field("amount") + "</div>" +
     "</div>" +
     (d.job === "done" ? kindButton() : "") +
-    (d.job === "done" && catalog?.ask.ready ? '<div class="askAI"><button type="button" id="askAI" class="link">Leere Felder von der KI ausfüllen lassen</button><small id="askState" role="status"></small></div>' : "") +
-    '<details id="moreFields"><summary>Weitere Angaben<small id="moreFilled"></small></summary>' +
+    (d.job === "done" && catalog?.ask.ready ? '<div class="askAI"><button type="button" id="askAI" class="link">' + tr("Leere Felder von der KI ausfüllen lassen") + '</button><small id="askState" role="status"></small></div>' : "") +
+    '<details id="moreFields"><summary>' + tr("Weitere Angaben") + '<small id="moreFilled"></small></summary>' +
     (d.summary || !d.description
-      ? "<label>Zusammenfassung" + origin(d.summary_source) +
-        '<textarea name="summary" rows="4" maxlength="1400">' +
+      ? "<label>" +
+        tr("Zusammenfassung") + origin(d.summary_source) + '<textarea name="summary" rows="4" maxlength="1400">' +
         esc(d.summary) + "</textarea></label>"
       : "") +
     (d.description || [".heic", ".jpg", ".png", ".jpeg"].includes(d.ext)
-      ? "<label>Bildbeschreibung" + origin(d.description_source) +
-        '<textarea name="description" rows="4" maxlength="1400">' +
+      ? "<label>" +
+        tr("Bildbeschreibung") + origin(d.description_source) + '<textarea name="description" rows="4" maxlength="1400">' +
         esc(d.description) +
         "</textarea></label>"
       : "") +
@@ -956,21 +943,20 @@ function editForm(d) {
     field("currency") +
     field("due", "type=date") +
     "</div>" +
-    '<label>Tags · optional<input id="tagEntry" list="tags" placeholder="Tag wählen oder eingeben"></label><div id="chosen" class="tags"></div>' +
+    "<label>" + tr("Tags · optional") + '<input id="tagEntry" list="tags" placeholder="' + tr("Tag wählen oder eingeben") + '"></label><div id="chosen" class="tags"></div>' +
     (d.suggestions.length
-      ? "<details><summary>Warum diese Vorschläge?</summary>" +
+      ? "<details><summary>" + tr("Warum diese Vorschläge?") + "</summary>" +
         d.suggestions
           .map(
             (s, i) =>
               '<div class="entry">' +
               esc(names[s.field] + " · " + s.value) +
               "<small>" +
-              esc(s.rule) +
+              esc(said(s.rule)) +
               ' · <button type="button" class="link proof" data-index="' +
               i +
-              '">Seite ' +
-              s.page +
-              "</button></small><small>" +
+              '">' +
+              tr("Seite {0}", s.page) + "</button></small><small>" +
               esc(s.evidence) +
               "</small></div>",
           )
@@ -978,15 +964,15 @@ function editForm(d) {
         "</details>"
       : "") +
     '</details><div class="inline checkActions"><button class="primary" value="filed"'+
-    (d.review?.reasons.some(r=>r.target==="integrity")?' disabled title="Zuerst das Original prüfen"':'')+'>' +
+    (d.review?.reasons.some(r=>r.target==="integrity")?' disabled title="' + tr("Zuerst das Original prüfen") + '"':'') + ">" +
     (d.job === "error"
-      ? "Trotz Fehler ablegen"
+      ? tr("Trotz Fehler ablegen")
       : d.state === "filed"
-        ? "Speichern"
-        : "Bestätigen und ablegen") +
-    '</button><button type="button" id="hold">Zurückstellen</button></div><div id="reason" hidden><label>Grund<input name="note" value="' +
+        ? tr("Speichern")
+        : tr("Bestätigen und ablegen")) +
+    '</button><button type="button" id="hold">' + tr("Zurückstellen") + '</button></div><div id="reason" hidden><label>' + tr("Grund") + '<input name="note" value="' +
     esc(d.note) +
-    '"></label><button value="held">Mit Grund zurückstellen</button></div></form>'
+    '"></label><button value="held">' + tr("Mit Grund zurückstellen") + "</button></div></form>"
   );
 }
 function bindEditor(d) {
@@ -997,13 +983,13 @@ function bindEditor(d) {
   const filled = () => {
     const value = (k) => f.elements.namedItem(k)?.value.trim() || "";
     $("moreFilled").textContent = [
-      value("summary") && "Zusammenfassung",
-      value("description") && "Bildbeschreibung",
-      value("reference") && "Referenz " + value("reference"),
+      value("summary") && tr("Zusammenfassung"),
+      value("description") && tr("Bildbeschreibung"),
+      value("reference") && tr("Referenz {0}", value("reference")),
       value("currency"),
-      value("due") && "fällig " + fmt(value("due")),
+      value("due") && tr("fällig {0}", fmt(value("due"))),
       ...[...chosen].map((t) => "#" + t),
-    ].filter(Boolean).join(" · ") || "Noch nichts eingetragen";
+    ].filter(Boolean).join(" · ") || tr("Noch nichts eingetragen");
   };
   const draw = () => {
     $("chosen").replaceChildren();
@@ -1043,7 +1029,9 @@ function bindEditor(d) {
   if ($("askAI")) $("askAI").onclick = async () => {
     const button = $("askAI"), state = $("askState");
     button.disabled = true;
-    state.textContent = "Die KI" + (catalog.ask.place ? " bei " + catalog.ask.place : "") + " liest das Dokument. Das kann einige Minuten dauern.";
+    state.textContent = catalog.ask.place
+      ? tr("Die KI bei {0} liest das Dokument. Das kann einige Minuten dauern.", catalog.ask.place)
+      : tr("Die KI liest das Dokument. Das kann einige Minuten dauern.");
     try {
       const {fields, tags: found} = await api(base(d.id) + "/ask", "POST");
       // Another document may be open by now.
@@ -1057,17 +1045,17 @@ function bindEditor(d) {
       }
       if (!chosen.size && found.length) {
         found.forEach(t => chosen.add(t));
-        added.push("Tags");
+        added.push(tr("Tags"));
       }
       f.elements.kind.oninput();
       draw();
       if (added.length) editing = unsaved = true;
-      state.textContent = added.length ? "Ausgefüllt: " + added.join(", ") + ". Bitte prüfen und speichern." : "Die KI hat nichts gefunden, was noch fehlt und im Text belegt ist.";
+      state.textContent = added.length ? tr("Ausgefüllt: {0}. Bitte prüfen und speichern.", added.join(", ")) : tr("Die KI hat nichts gefunden, was noch fehlt und im Text belegt ist.");
       if (fields.title && fields.title !== f.elements.title.value) {
         const take = document.createElement("button");
         take.type = "button";
         take.className = "link";
-        take.textContent = "Titel übernehmen: " + fields.title;
+        take.textContent = tr("Titel übernehmen: {0}", fields.title);
         take.onclick = () => { f.elements.title.value = fields.title; editing = unsaved = true; take.remove(); };
         state.append(" ", take);
       }
@@ -1106,7 +1094,7 @@ function bindEditor(d) {
     add();
     const state = e.submitter?.value || "filed";
     if(state==="filed" && f.querySelector('[value="filed"]').disabled){
-      notice("Prüfe zuerst die Integrität des Originals.");
+      notice(tr("Prüfe zuerst die Integrität des Originals."));
       return;
     }
     const values = Object.fromEntries(new FormData(f));
@@ -1125,7 +1113,7 @@ function bindEditor(d) {
     } finally {
       f.inert = false;
     }
-    notice(state === "held" ? "Zurückgestellt." : "Angaben gespeichert.");
+    notice(state === "held" ? tr("Zurückgestellt.") : tr("Angaben gespeichert."));
   };
 }
 const importTypes = [".pdf", ".png", ".jpeg", ".jpg", ".tif", ".tiff", ".eml", ".txt", ".heic", ".heif", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods"];
@@ -1137,8 +1125,8 @@ function importFile(file, trusted) {
 }
 $("add").onclick = () => {
   show(
-    "Dokumente importieren",
-    '<form id="upload"><label>PDF, E-Mail, Office, Text oder Bild · max. ' + catalog.file_limit + ' MB je Datei<input type="file" id="files" multiple required accept="' + importTypes.join() + '"></label><label class="check"><input type="checkbox" id="trusted">Quelle ist bekannt. Jetzt verarbeiten.</label><small>Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.</small><button class="primary">Importieren</button></form>' + folderChoice(),
+    tr("Dokumente importieren"),
+    '<form id="upload"><label>' + tr("PDF, E-Mail, Office, Text oder Bild · max. {0} MB je Datei", catalog.file_limit) + '<input type="file" id="files" multiple required accept="' + importTypes.join() + '"></label><label class="check"><input type="checkbox" id="trusted">' + tr("Quelle ist bekannt. Jetzt verarbeiten.") + "</label><small>" + tr("Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.") + '</small><button class="primary">' + tr("Importieren") + "</button></form>" + folderChoice(),
   );
   offerFolder();
   $("upload").onsubmit = async (e) => {
@@ -1155,8 +1143,8 @@ $("add").onclick = () => {
       }
     }
     button.disabled = false;
-    const report = results.map((r) => r.status + " · D-" + r.id)
-      .concat(failed.length ? ["Nicht importiert · " + failed.join(" · ")] : []).join(", ");
+    const report = results.map((r) => said(r.status) + " · D-" + r.id)
+      .concat(failed.length ? [tr("Nicht importiert") + " · " + failed.join(" · ")] : []).join(", ");
     if (!results.length) throw failure(report);
     // The user may have opened something else meanwhile.
     if (!upload.isConnected || unsaved) {
@@ -1176,11 +1164,11 @@ $("add").onclick = () => {
 };
 function periodText(key) {
   const [label, start, end] = catalog.periods[key];
-  return label + (start ? " · " + fmt(start) + (start === end ? "" : " – " + fmt(end)) : "");
+  return said(label) + (start ? " · " + fmt(start) + (start === end ? "" : " – " + fmt(end)) : "");
 }
 function renderPresets() {
   $("savedFilters").hidden = !catalog.filters.length;
-  $("savedFilters").innerHTML = "<h3>Meine Filter</h3>";
+  $("savedFilters").innerHTML = "<h3>" + tr("Meine Filter") + "</h3>";
   for (const item of catalog.filters) {
     const button = document.createElement("button");
     button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 5H21L14 13V19L10 21V13Z"/></svg>' + esc(item.name);
@@ -1192,8 +1180,8 @@ function renderPresets() {
   if (activeFilter) {
     const {name, period, basis} = activeFilter;
     $("filterDescription").textContent = name + (period === "any" ? "" :
-      " · " + (basis === "day" ? "Dokumentdatum" : "Eingangsdatum") + " · " +
-      periodText(period).split(" · ").slice(name === catalog.periods[period][0] ? 1 : 0).join(" · "));
+      " · " + (basis === "day" ? tr("Dokumentdatum") : tr("Eingangsdatum")) + " · " +
+      periodText(period).split(" · ").slice(name === said(catalog.periods[period][0]) ? 1 : 0).join(" · "));
   }
 }
 $("clearFilter").onclick = () => reset(searchView());
@@ -1201,27 +1189,27 @@ $("clearFilter").onclick = () => reset(searchView());
 function setupFilters() {
   $("pinConfig").insertAdjacentHTML("beforebegin", `
     <details class="setting" name="config" id="filterConfig">
-      <summary>Meine Filter<small>Zeiträume und Suchkriterien für die Seitenleiste speichern.</small></summary>
-      <p>Die Zeiträume passen sich automatisch an. „Letzte Woche“ umfasst Montag bis Sonntag der Vorwoche. „Letzte 7 Tage“ zählt heute mit.</p>
+      <summary>${tr("Meine Filter")}<small>${tr("Zeiträume und Suchkriterien für die Seitenleiste speichern.")}</small></summary>
+      <p>${tr("Die Zeiträume passen sich automatisch an. „Letzte Woche“ umfasst Montag bis Sonntag der Vorwoche. „Letzte 7 Tage“ zählt heute mit.")}</p>
       <div id="presetList"></div>
       <form id="presetForm">
-        <h3 id="presetTitle">Neuer Filter</h3>
-        <label>Name<input name="name" placeholder="z. B. Rechnungen der letzten Woche" required maxlength="60"></label>
+        <h3 id="presetTitle">${tr("Neuer Filter")}</h3>
+        <label>${tr("Name")}<input name="name" placeholder="${tr("z. B. Rechnungen der letzten Woche")}" required maxlength="60"></label>
         <div class="fields">
-          <label>Zeitraum<select name="period">${Object.entries(catalog.periods).map(([key,[label]]) =>
+          <label>${tr("Zeitraum")}<select name="period">${Object.entries(catalog.periods).map(([key,[label]]) =>
             '<option value="'+esc(key)+'">'+esc(label)+'</option>').join("")}</select></label>
-          <label>Datum<select name="basis"><option value="imported">Eingangsdatum</option><option value="day">Dokumentdatum</option></select></label>
+          <label>${tr("Datum")}<select name="basis"><option value="imported">${tr("Eingangsdatum")}</option><option value="day">${tr("Dokumentdatum")}</option></select></label>
         </div>
         <small id="rangePreview" aria-live="polite"></small>
-        <label>Sortierung<select name="sort">${$("resultSort").innerHTML}</select></label>
+        <label>${tr("Sortierung")}<select name="sort">${$("resultSort").innerHTML}</select></label>
         <div class="fields">
-          <label>Suchbegriff<input name="q" maxlength="250" placeholder="Optional"></label>
-          <label>Dokumenttyp<input name="kind" list="kinds" maxlength="250" placeholder="Alle"></label>
-          <label>Absender<input name="party" list="parties" maxlength="250" placeholder="Alle"></label>
-          <label>Tag<input name="tag" list="tags" maxlength="250" placeholder="Alle"></label>
+          <label>${tr("Suchbegriff")}<input name="q" maxlength="250" placeholder="${tr("Optional")}"></label>
+          <label>${tr("Dokumenttyp")}<input name="kind" list="kinds" maxlength="250" placeholder="${tr("Alle")}"></label>
+          <label>${tr("Absender")}<input name="party" list="parties" maxlength="250" placeholder="${tr("Alle")}"></label>
+          <label>${tr("Tag")}<input name="tag" list="tags" maxlength="250" placeholder="${tr("Alle")}"></label>
         </div>
-        <button class="primary">Speichern und anzeigen</button>
-        <button type="button" id="cancelPreset" hidden>Bearbeitung abbrechen</button>
+        <button class="primary">${tr("Speichern und anzeigen")}</button>
+        <button type="button" id="cancelPreset" hidden>${tr("Bearbeitung abbrechen")}</button>
       </form>
     </details>`);
   const editor = $("presetForm"), fields = editor.elements;
@@ -1236,7 +1224,7 @@ function setupFilters() {
     fields.period.value = "lastweek";
     if (item) for (const key of ["name","period","basis","q","kind","party","tag","sort"])
       fields.namedItem(key).value = item[key] ?? "";
-    $("presetTitle").textContent = item ? "Filter bearbeiten" : "Neuer Filter";
+    $("presetTitle").textContent = item ? tr("Filter bearbeiten") : tr("Neuer Filter");
     $("cancelPreset").hidden = !item;
     preview();
     if (item) fields.namedItem("name").focus();
@@ -1247,10 +1235,10 @@ function setupFilters() {
   for (const item of catalog.filters) {
     const row = document.createElement("div");
     row.className = "row entry";
-    row.innerHTML = "<strong>" + esc(item.name) + "</strong><button>Bearbeiten</button><button>Löschen</button>";
+    row.innerHTML = "<strong>" + esc(item.name) + "</strong><button>" + tr("Bearbeiten") + "</button><button>" + tr("Löschen") + "</button>";
     row.children[1].onclick = () => edit(item);
     row.children[2].onclick = async () => {
-      if (!confirm("Filter „"+item.name+"“ löschen? Die Dokumente bleiben erhalten.")) return;
+      if (!confirm(tr("Filter „{0}“ löschen? Die Dokumente bleiben erhalten.", item.name))) return;
       await api("/api/filters/"+item.id, "DELETE", {});
       if (activeFilter?.id === item.id) await reset(searchView());
       else await info();
@@ -1261,7 +1249,7 @@ function setupFilters() {
   editor.onsubmit = async (event) => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(editor));
-    if (!data.name.trim()) return notice("Bitte einen Namen eingeben.");
+    if (!data.name.trim()) return notice(tr("Bitte einen Namen eingeben."));
     const saved = await api("/api/filters/"+id, "PUT", data);
     modal.close();
     await reset(searchView(),"",saved);
@@ -1279,9 +1267,9 @@ for(const link of document.querySelectorAll("[data-config]")){
 function openSettings(section) {
   const activeSection = modal.open ? modal.querySelector(".setting[open]")?.id : null;
   show(
-    "Einstellungen",
-    '<p class="settingsIntro">Was möchtest du einrichten?</p><p class="muted">Alle Einstellungen sind optional. Du kannst direkt mit der Suche oder dem Import beginnen.</p><details class="setting" name="config" id="pinConfig"><summary>Häufige Suchen anheften<small>Mit einem Klick alle Belege zu einem Tag öffnen.</small></summary><p>Wähle zum Beispiel „Steuer“. Der Tag erscheint links unter Favoriten. Mit × entfernst du nur den Schnellzugriff.</p><div id="favList" class="tags"></div><form id="favoriteForm"><label>Tag für die Seitenleiste<input placeholder="z. B. Steuer" name="tag" required list="tags"></label><button>Hinzufügen</button></form>' +
-      '</details><details class="setting" name="config" id="ruleConfig"><summary>Neue Dokumente automatisch einordnen<small>Wenn im Text „Stromabrechnung“ steht, den Tag „Energie“ vorschlagen.</small></summary><p>Gib einen Suchtext ein und wähle, was das Archiv vorschlagen soll. „Regel testen“ zeigt passende Belege. Erst „Regel aktivieren“ schaltet die Regel für neue Dokumente ein. Bestehende Belege bleiben unverändert.</p>'  +
+    tr("Einstellungen"),
+    '<p class="settingsIntro">' + tr("Was möchtest du einrichten?") + '</p><p class="muted">' + tr("Alle Einstellungen sind optional. Du kannst direkt mit der Suche oder dem Import beginnen.") + '</p><details class="setting" name="config" id="pinConfig"><summary>' + tr("Häufige Suchen anheften") + "<small>" + tr("Mit einem Klick alle Belege zu einem Tag öffnen.") + "</small></summary><p>" + tr("Wähle zum Beispiel „Steuer“. Der Tag erscheint links unter Favoriten. Mit × entfernst du nur den Schnellzugriff.") + '</p><div id="favList" class="tags"></div><form id="favoriteForm"><label>' + tr("Tag für die Seitenleiste") + '<input placeholder="' + tr("z. B. Steuer") + '" name="tag" required list="tags"></label><button>' + tr("Hinzufügen") + "</button></form>" +
+      '</details><details class="setting" name="config" id="ruleConfig"><summary>' + tr("Neue Dokumente automatisch einordnen") + "<small>" + tr("Wenn im Text „Stromabrechnung“ steht, den Tag „Energie“ vorschlagen.") + "</small></summary><p>" + tr("Gib einen Suchtext ein und wähle, was das Archiv vorschlagen soll. „Regel testen“ zeigt passende Belege. Erst „Regel aktivieren“ schaltet die Regel für neue Dokumente ein. Bestehende Belege bleiben unverändert.") + "</p>"  +
       catalog.rules
         .filter((r) => r.active)
         .map(
@@ -1289,17 +1277,17 @@ function openSettings(section) {
             '<div class="row entry"><div>' +
             esc(r.phrase + " → " + r.value) +
             "<small>" +
-            (r.auto ? "Automatisch ablegen" : "Vorschlagen") +
+            (r.auto ? tr("Automatisch ablegen") : tr("Vorschlagen")) +
             '</small></div><button class="remove" data-id="' +
             r.id +
-            '">Deaktivieren</button></div>',
+            '">' + tr("Deaktivieren") + "</button></div>",
         )
         .join("") +
-      '<form id="rule"><label>Wenn der Text Folgendes enthält<input placeholder="z. B. Stromabrechnung" name="phrase" minlength="3" required></label><div class="fields"><label>Dann vorschlagen<select name="field"><option value="tags">Tag</option><option value="kind">Typ</option><option value="party">Absender</option></select></label><label>Vorschlag<input placeholder="z. B. Energie" name="value" required></label></div><label class="check"><input name="auto" type="checkbox">Ohne Rückfrage ablegen</label><small>Nur bei erkanntem Typ, Absender und Datum und ohne Warnung. Lässt du das Feld frei, prüfst du den Vorschlag selbst.</small><button>Regel testen</button><div id="testResult"></div></form></details>',
+      '<form id="rule"><label>' + tr("Wenn der Text Folgendes enthält") + '<input placeholder="' + tr("z. B. Stromabrechnung") + '" name="phrase" minlength="3" required></label><div class="fields"><label>' + tr("Dann vorschlagen") + '<select name="field"><option value="tags">' + tr("Tag") + '</option><option value="kind">' + tr("Typ") + '</option><option value="party">' + tr("Absender") + "</option></select></label><label>" + tr("Vorschlag") + '<input placeholder="' + tr("z. B. Energie") + '" name="value" required></label></div><label class="check"><input name="auto" type="checkbox">' + tr("Ohne Rückfrage ablegen") + "</label><small>" + tr("Nur bei erkanntem Typ, Absender und Datum und ohne Warnung. Lässt du das Feld frei, prüfst du den Vorschlag selbst.") + "</small><button>" + tr("Regel testen") + '</button><div id="testResult"></div></form></details>',
   );
   $("modalBody").insertAdjacentHTML(
     "beforeend",
-    '<details class="setting" name="config" id="aliasConfig"><summary>Absender einheitlich benennen<small>Verschiedene Schreibweisen unter einem Namen speichern.</small></summary><p>Trägst du „SW Musterstadt“ als Variante von „Stadtwerke Musterstadt“ ein, verwendet das Archiv künftig beim Speichern den vollständigen Namen.</p>'  +
+    '<details class="setting" name="config" id="aliasConfig"><summary>' + tr("Absender einheitlich benennen") + "<small>" + tr("Verschiedene Schreibweisen unter einem Namen speichern.") + "</small></summary><p>" + tr("Trägst du „SW Musterstadt“ als Variante von „Stadtwerke Musterstadt“ ein, verwendet das Archiv künftig beim Speichern den vollständigen Namen.") + "</p>"  +
       catalog.aliases
         .map(
           (a, i) =>
@@ -1307,10 +1295,10 @@ function openSettings(section) {
             esc(a.alias + " → " + a.name) +
             '<button data-index="' +
             i +
-            '" class="aliasRemove">Entfernen</button></div>',
+            '" class="aliasRemove">' + tr("Entfernen") + "</button></div>",
         )
         .join("") +
-      '<form id="aliases"><div class="fields"><label>Andere Schreibweise<input placeholder="SW Musterstadt" name="alias" required></label><label>Einheitlicher Name<input placeholder="Stadtwerke Musterstadt" name="party" list="parties" required></label></div><button>Zuordnung speichern</button></form></details>',
+      '<form id="aliases"><div class="fields"><label>' + tr("Andere Schreibweise") + '<input placeholder="' + tr("SW Musterstadt") + '" name="alias" required></label><label>' + tr("Einheitlicher Name") + '<input placeholder="' + tr("Stadtwerke Musterstadt") + '" name="party" list="parties" required></label></div><button>' + tr("Zuordnung speichern") + "</button></form></details>",
   );
   setupFilters();
   if(section || activeSection){
@@ -1319,7 +1307,7 @@ function openSettings(section) {
     target.open=true;
     target.querySelector("summary").onclick=e=>e.preventDefault();
   }
-  const examples={tags:"Energie",kind:"Rechnung",party:"Stadtwerke Musterstadt"};
+  const examples={tags:tr("Energie"),kind:tr("Rechnung"),party:tr("Stadtwerke Musterstadt")};
   $("rule").elements.field.onchange = e => $("rule").elements.value.placeholder="z. B. "+examples[e.target.value];
   $("aliases").onsubmit = async (e) => {
     e.preventDefault();
@@ -1378,10 +1366,10 @@ function openSettings(section) {
     $("testResult").innerHTML =
       "<p>" +
       r.total +
-      (r.total === 1 ? " passendes Dokument" : " passende Dokumente") +
+      (r.total === 1 ? " " + tr("passendes Dokument") : " " + tr("passende Dokumente")) +
       "</p>" +
       r.examples.map((t) => "<small>" + esc(t) + "</small>").join("") +
-      '<button type="button" class="primary" id="activate">Regel aktivieren</button>';
+      '<button type="button" class="primary" id="activate">' + tr("Regel aktivieren") + "</button>";
     $("activate").onclick = async () => {
       await api("/api/rules?apply=true", "POST", rule);
       await info();
@@ -1396,7 +1384,7 @@ async function init() {
     await load(current, page);
   } catch (error) {
     if (!initial) throw error;
-    notice("Verlinkte Fundstelle nicht verfügbar.");
+    notice(tr("Verlinkte Fundstelle nicht verfügbar."));
     await load();
   }
   if(requestedSetting==="#mcpConfig")return location.replace("/portal#agents");
@@ -1426,22 +1414,22 @@ window.onhashchange = async () => {
   await openDoc(Number(target[1]), Number(target[2]) || 1, true);
 };
 let sample, logPages = [0], logNext, dashRequest = 0;
-const decimal = (n, digits=0) => n.toLocaleString("de-DE",{maximumFractionDigits:digits});
+const decimal = (n, digits=0) => n.toLocaleString(locale,{maximumFractionDigits:digits});
 const sizeGiB = n => decimal(n/1073741824,2) + " GiB";
 function gauge(label,value,max,display){
   return '<div class="meter"><div class="row"><span>'+esc(label)+'</span><strong>'+esc(display)+'</strong></div>'+
     (max && value!=null ? '<progress aria-label="'+esc(label)+'" max="'+max+'" value="'+Math.min(max,Math.max(0,value))+'"></progress>' : '')+'</div>';
 }
 const securityLabels = {
-  ok: "Prüfung bestanden", pending: "Neue Änderungen werden geprüft", stale: "Sicherheitsprüfung überfällig",
-  alarm: "Problem gefunden", invalid: "Prüfergebnis nicht bestätigt",
-  unconfigured: "Nicht eingerichtet"
+  ok: tr("Prüfung bestanden"), pending: tr("Neue Änderungen werden geprüft"), stale: tr("Sicherheitsprüfung überfällig"),
+  alarm: tr("Problem gefunden"), invalid: tr("Prüfergebnis nicht bestätigt"),
+  unconfigured: tr("Nicht eingerichtet")
 };
-const securityTime = t => t ? new Date(t*1000).toLocaleString("de-DE") : "Ausstehend";
+const securityTime = t => t ? new Date(t*1000).toLocaleString(locale) : tr("Ausstehend");
 function reasonLabel(reason) {
-  return ({database:"Dateien oder Datenbank",vault:"Originalablage",mount:"TrueNAS-Verbindung",
-    lock:"Schreibschutz",files:"Dateiprüfsummen",docs:"Originale",chain:"Ereigniskette",
-    inventory:"Signierter Bestand",ok:"Bestanden"})[reason] || "Prüfdienst";
+  return ({database:tr("Dateien oder Datenbank"),vault:tr("Originalablage"),mount:tr("TrueNAS-Verbindung"),
+    lock:tr("Schreibschutz"),files:tr("Dateiprüfsummen"),docs:tr("Originale"),chain:tr("Ereigniskette"),
+    inventory:tr("Signierter Bestand"),ok:tr("Bestanden")})[reason] || tr("Prüfdienst");
 }
 const monitors = [...document.querySelectorAll("#grid .monitor")];
 for(const trigger of monitors) {
@@ -1449,7 +1437,7 @@ for(const trigger of monitors) {
   const close=document.createElement("button");
   close.type="button";
   close.className="reportClose";
-  close.textContent="Schließen";
+  close.textContent=tr("Schließen");
   close.onclick=()=>{trigger.click();trigger.focus()};
   panel.append(close);
   trigger.onclick=()=>{
@@ -1467,15 +1455,15 @@ document.addEventListener("keydown",event=>{
   if(trigger){trigger.click();trigger.focus()}
 });
 const updateLabels={
-  queued:"Wartet auf Installation", "waiting-idle":"Wartet auf freie Verarbeitung",
-  preflight:"Vorprüfung läuft", backup:"Sicherung läuft", "backup-verified":"Sicherung geprüft",
-  installing:"Installation läuft", installed:"Installiert", "rolled-back":"Zurück zur vorherigen Version",
-  "install-failed":"Installation fehlgeschlagen", failed:"Installation fehlgeschlagen",
-  stopped:"Nicht installiert", rejected:"Paket abgelehnt", "preflight-rejected":"Vorprüfung fehlgeschlagen"
+  queued:tr("Wartet auf Installation"), "waiting-idle":tr("Wartet auf freie Verarbeitung"),
+  preflight:tr("Vorprüfung läuft"), backup:tr("Sicherung läuft"), "backup-verified":tr("Sicherung geprüft"),
+  installing:tr("Installation läuft"), installed:tr("Installiert"), "rolled-back":tr("Zurück zur vorherigen Version"),
+  "install-failed":tr("Installation fehlgeschlagen"), failed:tr("Installation fehlgeschlagen"),
+  stopped:tr("Nicht installiert"), rejected:tr("Paket abgelehnt"), "preflight-rejected":tr("Vorprüfung fehlgeschlagen")
 };
 const updateReasons={
-  preflight:"Papermind lädt Programmpakete aus dem Internet und baut die neue Version. Das dauert meist einige Minuten, bei langsamer Verbindung oder langsamem Server auch länger. Du kannst so lange weiterarbeiten.",
-  "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
+  preflight:tr("Papermind lädt Programmpakete aus dem Internet und baut die neue Version. Das dauert meist einige Minuten, bei langsamer Verbindung oder langsamem Server auch länger. Du kannst so lange weiterarbeiten."),
+  "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
   "0.35.0":"Du kannst jetzt ganze Ordner importieren: Papermind zeigt dir vorher alle Dateien, du wählst aus und vergleichst gleichnamige mit dem Archiv. Wie groß eine Datei sein darf, legst du unter Einstellungen → Dateigröße fest, bis 500 MB. Bei abgelehnten Scans steht jetzt, ob die Datei leer oder zu groß ist. Klare Fälle legt Papermind jetzt schon ab, während andere Dokumente noch auf die Texterkennung warten. Im Eingang siehst du die übrigen Dokumente nach Grund, mit Anzahl und passender Korrektur.",
@@ -1554,48 +1542,48 @@ const releaseNotes={
 };
 function renderOperations(result){
   const pdf=result?.pdfa, host=result?.host;
-  const stamp=t=>t?new Date(t*1000).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",
-    year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Berlin"}):"Kein Nachweis";
+  const stamp=t=>t?new Date(t*1000).toLocaleString(locale,{day:"2-digit",month:"2-digit",
+    year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Berlin"}):tr("Kein Nachweis");
   const line=(key,value,alert=false)=>'<div class="row'+(alert?' attention':'')+'"><span>'+esc(key)+'</span><span>'+esc(value)+'</span></div>';
   const backup=$("backupBox"),update=$("updateBox");
   const current=$("updateTitle").textContent.trim().slice(1);
   const known=host && !host.stale;
-  const absent=host?"Bericht veraltet":"Keine Meldung";
-  const notes=releaseNotes[current];
-  const version=line("Installierte Version","v"+current)+(notes?'<p>'+esc(notes)+'</p>':"");
+  const absent=host?tr("Bericht veraltet"):tr("Keine Meldung");
+  const notes=releaseNotes[current] && tr(releaseNotes[current]);
+  const version=line(tr("Installierte Version"),"v"+current)+(notes?'<p>'+esc(notes)+'</p>':"");
   const kit=host?.keykit;
   $("kitStatus").innerHTML=(kit && known ?
-    line("Schlüsseldateien bei Prüfung",decimal(kit.count))+
-    line("Paket geöffnet",stamp(kit.checked))+
-    line("Archiv aus Paket wiederhergestellt",stamp(kit.tested),!kit.tested):
-    line("Prüfnachweis",known?"Ausstehend":absent,true))+
-    "<small>Offline-Kopie nicht bestätigt. Paket und Passwort getrennt aufbewahren. Erstellung und Prüfung im lokalen Einrichtungsassistenten. Hier werden keine Schlüssel hochgeladen.</small>";
-  const kitText=kit && known?(kit.tested?"Getestet":"Noch nicht getestet"):"Keine Meldung";
+    line(tr("Schlüsseldateien bei Prüfung"),decimal(kit.count))+
+    line(tr("Paket geöffnet"),stamp(kit.checked))+
+    line(tr("Archiv aus Paket wiederhergestellt"),stamp(kit.tested),!kit.tested):
+    line(tr("Prüfnachweis"),known?tr("Ausstehend"):absent,true))+
+    "<small>" + tr("Offline-Kopie nicht bestätigt. Paket und Passwort getrennt aufbewahren. Erstellung und Prüfung im lokalen Einrichtungsassistenten. Hier werden keine Schlüssel hochgeladen.") + "</small>";
+  const kitText=kit && known?(kit.tested?tr("Getestet"):tr("Noch nicht getestet")):tr("Keine Meldung");
   $("kitShort").hidden=$("kitStatus").hidden=!(kit && known);
-  $("kitShort").innerHTML=line("Notfallpaket",kitText,!!(kit && known && !kit.tested));
+  $("kitShort").innerHTML=line(tr("Notfallpaket"),kitText,!!(kit && known && !kit.tested));
   $("pdfShort").hidden=$("pdfStatus").hidden=!(pdf?.passed || pdf?.failed);
-  $("pdfShort").innerHTML=pdf?line("Langzeitformat PDF/A",pdf.failed?decimal(pdf.failed)+" fehlgeschlagen":decimal(pdf.passed)+" von "+decimal(pdf.total)+" geprüft",!!pdf.failed):"";
+  $("pdfShort").innerHTML=pdf?line(tr("Langzeitformat PDF/A"),pdf.failed?tr("{0} fehlgeschlagen", decimal(pdf.failed)):tr("{0} von {1} geprüft", decimal(pdf.passed), decimal(pdf.total)),!!pdf.failed):"";
   $("pdfStatus").innerHTML=pdf?
-    line("Geprüfte Fassungen",decimal(pdf.passed)+" von "+decimal(pdf.total))+
-    line("Passwortgeschützt",decimal(pdf.protected))+
-    line("Ohne PDF-Fassung",decimal(pdf.missing))+
-    line("Noch ungeprüft",decimal(pdf.unknown),!!pdf.unknown)+
-    line("Prüfung fehlgeschlagen",decimal(pdf.failed),!!pdf.failed)+
-    (pdf.retry?line("Erneute Erstellung vorgemerkt",decimal(pdf.retry),true):"")+
-    "<small>Pro Dokument zählt die bevorzugte Archivfassung. Die PDF/A-Prüfung ist unabhängig von der Signaturprüfung.</small>":
-    "Prüfdaten nicht verfügbar";
-  const noReport={title:"Kein aktueller Bericht vom Server",
-    what:"Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist.",
-    step:"Warte einige Minuten. Prüfe dann, ob der Server läuft."};
-  const manual={title:"Neue Versionen installierst du selbst",
-    what:"Auf diesem Gerät ist kein Dienst eingerichtet, der nach neuen Versionen sucht oder sie installiert. Das ist kein Fehler.",
-    step:"Sichere zuerst dein Archiv. Hol dann den neuen Stand von GitHub und wiederhole die Installation wie in der README."};
+    line(tr("Geprüfte Fassungen"),tr("{0} von {1}", decimal(pdf.passed), decimal(pdf.total)))+
+    line(tr("Passwortgeschützt"),decimal(pdf.protected))+
+    line(tr("Ohne PDF-Fassung"),decimal(pdf.missing))+
+    line(tr("Noch ungeprüft"),decimal(pdf.unknown),!!pdf.unknown)+
+    line(tr("Prüfung fehlgeschlagen"),decimal(pdf.failed),!!pdf.failed)+
+    (pdf.retry?line(tr("Erneute Erstellung vorgemerkt"),decimal(pdf.retry),true):"")+
+    "<small>" + tr("Pro Dokument zählt die bevorzugte Archivfassung. Die PDF/A-Prüfung ist unabhängig von der Signaturprüfung.") + "</small>":
+    tr("Prüfdaten nicht verfügbar");
+  const noReport={title:tr("Kein aktueller Bericht vom Server"),
+    what:tr("Papermind weiß gerade nicht, ob Sicherungen und Updates zuletzt geklappt haben. Das heißt nicht, dass etwas kaputt ist."),
+    step:tr("Warte einige Minuten. Prüfe dann, ob der Server läuft.")};
+  const manual={title:tr("Neue Versionen installierst du selbst"),
+    what:tr("Auf diesem Gerät ist kein Dienst eingerichtet, der nach neuen Versionen sucht oder sie installiert. Das ist kein Fehler."),
+    step:tr("Sichere zuerst dein Archiv. Hol dann den neuen Stand von GitHub und wiederhole die Installation wie in der README.")};
   const own=result?.updates;
   if(own?.docker)dockerUpdates(own,current,version,stamp,line);
   else if(own)renderUpdates(own,current,version,stamp,line);
   const care=[];
-  if(known && !kit?.tested)care.push({title:"Notfallpaket testen",action:"security"});
-  if(pdf?.failed)care.push({title:plural(pdf.failed,"PDF/A-Prüfung","PDF/A-Prüfungen")+" fehlgeschlagen",action:"security",alarm:true});
+  if(known && !kit?.tested)care.push({title:tr("Notfallpaket testen"),action:"security"});
+  if(pdf?.failed)care.push({title:tr("{0} fehlgeschlagen", plural(pdf.failed,tr("PDF/A-Prüfung"),tr("PDF/A-Prüfungen"))),action:"security",alarm:true});
   setTodos("care",result?care:null);
   if(!host){
     setTodos("backup",result?[backupSetup]:null);
@@ -1603,12 +1591,12 @@ function renderOperations(result){
     if(!own)update.dataset.state="stale";
     backup.dataset.state="stale";
     $("backupTitle").textContent=absent;
-    $("backupNote").textContent=result?"Sicherung einrichten":"Server nicht erreichbar";
+    $("backupNote").textContent=result?tr("Sicherung einrichten"):tr("Server nicht erreichbar");
     if(result)backupGuide(backup);
-    if(result&&!own)moreRows("updateMore",[["Installation","Von Hand"],["Neu in dieser Version",releaseNotes[current]||"–","l long"]]);
+    if(result&&!own)moreRows("updateMore",[[tr("Installation"),tr("Von Hand")],[tr("Neu in dieser Version"),tr(releaseNotes[current]||"–"),"l long"]]);
     else explainPanel($("backupDetails"),[noReport],"");
     if(own)return;
-    $("updateNote").textContent=result?"Von Hand aktualisieren":absent;
+    $("updateNote").textContent=result?tr("Von Hand aktualisieren"):absent;
     explainPanel($("updateDetails"),[result?manual:noReport],version);
     return;
   }
@@ -1621,105 +1609,105 @@ function renderOperations(result){
   const testing=drill?.state==="running";
   const lastGood=drill?.last || host.restore;
   const drillLate=!testing && (!lastGood || now-lastGood>8*86400);
-  const drillPhases={prepare:"Vorbereitung",restore:"Entschlüsselung und Dateiprüfung",boot:"Kaltstart",
-    web:"Anwendungstest",cleanup:"Bereinigung",complete:"Abgeschlossen"};
-  const drillLabel={ok:"Bestanden",running:"Läuft",failed:"Fehlgeschlagen",interrupted:"Unterbrochen",
-    invalid:"Ungültiger Bericht"}[drill?.state] || "Noch kein automatischer Lauf";
+  const drillPhases={prepare:tr("Vorbereitung"),restore:tr("Entschlüsselung und Dateiprüfung"),boot:tr("Kaltstart"),
+    web:tr("Anwendungstest"),cleanup:tr("Bereinigung"),complete:tr("Abgeschlossen")};
+  const drillLabel={ok:tr("Bestanden"),running:tr("Läuft"),failed:tr("Fehlgeschlagen"),interrupted:tr("Unterbrochen"),
+    invalid:tr("Ungültiger Bericht")}[drill?.state] || tr("Noch kein automatischer Lauf");
   const drillDuration=drill?.end && drill.start?Math.max(0,drill.end-drill.start):null;
   const backupFail=host.storage_error||host.daily_error||host.safety_error||host.keys_error;
   const disabled=!host.daily_timer||!host.keys_timer||!host.drill_timer;
   const history=host.history||[], last=history[0];
   const failed=host.update_error || ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(last?.state);
   const label=updateLabels[last?.state];
-  const asOf='<small>Berichtsstand '+esc(stamp(host.at))+' Uhr · Ortszeit Berlin</small>';
-  const on=v=>v?"Aktiv":"Inaktiv";
+  const asOf="<small>" + tr("Berichtsstand {0} Uhr · Ortszeit Berlin", esc(stamp(host.at))) + "</small>";
+  const on=v=>v?tr("Aktiv"):tr("Inaktiv");
   const detail=(item,empty)=>item?stamp(item.at)+" · "+sizeGiB(item.size):empty;
   backup.dataset.state=!known?"stale":backupFail||drillFailed?"alarm":disabled||overdue||keyLate||drillLate?"stale":testing?"pending":"ok";
-  $("backupTitle").textContent=!known?absent:backupFail?"Sicherung prüfen":drillFailed?"Probelauf fehlgeschlagen":disabled?"Automatik ausgeschaltet":
-    !daily?"Keine Sicherung":overdue?"Sicherung überfällig":keyLate?"Schlüssel prüfen":drillLate?"Probelauf überfällig":testing?"Probelauf läuft":"Sicherung geprüft";
-  $("backupNote").textContent=daily?detail(daily,""):"Tägliche Datensicherung";
-  const lastCopy=daily?"Die letzte bestätigte Sicherung ist vom "+stamp(daily.at)+" Uhr.":"Es gibt noch keine bestätigte Sicherung.";
-  const reachable="Prüfe, ob der Server und TrueNAS laufen und genug Speicherplatz frei ist.";
+  $("backupTitle").textContent=!known?absent:backupFail?tr("Sicherung prüfen"):drillFailed?tr("Probelauf fehlgeschlagen"):disabled?tr("Automatik ausgeschaltet"):
+    !daily?tr("Keine Sicherung"):overdue?tr("Sicherung überfällig"):keyLate?tr("Schlüssel prüfen"):drillLate?tr("Probelauf überfällig"):testing?tr("Probelauf läuft"):tr("Sicherung geprüft");
+  $("backupNote").textContent=daily?detail(daily,""):tr("Tägliche Datensicherung");
+  const lastCopy=daily?tr("Die letzte bestätigte Sicherung ist vom {0} Uhr.", stamp(daily.at)):tr("Es gibt noch keine bestätigte Sicherung.");
+  const reachable=tr("Prüfe, ob der Server und TrueNAS laufen und genug Speicherplatz frei ist.");
   const issues=[];
   const issue=(when,title,what,step)=>{if(when)issues.push({title,what,step})};
   if(!known)issues.push(noReport);
   else {
-    issue(host.storage_error,"Speicher für Sicherungen nicht erreichbar","Papermind kann gerade keine neue Sicherung speichern. "+lastCopy,"Prüfe, ob TrueNAS eingeschaltet und im Netzwerk erreichbar ist.");
-    issue(host.daily_error&&!host.storage_error,"Letzte Sicherung hat nicht geklappt",lastCopy+" Deine Dokumente im Archiv sind davon nicht betroffen.",reachable);
-    issue(!host.daily_error&&!host.storage_error&&overdue,daily?"Sicherung ist überfällig":"Noch keine Sicherung",lastCopy,reachable);
-    issue(host.safety_error,"Sicherung vor einem Update hat nicht geklappt","Vor jedem Update legt Papermind eine eigene Sicherung an. Die letzte davon wurde nicht bestätigt.",reachable);
-    issue(host.keys_error||keyLate,"Sicherung der Schlüssel prüfen",
-      host.keys_error?"Die letzte Prüfung der Schlüsselkopien meldet einen Fehler.":
-      keyChecked?"Die letzte Bestätigung der Schlüsselkopien ist älter als 36 Stunden.":
-      "Für die Schlüsselkopien fehlt eine gültige Bestätigung.",
-      "Prüfe den Dienst für die Schlüsselkopien und seinen Statusbericht.");
-    issue(drillFailed,"Probelauf der Wiederherstellung hat nicht geklappt","Papermind testet jede Woche, ob sich das Archiv aus einer Sicherung wiederherstellen lässt. Der letzte Test ist nicht durchgelaufen. Dein Archiv läuft normal weiter.","Lösche keine Sicherungen. Lass die Ursache klären, bevor du dich auf die Sicherung verlässt.");
-    issue(!drillFailed&&drillLate,"Probelauf der Wiederherstellung ist überfällig","Seit mehr als acht Tagen wurde nicht bestätigt, dass sich das Archiv aus einer Sicherung wiederherstellen lässt.","Prüfe, ob der Server am Sonntagmorgen läuft. Verpasste Tests holt er nach.");
-    issue(disabled,"Automatik ist ausgeschaltet","Mindestens eine automatische Sicherung oder Prüfung läuft nicht mehr von selbst.","Welche es ist, steht in den technischen Details. Sie muss auf dem Server wieder eingeschaltet werden.");
+    issue(host.storage_error,tr("Speicher für Sicherungen nicht erreichbar"),tr("Papermind kann gerade keine neue Sicherung speichern. {0}", lastCopy),tr("Prüfe, ob TrueNAS eingeschaltet und im Netzwerk erreichbar ist."));
+    issue(host.daily_error&&!host.storage_error,tr("Letzte Sicherung hat nicht geklappt"),tr("{0} Deine Dokumente im Archiv sind davon nicht betroffen.", lastCopy),reachable);
+    issue(!host.daily_error&&!host.storage_error&&overdue,daily?tr("Sicherung ist überfällig"):tr("Noch keine Sicherung"),lastCopy,reachable);
+    issue(host.safety_error,tr("Sicherung vor einem Update hat nicht geklappt"),tr("Vor jedem Update legt Papermind eine eigene Sicherung an. Die letzte davon wurde nicht bestätigt."),reachable);
+    issue(host.keys_error||keyLate,tr("Sicherung der Schlüssel prüfen"),
+      host.keys_error?tr("Die letzte Prüfung der Schlüsselkopien meldet einen Fehler."):
+      keyChecked?tr("Die letzte Bestätigung der Schlüsselkopien ist älter als 36 Stunden."):
+      tr("Für die Schlüsselkopien fehlt eine gültige Bestätigung."),
+      tr("Prüfe den Dienst für die Schlüsselkopien und seinen Statusbericht."));
+    issue(drillFailed,tr("Probelauf der Wiederherstellung hat nicht geklappt"),tr("Papermind testet jede Woche, ob sich das Archiv aus einer Sicherung wiederherstellen lässt. Der letzte Test ist nicht durchgelaufen. Dein Archiv läuft normal weiter."),tr("Lösche keine Sicherungen. Lass die Ursache klären, bevor du dich auf die Sicherung verlässt."));
+    issue(!drillFailed&&drillLate,tr("Probelauf der Wiederherstellung ist überfällig"),tr("Seit mehr als acht Tagen wurde nicht bestätigt, dass sich das Archiv aus einer Sicherung wiederherstellen lässt."),tr("Prüfe, ob der Server am Sonntagmorgen läuft. Verpasste Tests holt er nach."));
+    issue(disabled,tr("Automatik ist ausgeschaltet"),tr("Mindestens eine automatische Sicherung oder Prüfung läuft nicht mehr von selbst."),tr("Welche es ist, steht in den technischen Details. Sie muss auf dem Server wieder eingeschaltet werden."));
   }
   backupTodos(issues);
-  explainPanel($("backupDetails"),issues,(!known?'<p class="attention">Veralteter Bericht. Angaben beziehen sich auf den letzten Stand.</p>':"")+
-    (host.storage_error?'<p class="attention">Sicherungsziel nicht erreichbar.</p>':"")+
-    line("Tägliche Sicherung · 02:15 Uhr",on(host.daily_timer),!host.daily_timer)+
-    line("Letzte tägliche Kopie",detail(daily,"Keine bestätigte Kopie"),overdue)+
-    line("SHA-256 nach Rücklesen",host.daily_error?"Prüfung oder Sicherung fehlgeschlagen":daily?"Bestanden · "+stamp(daily.checked):"Nicht bestätigt",host.daily_error)+
-    line("Letzte Kopie vor einem Update",host.safety_error?"Prüfung fehlgeschlagen":detail(safety,"Keine bestätigte Kopie"),host.safety_error)+
-    line("Vorhandene Kopien",(daily?.count??"–")+" täglich · "+(safety?.count??"–")+" vor Updates")+
-    line("Verschlüsselung",daily||safety?"Hybrid · ML-KEM-768 + X25519":"Nicht bestätigt")+
-    line("Schlüsselkopien · zuletzt bestätigt",stamp(keyChecked),keyLate)+
-    (host.keys_error?line("Letzte Schlüsselprüfung","Fehlgeschlagen",true):"")+
-    (!host.keys_timer?line("Schlüsselprüfung","Zeitplan inaktiv",true):"")+
-    '<h3>Wiederanlaufprobe</h3>'+
-    line("Serverzeitplan · Sonntag 06:00 Uhr",on(host.drill_timer),!host.drill_timer)+
-    line("Letzter Lauf",drillLabel,drillFailed)+
-    (host.drill_error?'<p class="attention">Der Prüfdienst meldet einen Fehler.</p>':"")+
-    (drill?.automatic?line("Prüfverfahren","Wochensicherung · Einmalschlüssel"):"")+
-    (drill?.phase && drill.state!=="ok"?line("Prüfschritt",drillPhases[drill.phase],drillFailed):"")+
-    (drill?.start?line("Beginn",stamp(drill.start)):"")+
-    (drill?.backup?line("Getestete Sicherung",stamp(drill.backup)):"")+
-    (drill?.version?line("Getestete Version","v"+drill.version):"")+
-    (drillDuration!==null?line("Dauer",Math.floor(drillDuration/60)+" Min. "+drillDuration%60+" Sek."):"")+
-    (drill?.documents?line("Geprüfter Bestand",decimal(drill.documents)+" Dokumente · "+decimal(drill.files)+" Dateien"):"")+
-    line("Letzte erfolgreiche Probe",lastGood?stamp(lastGood):"Kein Nachweis",drillLate)+
-    (drillLate?'<p class="attention">Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.</p>':"")+
-    (drill?.state==="ok"?'<small>Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.</small>':"")+
-    '<small>Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.</small>'+asOf,
-    line("Letzte Sicherung",daily?stamp(daily.at):"Keine",overdue)+(daily?'<div class="l onlyTile">'+line("Größe",sizeGiB(daily.size))+line("Kopien",decimal(daily.count))+'</div>':"")+
-    line("Wiederherstellung getestet",lastGood?stamp(lastGood):"Noch nie",drillLate));
+  explainPanel($("backupDetails"),issues,(!known?'<p class="attention">' + tr("Veralteter Bericht. Angaben beziehen sich auf den letzten Stand.") + "</p>":"")+
+    (host.storage_error?'<p class="attention">' + tr("Sicherungsziel nicht erreichbar.") + "</p>":"")+
+    line(tr("Tägliche Sicherung · 02:15 Uhr"),on(host.daily_timer),!host.daily_timer)+
+    line(tr("Letzte tägliche Kopie"),detail(daily,tr("Keine bestätigte Kopie")),overdue)+
+    line(tr("SHA-256 nach Rücklesen"),host.daily_error?tr("Prüfung oder Sicherung fehlgeschlagen"):daily?tr("Bestanden") + " · " + stamp(daily.checked):tr("Nicht bestätigt"),host.daily_error)+
+    line(tr("Letzte Kopie vor einem Update"),host.safety_error?tr("Prüfung fehlgeschlagen"):detail(safety,tr("Keine bestätigte Kopie")),host.safety_error)+
+    line(tr("Vorhandene Kopien"),tr("{0} täglich · {1} vor Updates", daily?.count??"–", safety?.count??"–"))+
+    line(tr("Verschlüsselung"),daily||safety?tr("Hybrid · ML-KEM-768 + X25519"):tr("Nicht bestätigt"))+
+    line(tr("Schlüsselkopien · zuletzt bestätigt"),stamp(keyChecked),keyLate)+
+    (host.keys_error?line(tr("Letzte Schlüsselprüfung"),tr("Fehlgeschlagen"),true):"")+
+    (!host.keys_timer?line(tr("Schlüsselprüfung"),tr("Zeitplan inaktiv"),true):"")+
+    "<h3>" + tr("Wiederanlaufprobe") + "</h3>"+
+    line(tr("Serverzeitplan · Sonntag 06:00 Uhr"),on(host.drill_timer),!host.drill_timer)+
+    line(tr("Letzter Lauf"),drillLabel,drillFailed)+
+    (host.drill_error?'<p class="attention">' + tr("Der Prüfdienst meldet einen Fehler.") + "</p>":"")+
+    (drill?.automatic?line(tr("Prüfverfahren"),tr("Wochensicherung · Einmalschlüssel")):"")+
+    (drill?.phase && drill.state!=="ok"?line(tr("Prüfschritt"),drillPhases[drill.phase],drillFailed):"")+
+    (drill?.start?line(tr("Beginn"),stamp(drill.start)):"")+
+    (drill?.backup?line(tr("Getestete Sicherung"),stamp(drill.backup)):"")+
+    (drill?.version?line(tr("Getestete Version"),"v"+drill.version):"")+
+    (drillDuration!==null?line(tr("Dauer"),tr("{0} Min. {1} Sek.", Math.floor(drillDuration/60), drillDuration%60)):"")+
+    (drill?.documents?line(tr("Geprüfter Bestand"),tr("{0} Dokumente · {1} Dateien", decimal(drill.documents), decimal(drill.files))):"")+
+    line(tr("Letzte erfolgreiche Probe"),lastGood?stamp(lastGood):tr("Kein Nachweis"),drillLate)+
+    (drillLate?'<p class="attention">' + tr("Wiederanlaufprobe überfällig. Bitte den Prüfdienst und das Sicherungsziel kontrollieren.") + "</p>":"")+
+    (drill?.state==="ok"?"<small>" + tr("Prüfsummen, Datenbank, Kaltstart, Anmeldung, Suche, Vorschau, MCP und Abmeldung geprüft. Testdaten entfernt und Testsystem ausgeschaltet.") + "</small>":"")+
+    "<small>" + tr("Der Server holt verpasste Termine nach. Der automatische Test verwendet keinen privaten Notfallschlüssel. Das Notfallpaket separat prüfen.") + "</small>" + asOf,
+    line(tr("Letzte Sicherung"),daily?stamp(daily.at):tr("Keine"),overdue)+(daily?'<div class="l onlyTile">'+line(tr("Größe"),sizeGiB(daily.size))+line(tr("Kopien"),decimal(daily.count))+'</div>':"")+
+    line(tr("Wiederherstellung getestet"),lastGood?stamp(lastGood):tr("Noch nie"),drillLate));
   if(own)return;
   update.dataset.state=!known?"stale":failed?"alarm":!host.update_timer?"stale":host.queued?"pending":"ok";
-  $("updateNote").textContent=!known?absent:failed?(last && last.state!=="installed"?label:"Updatefehler"):
-    !host.update_timer?"Automatik ausgeschaltet":host.queued?host.queued+" wartet auf Installation":"Automatik aktiv";
+  $("updateNote").textContent=!known?absent:failed?(last && last.state!=="installed"?label:tr("Updatefehler")):
+    !host.update_timer?tr("Automatik ausgeschaltet"):host.queued?tr("{0} wartet auf Installation", host.queued):tr("Automatik aktiv");
   const updateIssues=[];
   if(!known)updateIssues.push(noReport);
   else {
-    if(failed)updateIssues.push({title:"Letztes Update hat nicht geklappt",
-      what:last?.state==="rolled-back"?"Papermind hat den Fehler bemerkt und die vorherige Version wiederhergestellt. Du kannst normal weiterarbeiten.":
-        ["rejected","preflight-rejected"].includes(last?.state)?"Das Update wurde vor der Installation gestoppt. An deinem Archiv wurde nichts geändert.":
-        "Das Update konnte nicht abgeschlossen werden. Angezeigt wird weiterhin Version "+current+".",
-      step:"Du musst nichts sofort tun. Gib die technischen Details weiter, wenn du nach der Ursache suchen lässt."});
-    if(!host.update_timer)updateIssues.push({title:"Automatische Updates sind ausgeschaltet",
-      what:"Neue Versionen werden nicht mehr von selbst installiert. Papermind läuft normal weiter.",
-      step:"Die Automatik muss auf dem Server wieder eingeschaltet werden."});
+    if(failed)updateIssues.push({title:tr("Letztes Update hat nicht geklappt"),
+      what:last?.state==="rolled-back"?tr("Papermind hat den Fehler bemerkt und die vorherige Version wiederhergestellt. Du kannst normal weiterarbeiten."):
+        ["rejected","preflight-rejected"].includes(last?.state)?tr("Das Update wurde vor der Installation gestoppt. An deinem Archiv wurde nichts geändert."):
+        tr("Das Update konnte nicht abgeschlossen werden. Angezeigt wird weiterhin Version {0}.", current),
+      step:tr("Du musst nichts sofort tun. Gib die technischen Details weiter, wenn du nach der Ursache suchen lässt.")});
+    if(!host.update_timer)updateIssues.push({title:tr("Automatische Updates sind ausgeschaltet"),
+      what:tr("Neue Versionen werden nicht mehr von selbst installiert. Papermind läuft normal weiter."),
+      step:tr("Die Automatik muss auf dem Server wieder eingeschaltet werden.")});
   }
   updateTodos(known?updateIssues:[]);
   explainPanel($("updateDetails"),updateIssues,version+
-    (!known?'<p class="attention">Der letzte Bericht ist veraltet.</p>':"")+
-    line("Automatische Installation",on(host.update_timer),!host.update_timer)+
-    line("Warteschlange",host.queued??"–")+
-    (host.update_error?'<p class="attention">Letzter Updateversuch fehlgeschlagen. Lokalen Prüfbericht kontrollieren.</p>':"")+
-    '<h3>Installationsverlauf</h3>'+
+    (!known?'<p class="attention">' + tr("Der letzte Bericht ist veraltet.") + "</p>":"")+
+    line(tr("Automatische Installation"),on(host.update_timer),!host.update_timer)+
+    line(tr("Warteschlange"),host.queued??"–")+
+    (host.update_error?'<p class="attention">' + tr("Letzter Updateversuch fehlgeschlagen. Lokalen Prüfbericht kontrollieren.") + "</p>":"")+
+    "<h3>" + tr("Installationsverlauf") + "</h3>"+
     (history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state],
-      ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>Noch keine automatischen Installationen.</small>")+
-    "<small>Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.</small>"+asOf,
-    line("Automatische Updates",on(host.update_timer),!host.update_timer)+(notes?'<p class="l">'+esc(notes)+'</p>':""));
+      ["rolled-back","install-failed","failed","rejected","preflight-rejected"].includes(r.state))).join("")||"<small>" + tr("Noch keine automatischen Installationen.") + "</small>")+
+    "<small>" + tr("Vor jedem Wechsel wird das Archiv gesichert. Schlägt die Prüfung nach der Installation fehl, wird die vorherige Version wiederhergestellt.") + "</small>" + asOf,
+    line(tr("Automatische Updates"),on(host.update_timer),!host.update_timer)+(notes?'<p class="l">'+esc(notes)+'</p>':""));
 }
 // Installations made with install.sh. A click only leaves a request, the server does the rest.
 let updateWish=null, updateSeen=null, updateLost=null;
 const updateSteps={
-  request:[1,"Neue Version wird geladen"], preflight:[2,"Neue Version wird vorbereitet"],
-  "waiting-idle":[3,"Laufendes Dokument wird beendet"], backup:[4,"Papermind wird gesichert"],
-  installing:[5,"Neue Version startet"], restart:[5,"Papermind startet neu"]
+  request:[1,tr("Neue Version wird geladen")], preflight:[2,tr("Neue Version wird vorbereitet")],
+  "waiting-idle":[3,tr("Laufendes Dokument wird beendet")], backup:[4,tr("Papermind wird gesichert")],
+  installing:[5,tr("Neue Version startet")], restart:[5,tr("Papermind startet neu")]
 };
 function drawUpdate(name,at){
   const bar=$("updateBar");
@@ -1728,7 +1716,7 @@ function drawUpdate(name,at){
   const [step,label]=updateSteps[name], minutes=at?Math.floor((Date.now()/1000-at)/60):0;
   // The step that is running counts half. How long it takes depends on network and server.
   bar.value=step-.5;
-  $("updateNote").textContent="Schritt "+step+" von 5 · "+label+(minutes>0?" · seit "+minutes+" Min.":"");
+  $("updateNote").textContent=tr("Schritt {0} von 5", step) + " · " + label + (minutes>0?" · " + tr("seit {0} Min.", minutes):"");
 }
 function newer(a,b){
   const x=a.split(".").map(Number),y=b.split(".").map(Number);
@@ -1746,35 +1734,35 @@ function renderUpdates(u,current,version,stamp,line){
   const failed=["rolled-back","install-failed"].includes(last?.state);
   const box=$("updateBox");
   box.dataset.state=busy||available||u.pending&&!u.error&&!failed?"pending":failed?"alarm":u.checked&&!u.error?"ok":"stale";
-  $("updateNote").textContent=running?updateLabels[last.state]:busy?"Anfrage läuft":
-    available?"v"+u.latest+" ist verfügbar":failed?updateLabels[last.state]:u.error?"Suche prüfen":
-    u.pending?"Neue Version noch nicht bereit":u.checked?"Aktuell":"Noch nicht gesucht";
+  $("updateNote").textContent=running?updateLabels[last.state]:busy?tr("Anfrage läuft"):
+    available?tr("v{0} ist verfügbar", u.latest):failed?updateLabels[last.state]:u.error?tr("Suche prüfen"):
+    u.pending?tr("Neue Version noch nicht bereit"):u.checked?tr("Aktuell"):tr("Noch nicht gesucht");
   const installing=running || updateWish && updateAction==="install";
   drawUpdate(installing?(running?last.state:"request"):null,running?last.at:0);
   const problems=[];
-  if(!busy && failed)problems.push({title:"Letztes Update hat nicht geklappt",
-    what:last.state==="rolled-back"?"Version "+last.version+" ist nicht sauber gestartet. Papermind hat die vorherige Version samt Datenbank wiederhergestellt.":
-      "Die Aktualisierung auf Version "+last.version+" ist fehlgeschlagen.",
-    step:last.state==="rolled-back"?"Du kannst normal weiterarbeiten. Prüfe die zuletzt hochgeladenen Dokumente im Eingang.":"Prüfe den Dienst auf dem Server."});
-  else if(!busy && u.error)problems.push({title:"Aktualisierung angehalten",what:u.error,
-    step:"Versuche es später erneut. Papermind läuft in der bisherigen Version weiter."});
+  if(!busy && failed)problems.push({title:tr("Letztes Update hat nicht geklappt"),
+    what:last.state==="rolled-back"?tr("Version {0} ist nicht sauber gestartet. Papermind hat die vorherige Version samt Datenbank wiederhergestellt.", last.version):
+      tr("Die Aktualisierung auf Version {0} ist fehlgeschlagen.", last.version),
+    step:last.state==="rolled-back"?tr("Du kannst normal weiterarbeiten. Prüfe die zuletzt hochgeladenen Dokumente im Eingang."):tr("Prüfe den Dienst auf dem Server.")});
+  else if(!busy && u.error)problems.push({title:tr("Aktualisierung angehalten"),what:said(u.error),
+    step:tr("Versuche es später erneut. Papermind läuft in der bisherigen Version weiter.")});
   updateTodos(problems,!busy && available?u.latest:"");
   explainPanel($("updateDetails"),problems,version+
-    line("Letzte Suche",u.checked?stamp(u.checked):"Noch nicht gesucht")+
-    (u.kept.length?line("Von Hand angepasst, nicht ersetzt",u.kept.join(", "),true):"")+
-    '<h3>Installationsverlauf</h3>'+
-    (u.history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state]||"Unbekannt",
-      ["rolled-back","install-failed","stopped"].includes(r.state))).join("")||"<small>Noch keine Aktualisierungen.</small>")+
-    "<small>Papermind fragt einmal täglich bei GitHub nach einer neuen Version. Vor der Installation sichert es Programm und Datenbank. Startet die neue Version nicht, kommt die vorherige zurück.</small>");
-  moreRows("updateMore",[["Letzte Suche",u.checked?stamp(u.checked):"Noch nie"],["Letztes Update",last?"v"+last.version:"–"],["Neu in dieser Version",releaseNotes[current]||"–","l long"]]);
+    line(tr("Letzte Suche"),u.checked?stamp(u.checked):tr("Noch nicht gesucht"))+
+    (u.kept.length?line(tr("Von Hand angepasst, nicht ersetzt"),u.kept.join(", "),true):"")+
+    "<h3>" + tr("Installationsverlauf") + "</h3>"+
+    (u.history.map(r=>line("v"+r.version+" · "+stamp(r.at),updateLabels[r.state]||tr("Unbekannt"),
+      ["rolled-back","install-failed","stopped"].includes(r.state))).join("")||"<small>" + tr("Noch keine Aktualisierungen.") + "</small>")+
+    "<small>" + tr("Papermind fragt einmal täglich bei GitHub nach einer neuen Version. Vor der Installation sichert es Programm und Datenbank. Startet die neue Version nicht, kommt die vorherige zurück.") + "</small>");
+  moreRows("updateMore",[[tr("Letzte Suche"),u.checked?stamp(u.checked):tr("Noch nie")],[tr("Letztes Update"),last?"v"+last.version:"–"],[tr("Neu in dieser Version"),tr(releaseNotes[current]||"–"),"l long"]]);
   const offer=document.createElement("div");
   offer.className="updateOffer";
   const text=document.createElement("p");
   text.textContent=running?(updateReasons[last.state]?
-    "Version "+last.version+(last.state==="preflight"?" wird vorbereitet. ":" ist vorbereitet. ")+updateReasons[last.state]:
-    updateLabels[last.state]+". Papermind ist gleich kurz nicht erreichbar."):
-    busy?"Der Server bearbeitet die Anfrage.":
-    available?"Version "+u.latest+" ist verfügbar.":u.pending?u.pending+" Suche später noch einmal.":u.checked?"Papermind ist aktuell.":"Noch nicht nach einer neuen Version gesucht.";
+    (last.state==="preflight"?tr("Version {0} wird vorbereitet.", last.version):tr("Version {0} ist vorbereitet.", last.version))+" "+updateReasons[last.state]:
+    tr("{0}. Papermind ist gleich kurz nicht erreichbar.", updateLabels[last.state])):
+    busy?tr("Der Server bearbeitet die Anfrage."):
+    available?tr("Version {0} ist verfügbar.", u.latest):u.pending?tr("{0} Suche später noch einmal.", said(u.pending)):u.checked?tr("Papermind ist aktuell."):tr("Noch nicht nach einer neuen Version gesucht.");
   offer.append(text);
   const button=(label,action,primary)=>{
     const b=document.createElement("button");
@@ -1783,15 +1771,15 @@ function renderUpdates(u,current,version,stamp,line){
     b.onclick=()=>askForUpdate(action,u.latest);
     offer.append(b);
   };
-  if(available)button("Version "+u.latest+" installieren","install",true);
-  button("Jetzt suchen","check");
+  if(available)button(tr("Version {0} installieren", u.latest),"install",true);
+  button(tr("Jetzt suchen"),"check");
   $("updateDetails").prepend(offer);
   clearTimeout(updateTimer);
   if(busy)updateTimer=setTimeout(operationsStatus,3000);
 }
 let updateTimer, updateAction="";
 async function askForUpdate(action,latest){
-  if(action==="install" && !confirm("Version "+latest+" jetzt installieren?\n\nDie Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden."))return;
+  if(action==="install" && !confirm(tr("Version {0} jetzt installieren?\n\nDie Vorbereitung dauert einige Minuten. Danach ist Papermind kurz nicht erreichbar und du musst dich neu anmelden.", latest)))return;
   try {
     await api("/api/update/"+action,"POST");
     updateWish=Date.now();updateAction=action;
@@ -1808,7 +1796,7 @@ async function operationsStatus(){
       updateLost??=Date.now()/1000;
       if(Date.now()/1000-updateLost>600){
         drawUpdate(null);
-        $("updateNote").textContent="Papermind antwortet nicht. Prüfe den Server.";
+        $("updateNote").textContent=tr("Papermind antwortet nicht. Prüfe den Server.");
       } else if(updateSeen)drawUpdate("restart",updateLost);
       clearTimeout(updateTimer);updateTimer=setTimeout(operationsStatus,3000);return;
     }
@@ -1820,43 +1808,43 @@ async function operationsStatus(){
 async function securityStatus() {
   if(view==="dashboard")operationsStatus();
   let s;
-  try {s=await api("/api/integrity");} catch {s={state:"invalid",help:{title:"Prüfergebnis nicht abrufbar",
-    what:"Papermind konnte das Ergebnis der Sicherheitsprüfung gerade nicht laden.",
-    step:"Prüfe deine Netzwerkverbindung und lade die Seite in einigen Minuten neu."}};}
-  setTodos("security",s.help?[{title:s.help.title,action:"security",alarm:true}]:[]);
+  try {s=await api("/api/integrity");} catch {s={state:"invalid",help:{title:tr("Prüfergebnis nicht abrufbar"),
+    what:tr("Papermind konnte das Ergebnis der Sicherheitsprüfung gerade nicht laden."),
+    step:tr("Prüfe deine Netzwerkverbindung und lade die Seite in einigen Minuten neu.")}};}
+  setTodos("security",s.help?[{title:said(s.help.title),action:"security",alarm:true}]:[]);
   const warn=$("integrityAlert");
   warn.hidden=["ok","pending","unconfigured"].includes(s.state);
-  const title=s.help?.title || securityLabels[s.state];
+  const title=said(s.help?.title) || securityLabels[s.state];
   const none=s.state==="unconfigured";
   $("securityGuide").hidden=!none;
   $("integrityShort").hidden=$("checkReport").hidden=$("checkHistory").hidden=none;
-  warn.textContent=title+" · Erklärung im Dashboard unter Sicherheit";
+  warn.textContent=title + " · " + tr("Erklärung im Dashboard unter Sicherheit");
   $("integrityHelp").hidden=!s.help;
-  $("integrityHelp").innerHTML=s.help ? helpBox({title:s.help.title,step:s.help.step}) : "";
-  $("integrityWhy").textContent=s.help?.what || "";
+  $("integrityHelp").innerHTML=s.help ? helpBox({title:said(s.help.title),step:said(s.help.step)}) : "";
+  $("integrityWhy").textContent=said(s.help?.what) || "";
   const brief=(key,value)=>'<div class="row"><span>'+key+'</span><span>'+esc(value)+'</span></div>';
-  $("integrityShort").innerHTML=(s.help ? "" : brief("Dokumente",{ok:"Unverändert",pending:"Werden geprüft"}[s.state] || "Prüfung nicht eingerichtet"))+
-    (s.end ? brief("Zuletzt geprüft",securityTime(s.end)) : "");
+  $("integrityShort").innerHTML=(s.help ? "" : brief(tr("Dokumente"),{ok:tr("Unverändert"),pending:tr("Werden geprüft")}[s.state] || tr("Prüfung nicht eingerichtet")))+
+    (s.end ? brief(tr("Zuletzt geprüft"),securityTime(s.end)) : "");
   const box=$("integrityBox");
   box.hidden=false;
   $("integrityTitle").textContent=title;
   box.dataset.state=s.state;
   const full=s.last_full;
-  $("integrityTime").textContent="Vollprüfung · "+securityTime(full?.end)+" · täglich 01:15 Uhr";
+  $("integrityTime").textContent=tr("Vollprüfung · {0} · täglich 01:15 Uhr", securityTime(full?.end));
   const metric=(label,n)=>'<div><small>'+label+'</small><strong>'+ (Number.isInteger(n)?decimal(n):"–")+'</strong></div>';
-  $("integrityTotals").innerHTML=metric("Dokumente",s.total)+metric("Dateien im Prüflauf",s.files)+
-    metric("Originale geschützt",s.locked)+metric("Verkettete Ereignisse",s.events);
-  $("dualStatus").textContent=s.help ? "Ansehen" : {ok:"Dokumente unverändert",pending:"Einen Moment"}[s.state] || "Freiwillige Prüfung";
+  $("integrityTotals").innerHTML=metric(tr("Dokumente"),s.total)+metric(tr("Dateien im Prüflauf"),s.files)+
+    metric(tr("Originale geschützt"),s.locked)+metric(tr("Verkettete Ereignisse"),s.events);
+  $("dualStatus").textContent=s.help ? tr("Ansehen") : {ok:tr("Dokumente unverändert"),pending:tr("Einen Moment")}[s.state] || tr("Freiwillige Prüfung");
   if(none)securityGuide();
-  moreRows("securityMore",none?[["Automatische Prüfung","Keine"],["Eigene Prüfung",todoHidden.has("check")?"Eingerichtet":"Nicht bestätigt"],["Anleitung","Kachel anklicken","l"]]:
-    [["Dokumente",s.help?"Bitte ansehen":s.state==="ok"?"Unverändert":"Werden geprüft"],["Zuletzt geprüft",s.end?lastTime(s.end):"Ausstehend"],
-      ...[["Geprüfte Dokumente",s.total],["Geprüfte Dateien",s.files],["Originale geschützt",s.locked],["Verkettete Ereignisse",s.events]]
+  moreRows("securityMore",none?[[tr("Automatische Prüfung"),tr("Keine")],[tr("Eigene Prüfung"),todoHidden.has("check")?tr("Eingerichtet"):tr("Nicht bestätigt")],[tr("Anleitung"),tr("Kachel anklicken"),"l"]]:
+    [[tr("Dokumente"),s.help?tr("Bitte ansehen"):s.state==="ok"?tr("Unverändert"):tr("Werden geprüft")],[tr("Zuletzt geprüft"),s.end?lastTime(s.end):tr("Ausstehend")],
+      ...[[tr("Geprüfte Dokumente"),s.total],[tr("Geprüfte Dateien"),s.files],[tr("Originale geschützt"),s.locked],[tr("Verkettete Ereignisse"),s.events]]
         .map(([name,n])=>[name,Number.isInteger(n)?decimal(n):"–","l"])]);
-  $("integrityDetail").textContent=s.end ? "Stand "+securityTime(s.end)+" · "+
-    (s.anchored?"TrueNAS-Snapshot geschützt":s.ok?"TrueNAS-Bestätigung ausstehend":reasonLabel(s.reason)) : "Keine bestätigten Daten";
-  if(s.end)$("integrityDetail").append(s.dual_verified ? " · Ed25519 und ML-DSA-65 gültig" : " · Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt");
-  $("integrityReports").innerHTML=(s.reports||[]).map(r=>'<div class="row"><span>'+esc(securityTime(r.end))+
-    ' · '+(r.full?"Vollprüfung":"Kurzprüfung")+'</span><span>'+esc(reasonLabel(r.reason))+(r.hybrid?" · Ed25519 + ML-DSA-65":" · Ed25519")+' · '+decimal(r.files)+' Dateien</span></div>').join("") || "Noch kein Prüfbericht";
+  $("integrityDetail").textContent=s.end ? tr("Stand {0}", securityTime(s.end)) + " · "+
+    (s.anchored?tr("TrueNAS-Snapshot geschützt"):s.ok?tr("TrueNAS-Bestätigung ausstehend"):reasonLabel(s.reason)) : tr("Keine bestätigten Daten");
+  if(s.end)$("integrityDetail").append(s.dual_verified ? " · " + tr("Ed25519 und ML-DSA-65 gültig") : " · " + tr("Bestätigung durch beide Signaturen (Ed25519 und ML-DSA-65) fehlt"));
+  $("integrityReports").innerHTML=(s.reports||[]).map(r=>'<div class="row"><span>' + esc(securityTime(r.end))+
+    " · " + (r.full?tr("Vollprüfung"):tr("Kurzprüfung")) + "</span><span>" + esc(reasonLabel(r.reason))+(r.hybrid?" · Ed25519 + ML-DSA-65":" · Ed25519")+" · "+tr("{0} Dateien", decimal(r.files)) + "</span></div>").join("") || tr("Noch kein Prüfbericht");
 }
 securityStatus();
 setInterval(()=>{if(!document.hidden)securityStatus()},60000);
@@ -1882,24 +1870,24 @@ function drawTrend(){
   const sum = data => data.reduce((n,d)=>n+d.count,0);
   const total = sum(days), change = total-sum(trendData.slice(-2*span,-span));
   const top = Math.max(1,...days.map(d=>d.count));
-  const label = n => decimal(n)+(n===1?" Dokument":" Dokumente");
+  const label = n => decimal(n)+(n===1?" " + tr("Dokument"):" " + tr("Dokumente"));
   const button = $("trendTotal");
   button.textContent = label(total)+(total?" ›":"");
   button.disabled = !total;
-  button.onclick = () => openList("Letzte "+span+" Tage",{period:span===7?"seven":"thirty"});
-  $("trendCompare").textContent = (change>0?"+":"")+decimal(change)+" ggü. den "+span+" Tagen davor";
-  $("trendFrom").textContent = fmt(days[0].day).slice(0,6);
+  button.onclick = () => openList(tr("Letzte {0} Tage", span),{period:span===7?"seven":"thirty"});
+  $("trendCompare").textContent = tr("{0} ggü. den {1} Tagen davor", (change>0?"+":"")+decimal(change), span);
+  $("trendFrom").textContent = trendStart.format(new Date(days[0].day));
   const bars = $("trendBars");
   const picker = $("trendDay");
   picker.hidden = !total || span!==30;
-  picker.replaceChildren(new Option("Tag auswählen",""));
+  picker.replaceChildren(new Option(tr("Tag auswählen"),""));
   for (const {day,count} of days.slice().reverse()) {
     if(count)picker.add(new Option(fmt(day)+" · "+label(count),day));
   }
   const focused = document.activeElement?.dataset.day;
   bars.replaceChildren();
   const hint = $("trendHint");
-  const clear = () => {hint.textContent=total?"Tag auswählen":"Keine Eingänge"};
+  const clear = () => {hint.textContent=total?tr("Tag auswählen"):tr("Keine Eingänge")};
   clear();
   for(const {day,count} of days){
     const b = document.createElement("button");
@@ -1912,7 +1900,7 @@ function drawTrend(){
     b.innerHTML='<svg viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true"><rect y="'+(100-h)+'" width="20" height="'+h+'" rx="2"/></svg>';
     b.onmouseenter=b.onfocus=()=>{hint.textContent=text};
     b.onmouseleave=b.onblur=clear;
-    b.onclick=()=>openList("Eingang am "+fmt(day),{imported_on:day});
+    b.onclick=()=>openList(tr("Eingang am {0}", fmt(day)),{imported_on:day});
     bars.append(b);
     if(day===focused)b.focus({preventScroll:true});
   }
@@ -1921,16 +1909,16 @@ $("trendPeriod").onchange=drawTrend;
 $("trendDay").onchange=()=>{
   const day=$("trendDay").value;
   $("trendDay").value="";
-  if(day)openList("Eingang am "+fmt(day),{imported_on:day});
+  if(day)openList(tr("Eingang am {0}", fmt(day)),{imported_on:day});
 };
 function updateClock(){
-  $("dashTime").textContent=lastStats+(paused?" · Pausiert":" · Alle 5 Sekunden");
+  $("dashTime").textContent=lastStats+(paused?" · " + tr("Pausiert"):" · " + tr("Alle 5 Sekunden"));
 }
 $("dashPause").onclick=()=>{
   paused=!paused;
   ++dashRequest;
   $("dashPause").setAttribute("aria-pressed",paused);
-  $("dashPause").textContent=paused?"Fortsetzen":"Pause";
+  $("dashPause").textContent=paused?tr("Fortsetzen"):tr("Pause");
   updateClock();
   if(!paused)dashboard();
 };
@@ -1943,7 +1931,7 @@ async function dashboard(){
   }catch{
     if(n===dashRequest && view==="dashboard"){
       $("dashTime").classList.add("warn");
-      $("dashTime").textContent="Keine Verbindung · "+(lastStats||"Noch keine Daten");
+      $("dashTime").textContent=tr("Keine Verbindung") + " · " + (lastStats||tr("Noch keine Daten"));
     }
     return;
   }
@@ -1961,7 +1949,7 @@ async function dashboard(){
     button.querySelector("strong").textContent=decimal(count);
     button.disabled=!count;
   }
-  $("summary").textContent=decimal(s.total)+" Dokumente · "+decimal(s.filed)+" abgelegt";
+  $("summary").textContent=tr("{0} Dokumente · {1} abgelegt", decimal(s.total), decimal(s.filed));
   const waiting=s.total-s.filed+s.import_errors;
   $("count").textContent=decimal(waiting);
   $("count").hidden=$("review").hidden=!waiting;
@@ -1971,11 +1959,11 @@ async function dashboard(){
     cpu=Math.min(100,100*(m.cpu-sample.cpu)/((m.clock-sample.clock)*m.cores));
   sample=m;
   drawNumbers(r,cpu);
-  fill("events",r.events.map((e,i)=>'<div class="logLine '+(i<4?"":"l")+'"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))+'</time><strong>'+esc(e.action)+'</strong><span class="w">'+esc(e.actor)+'</span>'+(e.doc?'<button type="button" class="link" data-event="'+e.doc+'" data-keep="'+e.id+'">D-'+e.doc+'</button>':'<span></span>')+'</div>').join("")||'<p class="muted">Keine passenden Ereignisse</p>');
+  fill("events",r.events.map((e,i)=>'<div class="logLine '+(i<4?"":"l")+'"><time>'+esc(new Date(e.at.replace(" ","T")+"Z").toLocaleString(locale,{dateStyle:"short",timeStyle:"short"}))+'</time><strong>'+esc(said(e.action))+'</strong><span class="w">'+esc(said(e.actor))+'</span>'+(e.doc?'<button type="button" class="link" data-event="'+e.doc+'" data-keep="'+e.id+'">D-'+e.doc+'</button>':'<span></span>')+'</div>').join("")||'<p class="muted">' + tr("Keine passenden Ereignisse") + "</p>");
   logNext=r.events.at(-1)?.id;
   $("newer").disabled=logPages.length===1;
   $("older").disabled=!r.more;
-  lastStats="Statistik und Protokoll · "+new Date().toLocaleTimeString("de-DE");
+  lastStats=tr("Statistik und Protokoll") + " · " + new Date().toLocaleTimeString(locale);
   $("dashTime").classList.remove("warn");
   updateClock();
 }

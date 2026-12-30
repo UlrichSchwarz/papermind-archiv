@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import causes, checks, edits, filters, intake, kinds, layout, refile, sheets, twins
+from . import causes, checks, edits, filters, i18n, intake, kinds, layout, refile, sheets, twins
 from .contracts import (
     ArchiveName,
     Document,
@@ -44,7 +44,13 @@ from .processing import AI_REVIEW, REPEATED, version_warning, worker
 from .scanner import EMPTY, waiting_scans
 from .search import agent_query, agent_record, agent_rights, search
 
-templates = Jinja2Templates(directory=BASE / "templates")
+
+def language(request):
+    return i18n.context(request.app.state.language())
+
+
+templates = Jinja2Templates(directory=BASE / "templates", context_processors=[language])
+i18n.install(templates)
 
 
 class LimitedHasher(PasswordHasher):
@@ -663,6 +669,7 @@ def make_app(archive=None, start=True):
                 "/",
                 "/logout",
                 "/portal",
+                "/language.js",
                 "/portal/password",
                 "/portal/search",
                 "/portal/edit/{doc}",
@@ -688,6 +695,12 @@ def make_app(archive=None, start=True):
     from .portal import register
 
     register(app, store, templates, account, ph, sessions, digest, reserve, inbox, assistant)
+
+    def chosen_language():
+        with store.connect() as db:
+            return i18n.load(db)
+
+    app.state.language = chosen_language
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -759,6 +772,10 @@ def make_app(archive=None, start=True):
     @app.exception_handler(HTTPException)
     def refused(req, exc):
         return JSONResponse(error_body(exc.detail), exc.status_code, exc.headers)
+
+    @app.get("/language.js")
+    def language_script():
+        return Response(i18n.script(chosen_language()), media_type="text/javascript")
 
     @app.get("/login")
     def login_page(request: Request):

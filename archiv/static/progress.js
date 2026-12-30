@@ -1,29 +1,29 @@
 "use strict";
 // What Papermind does in the background, how far it is and what comes next.
 const work = {
-  read: {title: "Dokumente werden gelesen", short: "Liest Dokumente", later: n => plural(n, "Dokument", "Dokumente") + " lesen"},
-  stains: {title: "Seiten ohne Text werden nachgeprüft", short: "Prüft Seiten nach", later: n => plural(n, "Dokument", "Dokumente") + " mit Seiten ohne Text nachprüfen"},
-  twins: {title: "Dubletten werden gesucht", short: "Sucht Dubletten", later: n => plural(n, "Dokument", "Dokumente") + " auf Dubletten prüfen"},
-  checks: {title: "Suchlauf durch das Archiv", short: "Suchlauf läuft", later: n => "Suchlauf durch " + plural(n, "Dokument", "Dokumente")},
+  read: {title: tr("Dokumente werden gelesen"), short: tr("Liest Dokumente"), later: n => tr("{0} lesen", plural(n, tr("Dokument"), tr("Dokumente")))},
+  stains: {title: tr("Seiten ohne Text werden nachgeprüft"), short: tr("Prüft Seiten nach"), later: n => tr("{0} mit Seiten ohne Text nachprüfen", plural(n, tr("Dokument"), tr("Dokumente")))},
+  twins: {title: tr("Dubletten werden gesucht"), short: tr("Sucht Dubletten"), later: n => tr("{0} auf Dubletten prüfen", plural(n, tr("Dokument"), tr("Dokumente")))},
+  checks: {title: tr("Suchlauf durch das Archiv"), short: tr("Suchlauf läuft"), later: n => tr("Suchlauf durch {0}", plural(n, tr("Dokument"), tr("Dokumente")))},
 };
 const steps = {
-  prepare: "Datei wird vorbereitet",
-  text: "Text wird erkannt",
-  pictures: "Vorschaubilder entstehen",
-  blank: "KI prüft auf leere Seiten",
-  stains: "Seiten ohne Text werden angesehen",
-  compare: "Vergleich mit dem Archiv",
-  check: "Seiten und Dateien werden geprüft",
-  save: "Ergebnis wird gespeichert",
+  prepare: tr("Datei wird vorbereitet"),
+  text: tr("Text wird erkannt"),
+  pictures: tr("Vorschaubilder entstehen"),
+  blank: tr("KI prüft auf leere Seiten"),
+  stains: tr("Seiten ohne Text werden angesehen"),
+  compare: tr("Vergleich mit dem Archiv"),
+  check: tr("Seiten und Dateien werden geprüft"),
+  save: tr("Ergebnis wird gespeichert"),
 };
 let progressTimer, progressRequest = 0, progressState = null;
 
 function duration(seconds) {
-  if (seconds < 90) return "gleich fertig";
+  if (seconds < 90) return tr("gleich fertig");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 90) return "noch etwa " + minutes + " Min.";
+  if (minutes < 90) return tr("noch etwa {0} Min.", minutes);
   const hours = Math.round(minutes / 30) / 2;
-  return "noch etwa " + hours.toLocaleString("de-DE") + " Std.";
+  return tr("noch etwa {0} Std.", hours.toLocaleString(locale));
 }
 
 function drawProgress() {
@@ -31,24 +31,24 @@ function drawProgress() {
   $("progress").hidden = !busy || !["inbox", "dashboard"].includes(view);
   $("statusBar").hidden = !busy;
   $("status").closest(".status").classList.toggle("busy", busy);
-  $("status").textContent = busy ? (p.paused && !p.current ? "Pausiert für Update" : work[p.kind].short) : "Papermind bereit";
-  $("statusInfo").textContent = busy ? p.done + " von " + p.total + " fertig" : "Lokale Ablage";
+  $("status").textContent = busy ? (p.paused && !p.current ? tr("Pausiert für Update") : work[p.kind].short) : tr("Papermind bereit");
+  $("statusInfo").textContent = busy ? tr("{0} von {1} fertig", p.done, p.total) : tr("Lokale Ablage");
   if (!busy) return;
   for (const bar of [$("statusBar"), $("progressBar")]) {
     bar.max = p.total;
     bar.value = p.done;
   }
   $("progressTitle").textContent = work[p.kind].title;
-  $("progressCount").textContent = p.done + " von " + p.total + " fertig" +
+  $("progressCount").textContent = tr("{0} von {1} fertig", p.done, p.total) +
     (p.remaining === null ? "" : " · " + duration(p.remaining));
   const c = p.current;
   $("progressNow").textContent = c
-    ? "Gerade: D-" + c.doc + " " + c.title + " · " + steps[c.step] + (c.page ? ", Seite " + c.page + " von " + c.pages : "") +
-      (c.seconds >= 10 ? " · seit " + (c.seconds < 120 ? c.seconds + " Sek." : Math.round(c.seconds / 60) + " Min.") : "")
-    : p.paused ? "Pausiert für das Update. Danach geht es automatisch weiter." : "Das nächste Dokument beginnt gleich.";
+    ? tr("Gerade: D-{0} {1} · {2}{3}", c.doc, c.title, steps[c.step], c.page ? tr(", Seite {0} von {1}", c.page, c.pages) : "") +
+      (c.seconds >= 10 ? " · " + tr("seit {0}", c.seconds < 120 ? tr("{0} Sek.", c.seconds) : tr("{0} Min.", Math.round(c.seconds / 60))) : "")
+    : p.paused ? tr("Pausiert für das Update. Danach geht es automatisch weiter.") : tr("Das nächste Dokument beginnt gleich.");
   $("progressNow").title = $("progressNow").textContent;
   const later = Object.entries(p.later).map(([kind, n]) => work[kind].later(n));
-  $("progressLater").textContent = later.length ? "Danach: " + later.join(", ") : "";
+  $("progressLater").textContent = later.length ? tr("Danach: {0}", later.join(", ")) : "";
 }
 
 async function loadProgress() {

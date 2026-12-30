@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from . import checks, filters, layout, local_ai, refile
+from . import checks, filters, i18n, layout, local_ai, refile
 from .checks import Run
 from .contracts import ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event, label, norm
@@ -54,6 +54,8 @@ class Copy(BaseModel, extra="forbid"):
     blank_pages: BlankPages
     # Missing in copies from before 0.35.
     file_size: FileSize | None = None
+    # Missing in copies from before 0.36.
+    language: str | None = Field(default=None, max_length=10)
     ai: SavedAI
     ai_time: LocalAI
     any_kind: bool
@@ -92,6 +94,7 @@ def collect(db):
         name=ArchiveName(name=ArchiveName.load(db)),
         blank_pages=BlankPages.load(db),
         file_size=FileSize.load(db),
+        language=i18n.load(db),
         ai=service.model_dump(include=set(SavedAI.model_fields)),
         ai_time=LocalAI.load(db),
         any_kind=refile.tolerant(db),
@@ -187,6 +190,8 @@ def restore(db, copy, name):
     put(db, "blank_pages", copy.blank_pages.model_dump_json())
     if copy.file_size:
         put(db, "file_size", copy.file_size.model_dump_json())
+    if copy.language in i18n.LANGUAGES:
+        i18n.save(db, copy.language)
     put(db, "local_ai_timeout", copy.ai_time.model_dump_json())
     notes += restore_ai(db, copy.ai)
     if copy.any_kind != refile.tolerant(db):
