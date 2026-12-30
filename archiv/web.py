@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import filters, intake, kinds, sheets, twins
+from . import checks, edits, filters, intake, kinds, layout, sheets, twins
 from .contracts import ArchiveName, Document, Identifier, Pages, Results, Search, Selection
 from .core import BASE, BASIC, Archive, activate, event, label, norm, tags
 from .inbox import Inbox
@@ -111,10 +111,6 @@ def client_address(request, proxied=True):
     if proxied and peer in ("127.0.0.1", "::1"):
         return request.headers.get("x-forwarded-for", peer).rsplit(",", 1)[-1].strip()
     return peer
-
-
-def preview_key(doc, version, role):
-    return f"rotation:{doc}:{version}:{role}"
 
 
 class GallerySelection(BaseModel):
@@ -312,7 +308,7 @@ def review_info(d, ai=False, decision=""):
             add(
                 "Seite liegt vermutlich gedreht",
                 "Mindestens eine Seite liegt seitlich oder auf dem Kopf. Der erkannte Text kann deshalb unbrauchbar sein.",
-                "Importiere eine aufrecht gedrehte Kopie. „Drehen“ ändert hier nur die Vorschau.",
+                "Drehe die Seite. Das wird sofort dauerhaft gespeichert. Lass danach den Text neu lesen.",
                 "page",
             )
         if job == "error" and not any(r["target"] in ("original", "page") for r in reasons):
@@ -802,11 +798,35 @@ def make_app(archive=None, start=True):
             return RedirectResponse("/portal", 303)
         with store.connect() as db:
             name = ArchiveName.load(db)
+            tiles = layout.embedded(db)
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"csrf": request.state.csrf, "demo": demo, "archive_name": name},
+            {
+                "csrf": request.state.csrf,
+                "demo": demo,
+                "archive_name": name,
+                "layout": tiles,
+                "tiles": layout.TILES,
+            },
         )
+
+    @app.get("/api/layout")
+    def show_layout():
+        with store.connect() as db:
+            return layout.report(db)
+
+    @app.put("/api/layout")
+    def save_layout(item: layout.Layout):
+        with store.connect(True) as db:
+            layout.arrange(db, item.tiles)
+        return show_layout()
+
+    @app.put("/api/layout/done")
+    def save_done(item: layout.Done):
+        with store.connect(True) as db:
+            layout.settle(db, item.done)
+        return {"ok": True}
 
     @app.get("/anleitung/{topic}")
     def guide(request: Request, topic: str):
@@ -877,6 +897,7 @@ def make_app(archive=None, start=True):
         report = dashboard(store, app.state.probe, category, min(max(0, before), 2**63 - 1))
         with store.connect() as db:
             report["ai"] = assistant.live(db)
+            report["checks"] = checks.summary(db)
         return report | {"agents": agent_activity()}
 
     @app.put("/api/filters/{fid}")
@@ -1029,23 +1050,9 @@ def make_app(archive=None, start=True):
 
     @app.post("/api/documents/{doc}/pages/{number}/rotate")
     def rotate(doc: int, number: int, turn: Rotation):
-        role = f"preview-{number}"
         with store.connect(True) as db:
-            if not db.execute(
-                """SELECT 1 FROM files f JOIN documents d ON d.id=f.doc AND d.version=f.version
-                WHERE f.doc=? AND f.version=? AND f.role=?""",
-                (doc, turn.version, role),
-            ).fetchone():
-                raise ValueError("Vorschau nicht aktuell. Bitte erneut öffnen.")
-            key = preview_key(doc, turn.version, role)
-            row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
-            angle = ((int(row[0]) if row else 0) + turn.degrees) % 360
-            if angle:
-                db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, str(angle)))
-            else:
-                db.execute("DELETE FROM settings WHERE key=?", (key,))
-            event(db, doc, "Vorschau gedreht", f"Seite {number} · {angle}°", "Nutzer")
-            return {"angle": angle}
+            angle = edits.turn(db, doc, turn.version, number, turn.degrees)
+            return {"angle": angle, "outdated": edits.outdated(db, doc, turn.version)}
 
     @app.get("/api/documents/{doc}/file/{role}")
     def file(doc: int, role: str, small: bool = False):
@@ -1059,7 +1066,8 @@ def make_app(archive=None, start=True):
                 raise LookupError
             if role.startswith("preview-"):
                 rotation = db.execute(
-                    "SELECT value FROM settings WHERE key=?", (preview_key(doc, row[2], role),)
+                    "SELECT value FROM settings WHERE key=?",
+                    (edits.preview_key(doc, row[2], role),),
                 ).fetchone()
                 if small:
                     angle = int(rotation[0]) if rotation else 0
@@ -1078,6 +1086,49 @@ def make_app(archive=None, start=True):
                 filename=row[1] if role == "original" else f"{doc}-{role}.pdf",
                 media_type="application/octet-stream",
             )
+
+    @app.get("/api/checks")
+    def check_report():
+        with store.connect() as db:
+            return checks.report(db)
+
+    @app.post("/api/checks")
+    def check_start(item: checks.Run):
+        with store.connect(True) as db:
+            checks.start(db, item)
+        return check_report()
+
+    @app.delete("/api/checks")
+    def check_stop():
+        with store.connect(True) as db:
+            checks.stop(db)
+        return check_report()
+
+    @app.post("/api/checks/fix")
+    def check_fix(item: checks.Finds):
+        return checks.fix(store, item)
+
+    @app.post("/api/checks/ignore")
+    def check_ignore(item: checks.Finds):
+        with store.connect(True) as db:
+            checks.ignore(db, item)
+        return {"ok": True}
+
+    @app.delete("/api/checks/ignore")
+    def check_unignore():
+        with store.connect(True) as db:
+            checks.unignore(db)
+        return {"ok": True}
+
+    @app.post("/api/documents/{doc}/ask")
+    def ask_document(doc: int):
+        return assistant.suggest(doc)
+
+    @app.post("/api/documents/{doc}/pages/restore")
+    def restore_pages(doc: int):
+        with store.connect(True) as db:
+            checks.restore(db, doc)
+        return {"ok": True}
 
     @app.get("/api/twins")
     def twin_pairs():
@@ -1173,6 +1224,8 @@ def make_app(archive=None, start=True):
             ).fetchone():
                 raise LookupError
             activate(db, doc, version)
+            edits.reveal(db, doc, version)
+            edits.show(db, doc, version)
             db.execute(
                 "UPDATE documents SET warning=? WHERE id=?",
                 (version_warning(db, doc, version), doc),

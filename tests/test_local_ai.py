@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from test_portal import ADMIN_PASSWORD, login
 from test_refile import work
 
-from archiv import local_ai
+from archiv import ai_fields, local_ai
 from archiv.core import UNCHECKED, event
 from archiv.local_ai import Assistant, BadAnswer, Service, Unavailable, parse
 from archiv.processing import process_one
@@ -554,7 +554,8 @@ def test_usage(store, ai):
     total = {"requests": 4, "silent": 2, "prompt": 1800, "completion": 200}
     report = live()
     assert report["active"] and report["today"] == report["month"] == total
-    assert report["models"] == [{"model": "modell-a", "place": ""} | total]
+    assert report["last"] > 0
+    assert report["models"] == [{"model": "modell-a", "place": "", "last": report["last"]} | total]
     assert "geheim" not in json.dumps(report) and ai.url not in json.dumps(report)
     with store.connect(True) as db:
         db.execute("UPDATE ai_usage SET day=date('now','-20 days')")
@@ -654,3 +655,121 @@ def test_owner_accepts_a_type_that_the_text_does_not_name(store, ai):
     assert UNCHECKED in d["tags"]
     store.save(doc, d | {"kind": "Brief"}, d["revision"])
     assert UNCHECKED not in store.detail(doc)["tags"]
+
+
+SCATTERED = """Arbeitszeitkonto Dezember 2026
+Druckdatum 04.12.2026
+Seite 1 von 1
+Muhlbach Technik GmbH & Co. KG, Am Hafen 3
+Herrn
+Kurt Beispiel
+Stand des Kontos zum Ende des Monats nach Abzug der Fehlzeiten und Pausen
+Personalnummer 004711
+"""
+
+
+def test_sender_from_the_context(store, ai):
+    """The name stands below the date block, small and with a misread umlaut."""
+    ai.answer = {
+        "titel": "Arbeitszeitkonto Dezember Muhlbach Technik",
+        "zusammenfassung": "Stand des Kontos am Ende des Monats nach Abzug der Fehlzeiten.",
+        "typ": "Arbeitszeitkonto",
+        "tags": ["Fehlzeiten"],
+        "absender": "Mühlbach Technik GmbH & Co. KG",
+        "datum": "2026-12-04",
+        "referenz": "999999",
+        "betrag": "12,00",
+        "waehrung": "EUR",
+        "faellig": "",
+    }
+    doc = add(store, SCATTERED)
+    assert store.detail(doc)["party"] == ""
+    switch(store, ai)
+    assert Assistant(store).step()
+    d = store.detail(doc)
+    assert (d["party"], d["day"], d["kind"]) == (
+        "Mühlbach Technik GmbH & Co. KG",
+        "2026-12-04",
+        "Arbeitszeitkonto",
+    )
+    # Neither the number nor the amount is in the text.
+    assert d["reference"] == d["amount"] == d["currency"] == ""
+    # The lines show where the address ends.
+    assert "Herrn\nKurt Beispiel" in ai.seen[0][2]["messages"][1]["content"]
+    # Reading the document again does not lose the value.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='queued'")
+    assert process_one(store) and store.detail(doc)["party"].startswith("Mühlbach")
+
+
+def test_archive_without_senders_can_be_asked_again(store, ai):
+    doc = add(store)
+    switch(store, ai)
+    helper = Assistant(store)
+    assert helper.step()
+    with store.connect(True) as db:
+        assert helper.offer(db)["count"] == 0
+        # As an earlier release has left it: the AI was never asked for the sender.
+        db.execute("DELETE FROM events WHERE action=?", (local_ai.READ,))
+        assert helper.repeat(db, helper.offer(db)["origin"]) == {"count": 1}
+    ai.answer = ANSWER | {"absender": "Muster Verein"}
+    assert helper.step() and store.detail(doc)["party"] == "Muster Verein"
+    assert not helper.step()
+
+
+def test_ask_for_one_document(store, ai):
+    doc = add(store)
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = f"/api/documents/{doc}/ask"
+    assert "keine KI" in admin.post(url).json()["detail"]
+    switch(store, ai)
+    ai.answer = ANSWER | {"absender": "Muster Verein", "datum": "2026-01-01", "betrag": 5}
+    before = store.detail(doc)
+    answer = admin.post(url).json()
+    assert answer["fields"] == {
+        "party": "Muster Verein",
+        "title": ANSWER["titel"],
+        "kind": "Brief",
+    }
+    assert store.detail(doc) == before
+    assert admin.post("/api/documents/999/ask").status_code == 404
+
+
+def test_own_types_are_offered(store, ai):
+    first, second = add(store), add(store, LETTER + "Noch ein Text")
+    with store.connect(True) as db:
+        db.execute(
+            "UPDATE documents SET kind='Vereinspost',state='filed',confirmed=1 WHERE id=?", (first,)
+        )
+    switch(store, ai)
+    ai.answer = ANSWER | {"typ": "vereinspost"}
+    Assistant(store).step()
+    body = ai.seen[0][2]
+    assert "Notiz, Vereinspost, Unklar" in body["messages"][0]["content"]
+    kinds = body["response_format"]["json_schema"]["schema"]["properties"]["typ"]["enum"]
+    assert "Vereinspost" in kinds and store.detail(second)["kind"] == "Vereinspost"
+
+
+@pytest.mark.parametrize(
+    "field,value,text,expected",
+    [
+        ("absender", "Stadtwerke Süd", "STADTWERKE SUED\nRechnung", "Stadtwerke Süd"),
+        ("absender", "Stadtwerke Nord", "Stadtwerke Nord", "Stadtwerke Nord GmbH"),
+        ("absender", "Kurt Beispiel", "Verein\nHerrn\nKurt Beispiel", ""),
+        ("absender", "Kurt Beispiel", "Lieber Paul,\nviele Grüße\nKurt Beispiel", "Kurt Beispiel"),
+        ("absender", "Erfundene Bank AG", "Eine Bank", ""),
+        ("datum", "2026-03-05", "Hamburg, 5. März 2026", "2026-03-05"),
+        ("datum", "05.03.2026", "vom 05.03.26", "2026-03-05"),
+        ("datum", "1980-03-05", "geb. am 05.03.1980", ""),
+        ("datum", "2026-13-05", "2026-13-05", ""),
+        ("referenz", "Aktenzeichen: 12 C 34/26", "Az. 12 C 34/26", "12 C 34/26"),
+        ("referenz", "4711", "Nummer 147112", ""),
+        ("betrag", "1234.5", "1.234,50 €", ""),
+        ("betrag", "1234.50 €", "Summe 1.234,50 €", "1.234,50"),
+        ("betrag", "234,50", "Summe 1.234,50 €", ""),
+    ],
+)
+def test_values_have_to_be_in_the_text(field, value, text, expected):
+    found = ai_fields.verified({field: value}, text, ["Stadtwerke Nord GmbH"])
+    assert found.get(ai_fields.FIELDS[field], "") == expected

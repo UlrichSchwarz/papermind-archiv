@@ -135,9 +135,12 @@ def likeness(a, b):
         for dx in range(-2, 3):
             moved = np.roll(b, (dy, dx), (0, 1))
             total = areas(moved)
-            both = spread * (areas(moved * moved) - total * total / count)
+            other = areas(moved * moved) - total * total / count
+            both = spread * other
             match = (areas(a * moved) - left * total / count) / np.sqrt(np.maximum(both, 0) + 9)
-            best = np.maximum(best, match)
+            # Inside a black bar or a large logo, there is nothing to compare but the shade.
+            flat = (np.maximum(spread, other) < 0.01 * count) & (abs(left - total) < 0.1 * count)
+            best = np.maximum(best, np.where(flat, 1.0, match))
     more, less = np.maximum(left, right), np.minimum(left, right)
     # Dust on empty paper is no print. The margin shows the edge of the sheet.
     use = (more > 25) & ~((less < 2) & (more < SPECK))

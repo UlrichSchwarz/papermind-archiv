@@ -182,7 +182,7 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import usage
+        from . import checks, copies, edits, usage
         from .progress import Progress
 
         self.progress = Progress()
@@ -220,6 +220,11 @@ class Archive:
                 version INTEGER NOT NULL, method INTEGER NOT NULL)"""
             )
             db.execute(usage.TABLE)
+            db.execute(usage.LAST)
+            db.execute(edits.TABLE)
+            db.execute(checks.TABLE)
+            db.execute(copies.TABLE)
+            edits.adopt(db)
             # Documents for which the owner wants a second opinion of the AI.
             db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")
             # A restored database arrives without the journal mode from the schema.

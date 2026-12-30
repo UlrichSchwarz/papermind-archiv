@@ -6,7 +6,9 @@ const tileInfo = {
   backup: ["Sicherungen", "Eine Sicherung ist eine zweite Kopie deines Archivs auf einem anderen Gerät.", "Geht der Server kaputt, kannst du damit alles wiederherstellen."],
   updates: ["Updates", "Hier siehst du, welche Version läuft und ob es eine neue gibt.", "Mit dem Update-Knopf sichert Papermind vorher den alten Stand. Mit Docker sicherst und installierst du selbst, die Befehle stehen hier."],
   twins: ["Dubletten", "Papermind sucht im ganzen Archiv nach Dokumenten, die zweimal da sind.", "Verglichen werden Text, Zahlen und das Bild jeder Seite. Schon eine andere Ziffer reicht, dann ist es keine Dublette. Gelöscht wird nichts von selbst, du entscheidest."],
-  ai: ["KI und Agenten", "Die KI wird von Papermind gefragt. Bei Agenten ist es umgekehrt: Sie fragen Papermind.", "Tokens sind kleine Textstücke, nach denen eine KI rechnet. Gezählt wird, was die unter Einstellungen → KI verbundene KI selbst meldet. Abgebrochene Anfragen fehlen, deshalb kann die Abrechnung eines Online-Anbieters etwas höher sein.", "Agenten rechnen mit ihrer eigenen KI. Deren Tokens erfährt Papermind nicht, deshalb siehst du hier ihre Anfragen. Auch ein getrennt eingerichteter KI-Dienst zählt nicht mit."],
+  sent: ["Anfragen gesendet", "Papermind fragt eine KI, zum Beispiel nach Titel, Absender und Zusammenfassung.", "Tokens sind kleine Textstücke, nach denen eine KI rechnet. Gezählt wird, was die unter Einstellungen → KI verbundene KI selbst meldet. Abgebrochene Anfragen fehlen, deshalb kann die Abrechnung eines Online-Anbieters etwas höher sein.", "Ein getrennt eingerichteter KI-Dienst zählt nicht mit."],
+  received: ["Anfragen erhalten", "Agenten fragen Papermind, zum Beispiel ein Chatprogramm, das in deinem Archiv sucht.", "Agenten rechnen mit ihrer eigenen KI. Deren Modell und Tokens übermitteln sie nicht. Deshalb siehst du hier, welcher Agent wann und wie oft gefragt hat."],
+  checks: ["Suchläufe", "Papermind durchsucht das Archiv nach Dubletten, fehlerhaften Dokumenten, verdrehten und leeren Seiten.", "Ein Suchlauf ändert nichts. Du siehst alle Funde und wählst aus, was korrigiert wird. Das Original bleibt immer, wie es ist."],
   work: ["Arbeitslisten", "Dokumente, bei denen noch etwas fehlt.", "Klicke auf eine Zeile, um sie zu sehen. Ein Dokument kann in mehreren Listen stehen."],
   arrivals: ["Eingänge", "So viele Dokumente kamen an jedem Tag dazu.", "Klicke auf einen Balken, um die Dokumente dieses Tages zu sehen."],
   load: ["Auslastung", "So stark ist der Server gerade beschäftigt.", "Kurze Spitzen sind normal, zum Beispiel beim Lesen neuer Scans. Der Speicherplatz sollte nie ganz voll sein."],
@@ -26,5 +28,5 @@ document.addEventListener("click", event => {
   show(title, text.map(part => "<p>" + esc(part) + "</p>").join(""));
 });
 document.addEventListener("DOMContentLoaded", () => {
-  for (const place of document.querySelectorAll("[data-tile]")) place.insertAdjacentHTML("beforeend", infoButton(place.dataset.tile));
+  for (const tile of document.querySelectorAll("#grid .tile")) tile.insertAdjacentHTML("beforeend", infoButton(tile.dataset.key));
 });

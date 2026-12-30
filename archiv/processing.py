@@ -8,7 +8,7 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-from . import kinds, stains, twins
+from . import edits, kinds, stains, twins
 from .contracts import BlankPages
 from .core import (
     BASIC,
@@ -25,7 +25,7 @@ from .core import (
 )
 from .isolation import read_file, sandbox
 from .pause import updating
-from .sheets import MONTHS, several_warning
+from .sheets import MONTHS, original_page, several_warning
 
 # A document that takes the whole service down must not do so after every restart.
 MAX_ATTEMPTS = 3
@@ -482,6 +482,8 @@ def process_one(archive):
         version = db.execute(
             "SELECT coalesce(max(version),0)+1 FROM pages WHERE doc=?", (doc,)
         ).fetchone()[0]
+        previous = edits.pages(db, doc, row["version"])
+        plan = edits.plan(db, doc)
         db.execute(
             "UPDATE jobs SET state='working',claimed=?,attempts=attempts+1 WHERE doc=?",
             (time.time(), doc),
@@ -498,6 +500,12 @@ def process_one(archive):
                 raise ValueError("Prüfsumme des Originals stimmt nicht.")
             review_note = ""
             ai_review = scanner and os.getenv("ARCHIV_BLANK_AI") == "1"
+            hidden = set(plan["hidden"])
+            if ai_review and (plan["turns"] or hidden):
+                # The AI has already judged the pages. Its answer stays, the owner's comes on top.
+                ai_review = False
+                plan["hidden"] = sorted(hidden | edits.missing(previous) - plan["known"])
+            edits.write(work, plan)
 
             def heartbeat():
                 with archive.connect(True) as conn:
@@ -515,7 +523,7 @@ def process_one(archive):
                 work, review_note = review(work, inputfile, heartbeat)
             removed = []
             note = work / "removed.json"
-            if scanner and note.exists() and (not ai_review or work.name == "filtered"):
+            if (scanner or hidden) and note.exists() and (not ai_review or work.name == "filtered"):
                 removed = json.loads(read_file(note, 1500))
                 if not isinstance(removed, list) or not all(
                     type(n) == int and 1 <= n <= 200 for n in removed
@@ -532,27 +540,23 @@ def process_one(archive):
             archive.progress.step("stains")
             stains.settle(pages, shown, heartbeat)
             warning = stains.summary(pages)
-            with archive.connect() as db:
-                # These pages have no text to lose, so any new attempt may replace them.
-                late = {
-                    r[0]
-                    for r in db.execute(
-                        """SELECT number FROM pages WHERE doc=? AND version=? AND (warning=?
-                        OR warning=? AND ?=(SELECT count(*) FROM pages WHERE doc=? AND version=?))""",
-                        (
-                            doc,
-                            row["version"],
-                            LATE,
-                            stains.NO_TEXT,
-                            len(pages),
-                            doc,
-                            row["version"],
-                        ),
-                    )
-                }
+            # These pages have no text to lose, so any new attempt may replace them.
+            late = {
+                original_page(p)
+                for p in previous
+                if p["warning"] == LATE
+                or (p["warning"] == stains.NO_TEXT and len(pages) == len(previous))
+                # After a correction of the owner, the page may read as badly as before.
+                or (p["warning"] and (hidden or plan["turns"]))
+                or (
+                    plan["turns"].get(str(original_page(p)))
+                    not in (None, edits.applied(p["source"]))
+                )
+            }
             # A page that probably lies sideways is a hint and no reason to refuse a new version.
             if row["version"] and any(
-                p["warning"] not in ("", "Seite vermutlich gedreht") and p["number"] not in late
+                p["warning"] not in ("", "Seite vermutlich gedreht")
+                and original_page(p) not in late
                 for p in pages
             ):
                 raise ValueError("Bisherige Fassung bleibt aktiv. " + warning)
@@ -598,6 +602,8 @@ def process_one(archive):
                     if current[0] == 1 and not current[1]:
                         update_meta(db, doc, info["meta"], "E-Mail", True)
                 finish(db, doc, version, pages, warning, found)
+                # The owner may have turned another page in the meantime.
+                edits.show(db, doc, version)
                 if review_note:
                     event(db, doc, "KI-Leerseitenprüfung", review_note)
                 if removed:
@@ -637,7 +643,7 @@ def resume_late(archive):
 
 def worker(archive, stop):
     # Imported here, because the module uses the rules of this one.
-    from . import refile
+    from . import checks, refile
 
     cleanup = 0
     try:
@@ -657,6 +663,7 @@ def worker(archive, stop):
                 or stains.check_next(archive)
                 or twins.check_next(archive)
                 or refile.check_next(archive)
+                or checks.check_next(archive)
             ):
                 stop.wait(0.8)
         except Exception:

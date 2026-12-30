@@ -4,6 +4,7 @@ const work = {
   read: {title: "Dokumente werden gelesen", short: "Liest Dokumente", later: n => plural(n, "Dokument", "Dokumente") + " lesen"},
   stains: {title: "Seiten ohne Text werden nachgeprüft", short: "Prüft Seiten nach", later: n => plural(n, "Dokument", "Dokumente") + " mit Seiten ohne Text nachprüfen"},
   twins: {title: "Dubletten werden gesucht", short: "Sucht Dubletten", later: n => plural(n, "Dokument", "Dokumente") + " auf Dubletten prüfen"},
+  checks: {title: "Suchlauf durch das Archiv", short: "Suchlauf läuft", later: n => "Suchlauf durch " + plural(n, "Dokument", "Dokumente")},
 };
 const steps = {
   prepare: "Datei wird vorbereitet",
@@ -12,6 +13,7 @@ const steps = {
   blank: "KI prüft auf leere Seiten",
   stains: "Seiten ohne Text werden angesehen",
   compare: "Vergleich mit dem Archiv",
+  check: "Seiten und Dateien werden geprüft",
   save: "Ergebnis wird gespeichert",
 };
 let progressTimer, progressRequest = 0, progressState = null;

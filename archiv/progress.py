@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from itertools import islice
 
-from . import stains, twins
+from . import checks, stains, twins
 from .isolation import page_count
 
 # In the order in which the worker takes them.
@@ -14,6 +14,7 @@ WAITING = {
     "read": "FROM jobs WHERE state IN ('queued','working')",
     "stains": stains.WAITING,
     "twins": twins.WAITING,
+    "checks": checks.WAITING,
 }
 # An estimate from fewer documents would jump up and down.
 ENOUGH = 3
