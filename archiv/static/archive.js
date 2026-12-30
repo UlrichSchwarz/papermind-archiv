@@ -43,6 +43,7 @@ let view = location.hash === "#galerie" ? "gallery" : location.hash === "#dashbo
   page = Number(initial?.[2]) || 1,
   offset = 0,
   activeFilter = null,
+  cause = "",
   catalog,
   doc,
   result,
@@ -259,6 +260,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
     for(const key of ["focus","imported_on"])if(activeFilter[key])params.set(key,activeFilter[key]);
   }
   params.set("view", view);
+  if (view === "inbox" && cause) params.set("cause", cause);
   params.set("offset", offset);
   const r = await api("/api/documents?" + params);
   if (n !== request) return;
@@ -271,7 +273,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
     return drawGallery(r);
   }
   const filtered = !!activeFilter || [...new FormData(form).values()].some(Boolean);
-  $("listTitle").textContent = filtered
+  $("listTitle").textContent = view === "inbox" && cause ? causeTexts[cause][0] : filtered
     ? "Suchergebnisse"
     : view === "inbox"
       ? "Zur Prüfung"
@@ -1476,7 +1478,7 @@ const updateReasons={
   "waiting-idle":"Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter."
 };
 const releaseNotes={
-  "0.35.0":"Du kannst jetzt ganze Ordner importieren: Papermind zeigt dir vorher alle Dateien, du wählst aus und vergleichst gleichnamige mit dem Archiv. Wie groß eine Datei sein darf, legst du unter Einstellungen → Dateigröße fest, bis 500 MB. Bei abgelehnten Scans steht jetzt, ob die Datei leer oder zu groß ist. Klare Fälle legt Papermind jetzt schon ab, während andere Dokumente noch auf die Texterkennung warten.",
+  "0.35.0":"Du kannst jetzt ganze Ordner importieren: Papermind zeigt dir vorher alle Dateien, du wählst aus und vergleichst gleichnamige mit dem Archiv. Wie groß eine Datei sein darf, legst du unter Einstellungen → Dateigröße fest, bis 500 MB. Bei abgelehnten Scans steht jetzt, ob die Datei leer oder zu groß ist. Klare Fälle legt Papermind jetzt schon ab, während andere Dokumente noch auf die Texterkennung warten. Im Eingang siehst du die übrigen Dokumente nach Grund, mit Anzahl und passender Korrektur.",
   "0.34.0":"Das Dashboard gehört jetzt dir: Mit „Anpassen“ verschiebst, entfernst und vergrößerst du Kacheln, größere zeigen mehr. Unter „Suchläufe“ findest und korrigierst du Dubletten, fehlerhafte Dokumente, verdrehte und leere Seiten. Drehungen bleiben dauerhaft gespeichert. Die KI sucht jetzt auch Absender, Datum, Nummer und Beträge, wenn sie fehlen. Alle Einstellungen und Ansichten kannst du sichern und wiederherstellen.",
   "0.33.0":"In den KI-Einstellungen kannst du erlauben, dass Papermind auch Dokumente ablegt, bei denen nur der Typ nicht im Text steht. Sie bekommen das Tag „Typ ungeprüft“, damit du sie später leicht findest. Dokumente mit einer Seite ohne lesbaren Text enden bei erneuter Erkennung nicht mehr mit einem Fehler.",
   "0.32.0":"Im Eingang kannst du die KI noch einmal fragen, wenn der bisherige Vorschlag von einer anderen KI stammt und nicht zum Text passte. Klare Fälle legt Papermind danach selbst ab. Außerdem zählen zusammengesetzte Wörter wie Mietvertrag jetzt als Beleg für den Dokumenttyp.",

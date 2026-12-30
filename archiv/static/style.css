@@ -1144,7 +1144,7 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 .kindList .entry span {min-width:0;overflow-wrap:anywhere}
 .kindList strong {color:var(--type)}
 #inboxTools {flex-wrap:wrap;padding:0 18px 12px}
-#inboxTools:not(:has(button:not([hidden]))) {display:none}
+#inboxTools[hidden],#inboxTools:not(:has(button:not([hidden]))) {display:none}
 #modalBody .fileChoice {flex-wrap:wrap;margin-top:16px}
 .kindFooter {display:flex;justify-content:flex-end}
 
@@ -1190,6 +1190,12 @@ aside .brand {grid-template-columns:30px minmax(0,auto)}
 #inboxWhy {padding:10px 16px;margin:16px 0;gap:12px;flex-wrap:wrap}
 #inboxWhy[hidden] {display:none}
 #inboxWhy p {flex:1 1 320px;margin:0;line-height:1.45}
+#causes {flex:1 1 320px;flex-wrap:wrap;gap:8px}
+#causes[hidden],#causeHelp[hidden],#inboxWhy p[hidden] {display:none}
+#causes button {min-height:36px;padding:5px 12px;font-size:14px}
+#causes button b {color:var(--amber);margin-left:4px}
+#causes button[aria-pressed=true] {border-color:var(--violet);background:#2c2742}
+#causeHelp {flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-top:10px;border-top:1px solid var(--stroke)}
 .whyDetails h3 {margin:18px 0 6px}
 .whyDetails ul {list-style:none;margin:0 0 8px;padding:0}
 .whyDetails li {display:flex;gap:14px;padding:8px 0;border-top:1px solid var(--stroke)}

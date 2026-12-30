@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import checks, edits, filters, intake, kinds, layout, refile, sheets, twins
+from . import causes, checks, edits, filters, intake, kinds, layout, refile, sheets, twins
 from .contracts import (
     ArchiveName,
     Document,
@@ -144,6 +144,7 @@ class Revisions(BaseModel):
 
 class AskAgain(BaseModel):
     origin: str = Field(min_length=1, max_length=1000)
+    cause: str = Field(default="", max_length=20)
 
 
 class KindForMany(BaseModel):
@@ -520,6 +521,15 @@ def explain_results(db, result):
     return result
 
 
+def cause_docs(db, cause):
+    """Counted anew each time. None means the whole inbox."""
+    if not cause:
+        return None
+    if cause not in causes.ORDER:
+        raise ValueError("Unbekannter Grund.")
+    return set(causes.groups(db, ai_reviews)[0].get(cause, ()))
+
+
 def inbox_reasons(db):
     """Why the inbox holds what it holds, counted by the reason each document shows first."""
     rows = db.execute("""SELECT d.id,d.state,d.party,d.day,d.kind,d.warning,j.state job,j.error
@@ -535,7 +545,10 @@ def inbox_reasons(db):
         """SELECT count(*),coalesce(sum(at>=datetime('now','-30 days')),0)
         FROM events WHERE action='KI-Ablage automatisch'"""
     ).fetchone()
+    groups, busy = causes.groups(db, ai_reviews)
     return {
+        "causes": [{"key": key, "count": len(docs)} for key, docs in groups.items()],
+        "busy": busy,
         "reasons": sorted(found.values(), key=lambda entry: -entry["count"]),
         "ai": bool(filed),
         "ai_recent": recent,
@@ -1006,6 +1019,7 @@ def make_app(archive=None, start=True):
         extension: str = "",
         after: str = "",
         before: str = "",
+        cause: str = "",
     ):
         if imported_on is not None and not 2 <= imported_on.year <= 9998:
             raise ValueError("Ungültiges Eingangsdatum.")
@@ -1024,6 +1038,7 @@ def make_app(archive=None, start=True):
                 after=after,
                 before=before,
                 focus=focus,
+                chosen=cause_docs(db, cause),
                 **(
                     filters.bounds("today", "imported", imported_on)
                     if imported_on
@@ -1228,21 +1243,22 @@ def make_app(archive=None, start=True):
         return {"ok": True}
 
     @app.post("/api/inbox/retry")
-    def retry_inbox():
+    def retry_inbox(cause: str = ""):
         with store.connect(True) as db:
-            return intake.repeat(db)
+            return intake.repeat(db, cause_docs(db, cause))
 
     @app.post("/api/inbox/ask")
     def ask_inbox(item: AskAgain):
         with store.connect(True) as db:
-            result = assistant.repeat(db, item.origin)
+            chosen = cause_docs(db, item.cause)
+            result = assistant.repeat(db, item.origin, chosen and sorted(chosen))
         assistant.changed()
         return result
 
     @app.get("/api/inbox/ready")
-    def ready_inbox():
+    def ready_inbox(cause: str = ""):
         with store.connect() as db:
-            return intake.ready(db)
+            return intake.ready(db, cause_docs(db, cause))
 
     @app.post("/api/inbox/file")
     def file_inbox(item: Revisions):

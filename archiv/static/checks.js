@@ -151,5 +151,13 @@ async function openChecks() {
   drawCheckDialog(r);
   checkTimer = setTimeout(() => loadChecks().catch(() => {}), 2000);
 }
+// From the inbox, where the kind of error is already known.
+async function findErrors(kind) {
+  checkChoice = {kinds: new Set([kind]), scope: "inbox"};
+  checkUnticked.clear();
+  await api("/api/checks", "POST", {kinds: [kind], scope: "inbox"});
+  await openChecks();
+  loadProgress();
+}
 const startChecks = () => openChecks().catch(error => notice(error.message, error.technical));
 $("checks").onclick = $("checksOpen").onclick = startChecks;

@@ -18,8 +18,8 @@ $("repeatInbox").onclick = async e => {
   }
 };
 
-$("askInbox").onclick = async e => {
-  const button = e.currentTarget, {count, model, place, origin} = catalog.ask;
+async function askAgain(button, count, why = "") {
+  const {model, place, origin} = catalog.ask;
   if (!mayLeave()) return;
   if (!confirm(plural(count, "Dokument", "Dokumente") + " noch einmal von der KI „" + model + "“ einordnen lassen?\n\n" +
     (place ? "Achtung: Die erkannten Texte verlassen dein Netzwerk und gehen an " + place + ". Das kann dort Geld kosten.\n\n" :
@@ -28,19 +28,20 @@ $("askInbox").onclick = async e => {
     "Dokumente, die du selbst bearbeitet hast, bleiben unverändert.")) return;
   button.disabled = true;
   try {
-    const result = await api("/api/inbox/ask", "POST", {origin});
+    const result = await api("/api/inbox/ask", "POST", {origin, cause: why});
     editing = false;
     await refresh();
     notice(plural(result.count, "Dokument wartet", "Dokumente warten") + " auf die KI. Das läuft im Hintergrund weiter.");
   } finally {
     button.disabled = false;
   }
-};
+}
+$("askInbox").onclick = e => askAgain(e.currentTarget, catalog.ask.count);
 
-$("fileInbox").onclick = async () => {
+async function fileAll(why = "") {
   if (!mayLeave()) return;
   editing = false;
-  const {items, left} = await api("/api/inbox/ready");
+  const {items, left} = await api("/api/inbox/ready?" + new URLSearchParams({cause: why}));
   if (!items.length) return notice("Im Eingang ist gerade nichts, das sich ablegen lässt.");
   const noted = items.filter(item => item.noted).length, plain = items.length - noted;
   show("Alle ohne Prüfung übernehmen",
@@ -66,4 +67,5 @@ $("fileInbox").onclick = async () => {
       buttons.forEach(b => b.disabled = false);
     }
   };
-};
+}
+$("fileInbox").onclick = () => fileAll();

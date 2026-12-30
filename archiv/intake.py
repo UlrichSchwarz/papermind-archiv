@@ -19,17 +19,20 @@ def select(db, condition, columns="d.id"):
     ).fetchall()
 
 
-def repeat(db):
-    docs = [r[0] for r in select(db, REPEATABLE)]
+def repeat(db, chosen=None):
+    docs = [r[0] for r in select(db, REPEATABLE) if chosen is None or r[0] in chosen]
     for doc in docs:
         db.execute("UPDATE jobs SET state='queued',error='',attempts=0 WHERE doc=?", (doc,))
         event(db, doc, REPEATED, "Ganzer Eingang", "Nutzer")
     return {"count": len(docs)}
 
 
-def ready(db):
+def ready(db, chosen=None):
     """The revisions make sure that only what was counted here is filed later."""
     rows = select(db, READY, "d.id,d.revision,d.warning!='' noted")
+    if chosen is not None:
+        rows = [r for r in rows if r["id"] in chosen]
+        return {"items": [dict(r) for r in rows], "left": len(chosen) - len(rows)}
     total = select(db, f"(d.state!='filed' OR j.state!='done') AND {HERE}", "count(*)")[0][0]
     return {"items": [dict(r) for r in rows], "left": total - len(rows)}
 

@@ -37,6 +37,16 @@ MAX_TITLE_TEXT = 60_000
 LATE = "Zeitlimit der Texterkennung erreicht"
 # Asking for a new recognition is no decision about the document.
 REPEATED = "Verarbeitung angefordert"
+# Whoever turns a page or leaves out a blank one has not decided about title, type or filing.
+NEUTRAL = (
+    REPEATED,
+    edits.TURNED,
+    edits.HIDDEN,
+    edits.RESTORED,
+    "Vorschau gedreht",
+    "Dublette · beide behalten",
+)
+DECISION = "actor='Nutzer' AND action NOT IN ({})".format(",".join(f"'{a}'" for a in NEUTRAL))
 
 
 ADDRESSEE = {"herr", "herrn", "frau", "familie", "eheleute", "herrn und frau", "an"}
@@ -924,13 +934,13 @@ def record_ai_filing(db, d, reason, unchecked=False):
         return
     if (
         db.execute(
-            """UPDATE documents SET state='filed',confirmed=1,revision=revision+1
+            f"""UPDATE documents SET state='filed',confirmed=1,revision=revision+1
         WHERE id=? AND revision=? AND legacy_id IS NULL AND state='inbox' AND warning='' AND note=''
         AND NOT EXISTS(SELECT 1 FROM trash WHERE doc=documents.id)
         AND NOT EXISTS(SELECT 1 FROM grants WHERE doc=documents.id)
-        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND actor='Nutzer' AND action!=?)
+        AND NOT EXISTS(SELECT 1 FROM events WHERE doc=documents.id AND {DECISION})
         AND EXISTS(SELECT 1 FROM jobs WHERE doc=documents.id AND state='done' AND error='')""",
-            (i, d["revision"], REPEATED),
+            (i, d["revision"]),
         ).rowcount
         != 1
     ):
