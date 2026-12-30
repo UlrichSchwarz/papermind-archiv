@@ -641,6 +641,13 @@ def resume_late(archive):
         )
 
 
+def work_once(archive, refile):
+    """What is clear is filed while other documents still wait for their text."""
+    read = process_one(archive)
+    compared = stains.check_next(archive) or twins.check_next(archive)
+    return refile.check_next(archive) or compared or read
+
+
 def worker(archive, stop):
     # Imported here, because the module uses the rules of this one.
     from . import checks, refile
@@ -658,13 +665,7 @@ def worker(archive, stop):
             if updating():
                 # The queue stays as it is and goes on after the update, whatever its outcome.
                 stop.wait(1)
-            elif not (
-                process_one(archive)
-                or stains.check_next(archive)
-                or twins.check_next(archive)
-                or refile.check_next(archive)
-                or checks.check_next(archive)
-            ):
+            elif not work_once(archive, refile) and not checks.check_next(archive):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")

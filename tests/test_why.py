@@ -2,6 +2,8 @@ from io import BytesIO
 
 from fastapi.testclient import TestClient
 
+from archiv import refile
+from archiv.core import event
 from archiv.web import make_app, set_password
 
 
@@ -39,3 +41,10 @@ def test_inbox_reasons(store):
                 )
         found = client.get("/api/inbox/reasons").json()
         assert (found["ai"], found["ai_recent"], found["rules"]) == (True, 1, 1)
+        assert found["strict"] == 0
+        with store.connect(True) as db:
+            event(db, docs[3], "KI-Prüfung erforderlich", "kind")
+        assert client.get("/api/inbox/reasons").json()["strict"] == 1
+        with store.connect(True) as db:
+            refile.tolerate(db, True)
+        assert client.get("/api/inbox/reasons").json()["strict"] == 0

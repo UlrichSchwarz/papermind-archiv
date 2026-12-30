@@ -14,6 +14,7 @@ from archiv.processing import (
     same_kind,
     suggestions,
     title_kind,
+    work_once,
 )
 
 PAYSLIP = """Abrechnung der Brutto/Netto-Bezüge für August 2024
@@ -235,3 +236,19 @@ def test_rules():
 )
 def test_compound_supports_the_type(kind, line, ok):
     assert kind_supported(norm(kind), norm(line + " Wohnung im ersten Stock"), False) is ok
+
+
+def test_clear_documents_do_not_wait_for_the_whole_inbox(store):
+    first = waiting(store)
+    others = [waiting(store, PAYSLIP + f"Beleg {n}") for n in range(3)]
+    with store.connect(True) as db:
+        intake.repeat(db)
+    for _ in range(3):
+        assert work_once(store, refile)
+    assert store.detail(first)["state"] == "filed"
+    assert store.detail(others[-1])["job"] == "queued"
+    # Without the search for duplicates, nothing is filed.
+    with store.connect(True) as db:
+        db.execute("UPDATE jobs SET state='done'")
+        db.execute("DELETE FROM twin_checks")
+    assert not refile.check_next(store)

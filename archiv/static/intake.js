@@ -4,7 +4,9 @@ $("repeatInbox").onclick = async e => {
   const button = e.currentTarget;
   if (!mayLeave()) return;
   if (!confirm("Erkennung für " + plural(catalog.repeatable, "Dokument", "Dokumente") +
-    " im Eingang wiederholen? Das kann eine Weile dauern. Was du selbst eingetragen hast, bleibt erhalten.")) return;
+    " im Eingang wiederholen?\n\nPapermind liest dabei nur den Text neu. Der Vorschlag der KI bleibt. " +
+    "Das hilft bei schlecht erkanntem Text, aber selten bei einem unklaren Dokumenttyp.\n\n" +
+    "Das kann mehrere Stunden dauern. Was du selbst eingetragen hast, bleibt erhalten.")) return;
   button.disabled = true;
   try {
     const {count} = await api("/api/inbox/retry", "POST");

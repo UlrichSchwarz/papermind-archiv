@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import checks, edits, filters, intake, kinds, layout, sheets, twins
+from . import checks, edits, filters, intake, kinds, layout, refile, sheets, twins
 from .contracts import (
     ArchiveName,
     Document,
@@ -539,6 +539,8 @@ def inbox_reasons(db):
         "reasons": sorted(found.values(), key=lambda entry: -entry["count"]),
         "ai": bool(filed),
         "ai_recent": recent,
+        # A setting could file most of these.
+        "strict": 0 if refile.tolerant(db) else sum(reason == "kind" for reason in ai.values()),
         "rules": db.execute("SELECT count(*) FROM rules WHERE active=1 AND auto=1").fetchone()[0],
     }
 

@@ -36,6 +36,8 @@ AND j.state='done' AND j.error='' AND d.id NOT IN (SELECT doc FROM trash)
 AND NOT EXISTS (SELECT 1 FROM grants WHERE doc=d.id)
 AND EXISTS (SELECT 1 FROM events WHERE doc=d.id AND action={AI})
 AND NOT EXISTS (SELECT 1 FROM events WHERE doc=d.id AND actor='Nutzer' AND action!='{REPEATED}')
+AND EXISTS (SELECT 1 FROM twin_checks t
+    WHERE t.doc=d.id AND t.version=d.version AND t.method={twins.METHOD})
 AND (c.doc IS NULL OR c.version!=d.version OR c.method!={METHOD})"""
 
 

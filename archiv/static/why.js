@@ -11,7 +11,7 @@ async function inboxWhy(c) {
     $("inboxWhy").hidden = true;
     return;
   }
-  const {reasons, ai, ai_recent, rules} = await api("/api/inbox/reasons");
+  const {reasons, ai, ai_recent, rules, strict} = await api("/api/inbox/reasons");
   if (view !== "inbox") return;
   if (c.problems.length) reasons.push({
     title: "Scan nicht übernommen", count: c.problems.length,
@@ -27,6 +27,9 @@ async function inboxWhy(c) {
         esc(r.title) + "</strong><small>" + esc(r.why + " " + r.step) + "</small></div></li>").join("") + "</ul>" +
         '<p class="muted">Hat ein Dokument mehrere Gründe, zählt der erste.</p>'
       : "<p>Im Moment wartet nichts.</p>") +
+    (strict ? '<div class="rulePreview"><p>Bei ' + plural(strict, "Dokument", "Dokumenten") + " steht der Typ nicht eindeutig im Text. " +
+      "Du kannst erlauben, dass Papermind solche Dokumente trotzdem ablegt, wenn alles andere passt. Sie bekommen das Tag „Typ ungeprüft“.</p>" +
+      '<button type="button" id="whyKind">Einstellung öffnen</button></div>' : "") +
     "<h3>Was Papermind selbst ablegt</h3>" +
     "<p><strong>KI:</strong> " + (ai
       ? "Sie legt ein Dokument ab, wenn ihr Vorschlag zum erkannten Text passt und es keine Warnung gibt. In den letzten 30 Tagen waren das " +
@@ -37,6 +40,7 @@ async function inboxWhy(c) {
       : "Bisher legt keine Regel ohne Rückfrage ab. Das geht") +
     ", wenn Absender, Typ und Datum erkannt sind und es keine Warnung gibt.</p>" +
     '<button type="button" id="whyRules">Ablageregeln öffnen</button></div>');
+    if (strict) $("whyKind").onclick = () => { if (mayLeave()) location.href = "/portal#localAI"; };
     $("whyRules").onclick = () => { if (mayLeave()) openSettings("ruleConfig"); };
   };
   $("inboxWhy").hidden = false;
