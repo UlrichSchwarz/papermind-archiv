@@ -44,11 +44,11 @@ function digestProgress(progress, place) {
 const digestNoAI = () => '<div class="helpBox"><strong>' + tr("Es ist keine KI eingeschaltet") + "</strong><p>" +
   tr("Verbinde zuerst deine KI, zum Beispiel Ollama oder LM Studio.") + '</p><p><a class="button" href="/portal#localAI">' + tr("Einstellung öffnen") + "</a></p></div>";
 // One place for the errors of all buttons in this window.
-function digestOn(id, act) {
-  const button = $(id);
+function digestOn(id, act, box = document, fail = notice) {
+  const button = box.querySelector("#" + id);
   if (button) button.onclick = async () => {
     button.disabled = true;
-    try { await act(); } catch (error) { notice(error.message, error.technical); }
+    try { await act(); } catch (error) { fail(error.message, error.technical); }
     button.disabled = false;
   };
 }
@@ -64,10 +64,11 @@ async function loadDigest(doc) {
   drawDigest(d);
   if (d.state === "waiting") digestLater(() => loadDigest(doc), true);
 }
-function drawDigest(d) {
+// The gallery shows the same beside the page, without the ways to other windows.
+function drawDigest(d, beside = null) {
   const waiting = d.state === "waiting";
   const html = (d.ready ? "" : digestNoAI()) +
-    (waiting && d.ready ? '<div class="digestWait" role="status">' + digestProgress(d.progress, d.place) + "<small>" + tr("Du kannst das Fenster schließen. Die Zusammenfassung wird trotzdem fertig.") + "</small></div>" : "") +
+    (waiting && d.ready ? '<div class="digestWait" role="status">' + digestProgress(d.progress, d.place) + "<small>" + (beside ? tr("Du kannst weiterblättern. Die Zusammenfassung wird trotzdem fertig.") : tr("Du kannst das Fenster schließen. Die Zusammenfassung wird trotzdem fertig.")) + "</small></div>" : "") +
     (d.state === "error" ? '<p class="warning">' + esc(said(d.error)) + "</p>" : "") +
     (d.body
       ? (d.old ? '<p class="warning">' + tr("Der Text des Dokuments wurde seitdem neu gelesen. Lass die Zusammenfassung neu schreiben.") + "</p>" : "") +
@@ -79,29 +80,29 @@ function drawDigest(d) {
     (waiting ? '<button type="button" id="digestStop">' + tr("Abbrechen") + "</button>"
       : (d.ready ? '<button type="button" id="digestStart"' + (d.body ? "" : ' class="primary"') + ">" + (d.body ? tr("Neu schreiben") : tr("Zusammenfassen")) + "</button>" : "") +
         (d.body ? '<a class="button" download href="' + digestUrl(d.doc) + '.md">' + tr("Als MD-Datei speichern") + '</a><button type="button" id="digestDrop">' + tr("Löschen") + "</button>" : "")) +
-    '<button type="button" id="digestDoc">' + tr("Dokument öffnen") + '</button><button type="button" class="link" id="digestTemplate">' + tr("Vorlage anpassen") + '</button><button type="button" class="link" id="digestAll">' + tr("Alle Zusammenfassungen") + "</button></div>";
-  const box = $("digestOne");
+    (beside ? "" : '<button type="button" id="digestDoc">' + tr("Dokument öffnen") + '</button><button type="button" class="link" id="digestTemplate">' + tr("Vorlage anpassen") + '</button><button type="button" class="link" id="digestAll">' + tr("Alle Zusammenfassungen") + "</button>") + "</div>";
+  const box = beside?.box || $("digestOne");
+  const again = beside?.again || (() => loadDigest(d.doc)), gone = beside?.again || openDigests;
+  const on = (id, act) => digestOn(id, act, box, beside?.fail);
   // Only a change is drawn, so that focus and selection stay.
   if (box.shown === html) return;
   box.innerHTML = box.shown = html;
-  digestOn("digestStart", () => startDigest(d.doc));
-  digestOn("digestStop", async () => {
-    await api(digestUrl(d.doc) + "?stop=true", "DELETE");
-    if (d.body) await loadDigest(d.doc);
-    else await openDigests();
+  on("digestStart", async () => {
+    await api(digestUrl(d.doc), "POST");
+    await again();
   });
-  digestOn("digestDrop", async () => {
+  on("digestStop", async () => {
+    await api(digestUrl(d.doc) + "?stop=true", "DELETE");
+    await (d.body ? again : gone)();
+  });
+  on("digestDrop", async () => {
     if (!await ask(tr("Diese Zusammenfassung löschen?"), tr("Das Dokument selbst bleibt unverändert."), tr("Löschen"), true)) return;
     await api(digestUrl(d.doc), "DELETE");
-    await openDigests();
+    await gone();
   });
-  digestOn("digestDoc", async () => { if (await mayLeave()) await goToDoc(d.doc); });
-  digestOn("digestTemplate", () => openTemplate(d.doc));
-  digestOn("digestAll", openDigests);
-}
-async function startDigest(doc) {
-  await api(digestUrl(doc), "POST");
-  await loadDigest(doc);
+  on("digestDoc", async () => { if (await mayLeave()) await goToDoc(d.doc); });
+  on("digestTemplate", () => openTemplate(d.doc));
+  on("digestAll", openDigests);
 }
 async function openDigest(doc, start = false) {
   let d = await api(digestUrl(doc));

@@ -13,16 +13,27 @@
   </header>
   <div id="viewerBody">
     <div id="canvas"><img id="largePreview" alt="Dokumentseite"><p id="noImage" hidden>Keine Vorschau verfügbar</p></div>
-    <form id="galleryEdit">
+    <div id="gallerySide">
       <strong id="galleryInfo"></strong>
-      <label>Titel<textarea id="galleryTitle" maxlength="400" rows="3" required></textarea></label>
-      <label>Tags hinzufügen<input id="galleryTag" list="tags" placeholder="Tag wählen oder eingeben"></label>
-      <button id="addTag" type="button">+ Tag hinzufügen</button>
-      <div id="galleryTags" class="tags"></div>
-      <button class="primary" id="saveGallery">Speichern</button>
-      <small role="status" id="galleryMessage"></small>
-      <a id="galleryOriginal" download>Original herunterladen</a>
-    </form>
+      <div id="galleryTabs" role="group" aria-label="Angaben">
+        <button type="button" data-tab="meta" aria-pressed="true">Metadaten</button>
+        <button type="button" data-tab="digest" aria-pressed="false">Zusammenfassung</button>
+        <button type="button" data-tab="text" aria-pressed="false">Text</button>
+        <button type="button" data-tab="history" aria-pressed="false">Verlauf</button>
+      </div>
+      <form id="galleryEdit">
+        <label>Titel<textarea id="galleryTitle" maxlength="400" rows="3" required></textarea></label>
+        <label>Tags hinzufügen<input id="galleryTag" list="tags" placeholder="Tag wählen oder eingeben"></label>
+        <button id="addTag" type="button">+ Tag hinzufügen</button>
+        <div id="galleryTags" class="tags"></div>
+        <button class="primary" id="saveGallery">Speichern</button>
+        <small role="status" id="galleryMessage"></small>
+        <dl id="galleryFacts"></dl>
+        <button id="galleryAll" type="button">Alle Angaben bearbeiten</button>
+        <a id="galleryOriginal" download>Original herunterladen</a>
+      </form>
+      <div id="galleryMore" hidden></div>
+    </div>
   </div>
   <footer class="row">
     <div class="inline">

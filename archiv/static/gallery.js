@@ -174,7 +174,7 @@ async function galleryBatch(delta) {
 $("galleryPrev").onclick = () => galleryBatch(-1);
 $("galleryNext").onclick = () => galleryBatch(1);
 
-const viewer = $("viewer"), editor = $("galleryEdit"), picture = $("largePreview");
+const viewer = $("viewer"), side = $("gallerySide"), editor = $("galleryEdit"), picture = $("largePreview");
 let entry, indexInGrid, sheet, assigned, pending = false, dirty = false, changed = false;
 const viewport = $("canvas");
 let zoom = 1, pageWidth = false;
@@ -235,8 +235,89 @@ function showSheet(number) {
   $("more").disabled = picture.hidden;
 }
 picture.onerror = () => { picture.hidden = true; $("noImage").hidden = false; };
-$("galleryBackPage").onclick = () => showSheet(sheet-1);
-$("forwardPage").onclick = () => showSheet(sheet+1);
+function turnSheet(step) {
+  showSheet(sheet+step);
+  if (tab === "text") drawTab();
+}
+$("galleryBackPage").onclick = () => turnSheet(-1);
+$("forwardPage").onclick = () => turnSheet(1);
+
+// The tab stays chosen from one document to the next.
+let tab = "meta", tabDraw = 0;
+const more = $("galleryMore");
+function drawTab() {
+  const n = ++tabDraw, id = entry.id;
+  // An answer that comes late must not appear beside another document.
+  const stale = () => n !== tabDraw || !viewer.open || entry.id !== id;
+  for (const button of $("galleryTabs").children) button.setAttribute("aria-pressed", button.dataset.tab === tab);
+  editor.hidden = tab !== "meta";
+  more.hidden = tab === "meta";
+  more.classList.toggle("docInfo", tab === "history");
+  more.replaceChildren();
+  side.scrollTop = 0;
+  if (tab === "history") {
+    more.innerHTML = docDates(entry.dates) + "<h3>" + tr("Verlauf") + '</h3><div role="status"></div>';
+    loadEvents(id, more.lastElementChild);
+  }
+  if (tab === "text") drawText(id, stale);
+  if (tab === "digest") drawSummary(id, stale);
+}
+async function drawText(id, stale) {
+  let text = "", failed = "";
+  if (entry.pages.length) {
+    try { text = (await api(base(id)+"/pages/"+sheet)).text.trim(); } catch (error) { failed = error.message; }
+  }
+  if (stale()) return;
+  const title = document.createElement("h3"), body = document.createElement(text ? "pre" : "p");
+  title.textContent = tr("Seite {0}", sheet);
+  body.className = text ? "fulltext" : "muted";
+  body.textContent = text || failed || tr("Keine Textstelle erkannt.");
+  more.append(title, body);
+}
+function drawSummary(id, stale) {
+  if (entry.summary) more.innerHTML = '<div class="photoCaption"><small>' + tr("Kurzfassung") + " · " + esc(said(entry.summary_source)) + "</small>" + esc(entry.summary) + "</div>";
+  const box = document.createElement("div"), message = document.createElement("small");
+  message.setAttribute("role","status");
+  more.append(box, message);
+  const fail = (text, technical) => describe(message, text, technical);
+  const again = async () => {
+    const d = await api(digestUrl(id));
+    if (stale()) return;
+    message.textContent = "";
+    drawDigest(d, {box, again, fail});
+    // The pressed button is gone now. The arrow keys need a focus inside this window.
+    if (document.activeElement === document.body) $("galleryTabs").querySelector("[aria-pressed=true]").focus({preventScroll:true});
+    if (d.state === "waiting") digestLater(async () => { if (!stale()) await again(); }, true);
+  };
+  again().catch(error => { if (!stale()) fail(error.message, error.technical); });
+}
+for (const button of $("galleryTabs").children) button.onclick = () => {
+  tab = button.dataset.tab;
+  drawTab();
+};
+function drawFacts() {
+  const row = (label, value) => value ? "<div><dt>" + label + "</dt><dd>" + esc(value) + "</dd></div>" : "";
+  $("galleryFacts").innerHTML =
+    row(names.party, entry.party || tr("Nicht erkannt")) +
+    row(names.kind, entry.kind || tr("Nicht erkannt")) +
+    row(names.day, entry.day ? fmt(entry.day) : tr("Nicht erkannt")) +
+    row(names.reference, entry.reference) +
+    row(names.amount, [entry.amount, entry.amount && entry.currency].filter(Boolean).join(" ")) +
+    row(names.due, entry.due && fmt(entry.due)) +
+    row(tr("Status"), entry.state === "filed" ? tr("Abgelegt") : tr("Im Eingang")) +
+    row(tr("Datei"), entry.name);
+}
+$("galleryAll").onclick = async () => {
+  if (!await canLeave()) return;
+  const id = entry.id, number = sheet;
+  // The list is loaded again anyway.
+  changed = false;
+  viewer.close();
+  await goToDoc(id, number);
+  if (doc?.id !== id || doc.job !== "done") return;
+  editing = true;
+  await openDoc(id, number);
+};
 function markDirty() {
   dirty = true;
   $("galleryMessage").textContent = "";
@@ -273,6 +354,7 @@ function fillEditor() {
   $("galleryTitle").value = entry.title;
   $("galleryTag").value = "";
   assigned = new Set(entry.tags);
+  drawFacts();
   renderTags();
   dirty = false;
   const blocked = ["working","queued","quarantine"].includes(entry.job);
@@ -303,6 +385,7 @@ async function inspectCard(i) {
     fillEditor();
     showSheet(1);
     if (!viewer.open) viewer.showModal();
+    drawTab();
   } catch (error) {
     if (viewer.open) describe($("galleryMessage"), error.message, error.technical);
     else notice(error.message, error.technical);
@@ -331,16 +414,16 @@ editor.onsubmit = async e => {
   }
 };
 $("toggleMeta").onclick = () => {
-  editor.hidden = !editor.hidden;
-  $("toggleMeta").setAttribute("aria-expanded", !editor.hidden);
+  side.hidden = !side.hidden;
+  $("toggleMeta").setAttribute("aria-expanded", !side.hidden);
 };
-let restoreEditor = false;
+let restoreSide = false;
 function focusImage(enabled) {
   if (enabled === viewer.classList.contains("focused")) return;
-  if (enabled) restoreEditor = !editor.hidden;
-  editor.hidden = enabled || !restoreEditor;
+  if (enabled) restoreSide = !side.hidden;
+  side.hidden = enabled || !restoreSide;
   $("toggleMeta").hidden = enabled;
-  $("toggleMeta").setAttribute("aria-expanded", !editor.hidden);
+  $("toggleMeta").setAttribute("aria-expanded", !side.hidden);
   viewer.classList.toggle("focused",enabled);
   $("fullScreen").textContent = enabled ? tr("Zurück") : tr("Dokument-Vollbild");
   $("fullScreen").setAttribute("aria-pressed",enabled);
@@ -368,6 +451,6 @@ viewer.oncancel = e => {
 viewer.onclose = async () => {
   dirty = false;
   focusImage(false);
-  if (editor.hidden) $("toggleMeta").click();
+  if (side.hidden) $("toggleMeta").click();
   if (changed) { changed=false; await refresh(); }
 };
