@@ -42,6 +42,7 @@ SILENT = (
     "Dublette · beide behalten",
     "Dokumentrecht geändert",
     "Workflow · Leserecht vergeben",
+    "Komplettscan ohne Ergebnis",
 )
 
 
@@ -86,16 +87,22 @@ def state(db, doc):
     return found
 
 
-def note(db, doc, event, before):
-    """Keep what the event has changed since state() was called."""
-    after = state(db, doc)
-    changed = [
+def compare(before, after):
+    return [
         {"field": key}
         if key in ("summary", "description")
         else {"field": key, "old": before[key][:LONG], "new": after[key][:LONG]}
         for key in after
         if before[key] != after[key]
     ]
+
+
+def note(db, doc, event, before):
+    """Keep what the event has changed since state() was called."""
+    keep(db, event, compare(before, state(db, doc)))
+
+
+def keep(db, event, changed):
     if changed:
         db.execute(
             "INSERT INTO event_changes VALUES (?,?)",

@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from . import checks, filters, i18n, layout, local_ai, refile, summaries
+from . import checks, filters, fullscan, i18n, layout, local_ai, refile, summaries
 from .checks import Run
 from .contracts import ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event, label, norm
@@ -65,6 +65,8 @@ class Copy(BaseModel, extra="forbid"):
     ai_time: LocalAI
     any_kind: bool
     checks: Run | None = None
+    # Missing in copies from before 0.44.
+    scan_service: fullscan.Background | None = None
 
 
 class Name(BaseModel, extra="forbid", str_strip_whitespace=True):
@@ -106,6 +108,8 @@ def collect(db):
         ai_time=LocalAI.load(db),
         any_kind=refile.tolerant(db),
         checks=Run(kinds=run["kinds"], scope=run["scope"]) if run["kinds"] else None,
+        # The agreement to an online AI is given anew.
+        scan_service=fullscan.Background.load(db).model_copy(update={"agreed": ""}),
     )
 
 
@@ -210,6 +214,13 @@ def restore(db, copy, name):
     run = checks.load(db)
     if copy.checks and run["state"] != "running":
         checks.store_run(db, run | copy.checks.model_dump())
+    if copy.scan_service:
+        agreed = fullscan.Background.load(db).agreed
+        put(
+            db,
+            fullscan.SERVICE,
+            copy.scan_service.model_copy(update={"agreed": agreed}).model_dump_json(),
+        )
     db.execute("UPDATE labels SET favorite=0 WHERE category='tag'")
     for tag in copy.favorites:
         label(db, "tag", tag)

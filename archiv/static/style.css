@@ -1504,3 +1504,9 @@ button.tileLine:hover {color:var(--cyan)}
 .docInfo li:last-child {border-bottom:0}
 .docInfo li small {color:var(--muted)}
 .docInfo li span {font-size:14px;color:var(--muted)}
+.scanWhere {display:flex;gap:12px;flex-wrap:wrap}
+.scanWhere select {width:auto;max-width:100%}
+#scanRun {margin:14px 0}
+#scanRun small {display:block}
+#scanRun progress {display:block;width:100%;height:8px;margin:8px 0;accent-color:var(--violet)}
+.scanCounts {display:flex;flex-wrap:wrap;gap:6px 20px;margin:12px 0}

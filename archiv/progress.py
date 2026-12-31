@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from itertools import islice
 
-from . import checks, stains, twins
+from . import checks, fullscan, stains, twins
 from .isolation import page_count
 
 # In the order in which the worker takes them.
@@ -46,6 +46,8 @@ class Progress:
         self.now = None
         # Per kind of work: documents done and the start, until nothing of it is left.
         self.runs = {}
+        # The full scan, the documents done and the time when it was first seen.
+        self.scanned = None
 
     @contextmanager
     def document(self, kind, doc, step):
@@ -64,9 +66,40 @@ class Progress:
     def rest(self, kind):
         self.runs.pop(kind, None)
 
-    def report(self, db):
+    def scan(self, db, pace):
+        """The full scan runs beside the other work and takes much longer."""
+        run = fullscan.live(db, pace)
+        done, clock = run["total"] - run["left"], time.monotonic()
+        if not self.scanned or self.scanned[0] != run["started"]:
+            self.scanned = run["started"], done, clock
+        fresh = done - self.scanned[1]
+        now = fullscan.current(db, pace)
+        return {
+            "kind": "service" if run["auto"] else "scan",
+            "done": done,
+            "total": run["total"],
+            "remaining": round((clock - self.scanned[2]) / fresh * run["left"])
+            if fresh >= ENOUGH and not run["auto"]
+            else None,
+            "later": {},
+            "current": now and now | {"page": 0, "pages": 0},
+        }
+
+    def report(self, db, pace=None):
         now = self.now
         left = {k: db.execute(f"SELECT count(*) {sql}").fetchone()[0] for k, sql in WAITING.items()}
+        # One document at a time is read again for the scan.
+        own = db.execute(
+            """SELECT count(*) FROM scan_docs s JOIN jobs j ON j.doc=s.doc
+            WHERE s.queued!='' AND j.state IN ('queued','working')"""
+        ).fetchone()[0]
+        if (
+            pace
+            and fullscan.load(db)["state"] == "running"
+            and left["read"] <= own
+            and not left["checks"]
+        ):
+            return self.scan(db, pace)
         kind = now["kind"] if now else next((k for k, n in left.items() if n), None)
         if not kind:
             return {"kind": None}

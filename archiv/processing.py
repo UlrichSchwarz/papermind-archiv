@@ -831,7 +831,7 @@ def work_once(archive, refile):
 
 def worker(archive, stop):
     # Imported here, because the module uses the rules of this one.
-    from . import checks, refile
+    from . import checks, fullscan, refile
 
     cleanup = 0
     try:
@@ -850,6 +850,8 @@ def worker(archive, stop):
                 work_once(archive, refile)
                 or checks.check_next(archive)
                 or history.check_next(archive)
+                or fullscan.read_step(archive)
+                or fullscan.service_step(archive)
             ):
                 stop.wait(0.8)
         except Exception:

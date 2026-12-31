@@ -183,10 +183,11 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import checks, copies, edits, history, i18n, summaries, usage
+        from . import checks, copies, edits, fullscan, history, i18n, summaries, usage
         from .progress import Progress
 
         self.progress = Progress()
+        self.pace = fullscan.Pace()
         for folder in ("originale", "ableitungen", "tmp"):
             (self.home / folder).mkdir(mode=0o700, exist_ok=True)
         with self.connect() as db:
@@ -229,6 +230,8 @@ class Archive:
             db.execute(summaries.TABLE)
             db.execute(history.TABLE)
             db.execute(history.CHANGES)
+            db.execute(fullscan.TABLE)
+            db.execute(fullscan.MARKS)
             edits.adopt(db)
             # Documents for which the owner wants a second opinion of the AI.
             db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")

@@ -616,6 +616,8 @@ class Assistant:
         self.single = threading.Lock()
         # The owner is waiting for a summary. summaries.py puts its work here.
         self.first = lambda: False
+        # The documents that are already in the archive. fullscan.py puts its work here.
+        self.last = lambda: False
 
     def report(self):
         return {"error": self.error, "answered": int(self.answered)}
@@ -786,7 +788,7 @@ class Assistant:
         while not stop.is_set():
             wait = POLL
             try:
-                if not updating() and (self.first() or self.step()):
+                if not updating() and (self.first() or self.step() or self.last()):
                     wait = 0
             except Unavailable as e:
                 self.error = str(e)

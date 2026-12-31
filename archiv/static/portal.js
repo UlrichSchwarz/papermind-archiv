@@ -946,6 +946,44 @@ if(sizeForm)handle(sizeForm,"submit",async()=>{
     byId("sizeStatus").textContent=tr("Gespeichert.");
   }finally{button.disabled=false}
 });
+const serviceForm=byId("serviceForm");
+let scanService=null;
+function showService(){
+  const {share,active}=serviceForm.elements,value=Number(share.value),ai=scanService.ai;
+  const kinds=[...serviceForm.querySelectorAll("[name=kinds]:checked")].map(b=>b.value);
+  byId("serviceValue").textContent=value+" %";
+  share.setAttribute("aria-valuetext",value+" %");
+  byId("serviceHint").textContent=value===100?tr("Der Dienst arbeitet ohne Pause, bis alles erledigt ist."):
+    tr("Nach 10 Minuten Arbeit pausiert der Dienst etwa {0} Minuten.",Math.round(10*(100/value-1)));
+  byId("serviceOnline").hidden=!ai.place||!active.checked||!kinds.some(k=>k!=="ocr");
+  byId("serviceOnlineText").textContent=tr("Der Dienst schickt nach und nach den Text aller Dokumente an {0}. Jede Anfrage kann beim Anbieter Geld kosten.",ai.place);
+}
+function drawService(data,message=""){
+  scanService=data;
+  const {active,share,agreed}=serviceForm.elements,s=data.service;
+  active.checked=s.active;
+  share.value=s.share;
+  agreed.checked=s.agreed&&!!data.ai.place;
+  for(const box of serviceForm.querySelectorAll("[name=kinds]"))box.checked=s.kinds.includes(box.value);
+  showService();
+  const paused=s.active&&data.ai.place&&!s.agreed;
+  byId("serviceStatus").textContent=[message,!s.active?"":paused?tr("Die Online-KI wurde geändert. Stimme noch einmal zu, damit der Dienst sie verwendet."):
+    data.auto&&data.state==="running"?tr("Der Dienst arbeitet: {0} von {1} Dokumenten fertig.",data.total-data.left,data.total):
+    data.state==="running"||data.state==="paused"?tr("Der Dienst wartet, bis dein Komplettscan beendet ist."):tr("Der Dienst ist eingeschaltet und sieht jede Minute nach, ob etwas zu tun ist.")].filter(Boolean).join(" ");
+}
+if(serviceForm){
+  serviceForm.oninput=showService;
+  handle(serviceForm,"submit",async()=>{
+    const button=serviceForm.querySelector("footer button"),{active,share,agreed}=serviceForm.elements;
+    button.disabled=true;
+    byId("serviceStatus").textContent="";
+    try{
+      drawService(await api("/portal/scan-service","PUT",{active:active.checked,share:Number(share.value),
+        kinds:[...serviceForm.querySelectorAll("[name=kinds]:checked")].map(b=>b.value),
+        agreed:agreed.checked?scanService.ai.origin:""}),tr("Gespeichert."));
+    }finally{button.disabled=false}
+  });
+}
 const copyForm=byId("copyForm");
 let tiles=null;
 async function saveTiles(chosen){
@@ -1034,7 +1072,7 @@ if(copyForm){
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",lookForm&&"lookView",nameForm&&"nameView",languageForm&&"languageView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",lookForm&&"lookView",nameForm&&"nameView",languageForm&&"languageView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView",serviceForm&&"serviceView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -1050,6 +1088,12 @@ async function navigate(){
   if(target==="agents")await loadAgents();
   else clearKey();
   if(target==="localAI")await Promise.all([loadAI(),loadAIService()]);
+  if(target==="serviceView"){
+    // Shown with the stored values only, so that no early click is lost.
+    serviceForm.hidden=true;
+    drawService(await api("/portal/scan-service"));
+    serviceForm.hidden=false;
+  }
   if(target==="mail")await listMail();
   if(target==="dashboardView")await loadTiles();
   if(target==="copiesView")await loadCopies();

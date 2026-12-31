@@ -30,6 +30,7 @@ from . import (
     checks,
     edits,
     filters,
+    fullscan,
     history,
     i18n,
     intake,
@@ -168,6 +169,10 @@ class Revisions(BaseModel):
 class AskAgain(BaseModel):
     origin: str = Field(min_length=1, max_length=1000)
     cause: str = Field(default="", max_length=20)
+
+
+class ScanChange(BaseModel):
+    origin: str = Field(default="", max_length=1000)
 
 
 class KindForMany(BaseModel):
@@ -589,6 +594,7 @@ def make_app(archive=None, start=True):
     inbox = Inbox(store)
     assistant = Assistant(store)
     writer = summaries.Writer(store, assistant)
+    fullscan.Scan(store, assistant, writer)
     sessions = {}
     cookie = "archiv_" + digest(str(store.home))[:12]
     account = os.getenv("ARCHIV_USERNAME", "archiv").strip() or "archiv"
@@ -944,7 +950,7 @@ def make_app(archive=None, start=True):
     @app.get("/api/progress")
     def progress():
         with store.connect() as db:
-            report = store.progress.report(db)
+            report = store.progress.report(db, store.pace)
         return report | {"paused": True} if updating() else report
 
     @app.get("/api/integrity")
@@ -1222,6 +1228,39 @@ def make_app(archive=None, start=True):
         with store.connect(True) as db:
             checks.unignore(db)
         return {"ok": True}
+
+    @app.get("/api/scan")
+    def scan_report():
+        with store.connect() as db:
+            return fullscan.report(db, store.pace)
+
+    @app.post("/api/scan/count")
+    def scan_count(item: fullscan.Wish):
+        with store.connect() as db:
+            return fullscan.count(db, item)
+
+    @app.post("/api/scan")
+    def scan_start(item: fullscan.Wish):
+        with store.connect(True) as db:
+            fullscan.start(db, item)
+        assistant.changed()
+        return scan_report()
+
+    @app.post("/api/scan/{action}")
+    def scan_change(action: Literal["pause", "resume"], item: ScanChange):
+        with store.connect(True) as db:
+            if action == "pause":
+                fullscan.pause(db)
+            else:
+                fullscan.resume(db, item.origin)
+        assistant.changed()
+        return scan_report()
+
+    @app.delete("/api/scan")
+    def scan_stop():
+        with store.connect(True) as db:
+            fullscan.stop(db)
+        return scan_report()
 
     @app.post("/api/documents/{doc}/ask")
     def ask_document(doc: int):

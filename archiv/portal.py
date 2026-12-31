@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import copies, i18n, local_ai, look, mail, refile, scanner, twins
+from . import copies, fullscan, i18n, local_ai, look, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event
 from .look import Look
@@ -440,6 +440,20 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 event(db, None, "Größenlimit geändert", f"{item.megabytes} MB", "Nutzer")
         inbox.limit_changed()
         return item
+
+    @app.get("/portal/scan-service")
+    def show_scan_service():
+        with store.connect() as db:
+            return fullscan.report(db, store.pace)
+
+    @app.put("/portal/scan-service")
+    def save_scan_service(item: fullscan.Background):
+        with store.connect(True) as db:
+            fullscan.configure(db, item, item.agreed)
+        # Begin at once and with the new share.
+        store.pace.rests.clear()
+        assistant.changed()
+        return show_scan_service()
 
     @app.get("/portal/copies")
     def list_copies():
