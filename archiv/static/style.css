@@ -922,14 +922,22 @@ body:has(#viewer[open]) {overflow:hidden}
 #canvas {display:flex;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;background:var(--canvas);text-align:center;position:relative}
 #largePreview {display:block;flex:none;margin:auto;max-width:none;max-height:none;cursor:zoom-in}
 #noImage {position:absolute;inset:45% 0 auto;color:var(--muted)}
-#galleryEdit {width:clamp(285px,25vw,400px);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
-#galleryEdit>* {flex-shrink:0}
+#gallerySide {width:clamp(330px,30vw,480px);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+#gallerySide>* {flex-shrink:0}
+#galleryEdit {display:flex;flex-direction:column;gap:14px}
+#galleryTabs {display:flex;overflow-x:auto;border-bottom:1px solid var(--stroke)}
+#viewer #galleryTabs button {flex:1 0 auto;min-height:40px;padding:6px 8px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;box-shadow:none;color:var(--muted);font-size:14px}
+#viewer #galleryTabs button:hover {color:var(--type)}
+#viewer #galleryTabs button[aria-pressed=true] {border-bottom-color:var(--violet);color:var(--type)}
+#viewer #galleryTabs button:focus-visible {outline-offset:-3px}
+#galleryMore .fulltext {margin:0;max-height:none}
+#galleryMore .digest {margin-top:0}
 #galleryEdit .tags {margin:0;gap:6px}
 #galleryEdit .tag {min-height:34px}
 #galleryMessage {color:var(--cyan)}
 @media(max-width:740px){
   #viewerBody {flex-direction:column}
-  #galleryEdit {width:100%;max-height:38dvh;padding:12px}
+  #gallerySide {width:100%;max-height:44dvh;padding:12px}
   #viewer header,#viewer footer {padding:6px 8px;justify-content:center}
   #viewer .inline {gap:5px}
   #viewer button {padding:6px 9px;font-size:14px}
@@ -1477,7 +1485,7 @@ button.tileLine:hover {color:var(--cyan)}
 
 /* Zusammenfassungen */
 .digest {margin:14px 0;padding:6px 20px 14px;border:1px solid var(--stroke);border-radius:14px;line-height:1.6;overflow-wrap:anywhere}
-#modalBody :is(.digest h3,.digestHead h3,.digestTitle) {margin:18px 0 6px;padding:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type)}
+:is(#modalBody,#galleryMore) :is(.digest h3,.digestHead h3,.digestTitle) {margin:18px 0 6px;padding:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type)}
 .digest p {margin:8px 0}
 .digest :is(ul,ol) {margin:6px 0;padding-left:22px}
 .digest .deep {margin-left:20px}
@@ -1496,11 +1504,14 @@ button.tileLine:hover {color:var(--cyan)}
 #digests {padding-right:6px;white-space:nowrap}
 .docInfo summary small {display:block;margin:2px 0 0;color:var(--muted);font-weight:400}
 .docInfo dl {margin:8px 0 16px}
-.docInfo dl div {display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--stroke)}
+#galleryFacts {margin:0}
+#galleryMore dl {margin-top:0}
+:is(.docInfo dl,#galleryFacts) div {display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--stroke)}
 .docInfo dt small {display:block;color:var(--muted)}
-.docInfo dd {margin:0;text-align:right;overflow-wrap:anywhere}
+:is(.docInfo,#galleryFacts) dd {margin:0;text-align:right;overflow-wrap:anywhere}
 .docInfo h3 {margin:0 0 8px;font-size:15px}
 .docInfo ol {max-height:420px;margin:0;padding:0;overflow:auto;list-style:none}
+#galleryMore ol {max-height:none}
 .docInfo li {display:grid;gap:2px;padding:8px 0;border-bottom:1px solid var(--stroke);overflow-wrap:anywhere}
 .docInfo li:last-child {border-bottom:0}
 .docInfo li small {color:var(--muted)}
