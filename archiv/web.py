@@ -37,6 +37,7 @@ from . import (
     look,
     refile,
     sheets,
+    summaries,
     twins,
 )
 from .contracts import (
@@ -586,6 +587,7 @@ def make_app(archive=None, start=True):
     stop = threading.Event()
     inbox = Inbox(store)
     assistant = Assistant(store)
+    writer = summaries.Writer(store, assistant)
     sessions = {}
     cookie = "archiv_" + digest(str(store.home))[:12]
     account = os.getenv("ARCHIV_USERNAME", "archiv").strip() or "archiv"
@@ -1117,6 +1119,8 @@ def make_app(archive=None, start=True):
             )
             rights, data["managed_agents"] = agent_rights(db, doc=doc)
             data["grants"] = rights.get(doc, {})
+            row = db.execute("SELECT state FROM digests WHERE doc=?", (doc,)).fetchone()
+            data["digest"] = row[0] if row else ""
         return data
 
     @app.get("/api/documents/{doc}/legacy")
@@ -1213,6 +1217,64 @@ def make_app(archive=None, start=True):
     @app.post("/api/documents/{doc}/ask")
     def ask_document(doc: int):
         return assistant.suggest(doc)
+
+    @app.get("/api/digests")
+    def list_digests():
+        with store.connect() as db:
+            return writer.overview(db)
+
+    @app.get("/api/digests/template")
+    def show_template():
+        with store.connect() as db:
+            return {
+                "text": summaries.template(db),
+                "own": bool(summaries.own_template(db)),
+                "standard": summaries.standard(db),
+            }
+
+    @app.put("/api/digests/template")
+    def save_template(item: summaries.Template):
+        with store.connect(True) as db:
+            summaries.save_template(db, item.text)
+        return show_template()
+
+    @app.get("/api/digests/template.md")
+    def template_file():
+        with store.connect() as db:
+            return markdown(summaries.template(db), "zusammenfassung-vorlage")
+
+    def markdown(text, name):
+        return Response(
+            text + "\n",
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="{name}.md"'},
+        )
+
+    @app.get("/api/documents/{doc}/digest")
+    def show_digest(doc: int):
+        with store.connect() as db:
+            return writer.show(db, doc)
+
+    @app.get("/api/documents/{doc}/digest.md")
+    def digest_file(doc: int):
+        with store.connect() as db:
+            found = writer.show(db, doc)
+        if not found["body"]:
+            raise LookupError
+        return markdown(found["body"], f"zusammenfassung-D-{doc}")
+
+    @app.post("/api/documents/{doc}/digest")
+    def write_digest(doc: int):
+        with store.connect(True) as db:
+            summaries.request(db, doc)
+        assistant.wake.set()
+        return show_digest(doc)
+
+    @app.delete("/api/documents/{doc}/digest")
+    def drop_digest(doc: int, stop: bool = False):
+        with store.connect(True) as db:
+            (summaries.cancel if stop else summaries.remove)(db, doc)
+        return {"ok": True}
 
     @app.post("/api/documents/{doc}/pages/restore")
     def restore_pages(doc: int):

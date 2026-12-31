@@ -1473,3 +1473,23 @@ button.tileLine:hover {color:var(--cyan)}
   aside h3 {margin-block:14px 4px}
   .push {min-height:12px}
 }
+
+/* Zusammenfassungen */
+.digest {margin:14px 0;padding:6px 20px 14px;border:1px solid var(--stroke);border-radius:14px;line-height:1.6;overflow-wrap:anywhere}
+#modalBody :is(.digest h3,.digestHead h3,.digestTitle) {margin:18px 0 6px;padding:0;font-size:18px;letter-spacing:0;text-transform:none;color:var(--type)}
+.digest p {margin:8px 0}
+.digest :is(ul,ol) {margin:6px 0;padding-left:22px}
+.digest .deep {margin-left:20px}
+.digest table {width:100%;border-collapse:collapse}
+.digest :is(th,td) {padding:6px 8px;border-bottom:1px solid var(--stroke);text-align:left;vertical-align:top}
+.digestWait {margin:14px 0}
+.digestWait progress {display:block;width:100%;height:8px;margin:8px 0;accent-color:var(--violet)}
+.digestTools {flex-wrap:wrap;margin-top:14px}
+.digestHead {gap:10px;flex-wrap:wrap;margin-top:18px}
+:is(#digestHits,#digestList) .entry>span {min-width:0;overflow-wrap:anywhere}
+:is(#digestHits,#digestList) .entry .link {padding:0;text-align:left;white-space:normal}
+:is(#digestHits,#digestList) small {display:block}
+#templateText {font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.5}
+#modalBody .digestTitle {margin:0 0 12px;overflow-wrap:anywhere}
+.digest td {overflow-wrap:break-word}
+#digests {padding-right:6px;white-space:nowrap}

@@ -127,6 +127,14 @@ Papermind fragt die KI dann nacheinander nach jedem unbearbeiteten Dokument im E
 
 **Eigenes Zertifikat:** Beginnt die Adresse mit `https://` und stammt das Zertifikat aus deinem eigenen Netzwerk, klappe **Eigenes Zertifikat** auf. Wähle dort die Datei deiner Zertifizierungsstelle oder füge den Text ein, der mit `-----BEGIN CERTIFICATE-----` beginnt. Es gilt nur für die Verbindung zur KI. Der Server selbst bleibt unverändert. Trage nie einen privaten Schlüssel ein, Papermind lehnt ihn ab. Das Feld gibt es nur bei **KI im eigenen Netzwerk**.
 
+#### Dokumente zusammenfassen
+
+Öffne links **Zusammenfassungen** und suche ein Dokument aus, oder klicke in der Suche bei einem Dokument auf **Zusammenfassen**. Deine KI schreibt Titel, Datum, Absender, die wichtigsten Punkte, Beträge, Fristen und Aufgaben auf. Das läuft im Hintergrund und hat Vorrang vor neuen Dokumenten im Eingang. Die Zusammenfassung bleibt gespeichert, du kannst sie neu schreiben lassen, löschen oder als MD-Datei speichern. Angaben und Ablage des Dokuments ändert sie nicht.
+
+Dokumente mit mehr als 6600 Zeichen liest die KI vollständig in mehreren Abschnitten und fasst ihre Notizen danach zusammen. Das braucht entsprechend länger, bei einer Online-KI auch mehr Tokens. Die eingestellte Wartezeit gilt je Abschnitt. Findet Papermind ein Datum oder einen Betrag aus der Zusammenfassung nicht im erkannten Text, steht darüber ein Hinweis. Andere Fehler der KI fallen so nicht auf. Prüfe Wichtiges deshalb am Original.
+
+**Eigene Vorlage:** Unter **Vorlage anpassen** steht der Text, mit dem Papermind der KI die Zusammenfassung beschreibt. Er ist in Markdown geschrieben und bis zu 4000 Zeichen lang. Ändere dort Gliederung, Länge oder Sprache, zum Beispiel „Schreibe nur drei Stichpunkte“. Du kannst ihn als MD-Datei speichern, in einem anderen Programm bearbeiten und wieder öffnen. Die Vorlage ist auch in den [gesicherten Einstellungen](#einstellungen-und-ansichten-sichern) enthalten.
+
 #### Online-KI, zum Beispiel Hetzner
 
 Hast du keine eigene KI, kannst du einen Online-Anbieter mit OpenAI-Schnittstelle verwenden. **Dabei verlassen die erkannten Texte deiner Dokumente das eigene Netzwerk.** Papermind schickt sie erst, wenn du dem ausdrücklich zugestimmt hast, und nur verschlüsselt. Originale und Bilder werden nicht verschickt. Für eine andere Adresse musst du neu zustimmen.

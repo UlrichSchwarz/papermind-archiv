@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from . import checks, filters, i18n, layout, local_ai, refile
+from . import checks, filters, i18n, layout, local_ai, refile, summaries
 from .checks import Run
 from .contracts import ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event, label, norm
@@ -59,6 +59,8 @@ class Copy(BaseModel, extra="forbid"):
     # Missing in copies from before 0.36.
     language: str | None = Field(default=None, max_length=10)
     look: Look | None = None
+    # Missing in copies from before 0.42. Empty: the instructions of Papermind.
+    summary: str | None = Field(default=None, max_length=summaries.MAX_TEMPLATE)
     ai: SavedAI
     ai_time: LocalAI
     any_kind: bool
@@ -99,6 +101,7 @@ def collect(db):
         file_size=FileSize.load(db),
         language=i18n.load(db),
         look=Look.load(db),
+        summary=summaries.own_template(db),
         ai=service.model_dump(include=set(SavedAI.model_fields)),
         ai_time=LocalAI.load(db),
         any_kind=refile.tolerant(db),
@@ -198,6 +201,8 @@ def restore(db, copy, name):
         i18n.save(db, copy.language)
     if copy.look:
         put(db, LOOK, copy.look.model_dump_json())
+    if copy.summary is not None:
+        summaries.save_template(db, copy.summary)
     put(db, "local_ai_timeout", copy.ai_time.model_dump_json())
     notes += restore_ai(db, copy.ai)
     if copy.any_kind != refile.tolerant(db):
