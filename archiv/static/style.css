@@ -145,6 +145,9 @@ textarea {
 input::placeholder {
   color: var(--faint);
 }
+input[type="date"].unset:not(:focus)::-webkit-datetime-edit {
+  opacity: 0;
+}
 input[type="checkbox"] {
   width: 18px;
   height: 18px;

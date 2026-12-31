@@ -984,6 +984,9 @@ function bindEditor(d) {
   // Folded fields still show what they hold, so nothing is confirmed unseen.
   const filled = () => {
     const value = (k) => f.elements.namedItem(k)?.value.trim() || "";
+    // Safari shows today's date in an empty field. It must not look like a recognized one.
+    for (const input of f.querySelectorAll("input[type=date]"))
+      input.classList.toggle("unset", !input.value && !input.validity.badInput);
     $("moreFilled").textContent = [
       value("summary") && tr("Zusammenfassung"),
       value("description") && tr("Bildbeschreibung"),
@@ -1470,6 +1473,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.41.0":"Papermind erkennt Absender jetzt auch in der kleinen Zeile über der Anschrift, im Briefkopf neben einem Logo und unter dem Gruß. Dazu kommen ein Briefdatum ohne Ort, wie „19. Februar 2016“, und der Gesamt-Beitrag von Versicherungen. Ein leeres Datumsfeld zeigt in Safari nicht mehr das heutige Datum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.40.0":"Papermind erkennt beim Dokumentdatum jetzt auch kurze Jahreszahlen wie 02.04.13 und in Verträgen und Kaufbelegen die Angaben Kaufdatum und Vertragsdatum. Fristen wie „bis 02.04.13“ gelten nicht mehr als Dokumentdatum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.39.1":"In Safari zeigt der Hintergrund jetzt die Farbverläufe statt einer hellen Fläche. Im Eingang bleiben Liste und Angaben innerhalb der Seite, auch wenn darüber viele Hinweise stehen.",
   "0.39.0":"Der Hintergrund zeigt jetzt fließende Farbverläufe mit einem hellen Lichtbogen, immer in der Farbe deines Themes. Unter Einstellungen → Aussehen wählst du, wie dunkel er ist: Leuchtend, Gedämpft, Dunkel, Sehr dunkel oder Einfarbig.",
