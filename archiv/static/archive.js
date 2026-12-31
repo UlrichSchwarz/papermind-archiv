@@ -688,6 +688,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
           tr("Mit ähnlichem Dokument D-{0} vergleichen", v) + "</button>",
       )
       .join("") +
+    (showForm && d.job === "done" ? '<button type="button" id="digest" class="link">' + digestLabel(d.digest) + "</button>" : "") +
     (showForm
       ? editForm(d)
       : '<div class="tags">' +
@@ -700,6 +701,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     (!showForm && d.job === "done"
       ? '<button id="edit">' + tr("Bearbeiten") + "</button>"
       : "") +
+    (!showForm && d.job === "done" ? '<button type="button" id="digest">' + digestLabel(d.digest) + "</button>" : "") +
     '<a id="originalLink" class="button" download href="' +
     file +
     'original">' + tr("Original laden") + '</a><button type="button" id="checkIntegrity">' + tr("Integrität prüfen") + '</button><small id="checkResult" role="status"></small>' +
@@ -751,6 +753,8 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         true,
       );
     };
+  if ($("digest"))
+    $("digest").onclick = () => openDigest(id, true).catch(error => notice(error.message, error.technical));
   if ($("edit"))
     $("edit").onclick = () => {
       editing = true;
@@ -1473,6 +1477,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.42.0":"Deine KI fasst jetzt ganze Dokumente zusammen, mit Titel, Datum, wichtigsten Punkten, Beträgen, Fristen und dem, was zu erledigen ist. Öffne dazu den neuen Menüpunkt „Zusammenfassungen“ oder klicke bei einem Dokument auf „Zusammenfassen“. Lange Dokumente liest sie abschnittsweise. Wie eine Zusammenfassung aussieht, bestimmst du mit einer Vorlage in Markdown, die du auch als MD-Datei speichern und öffnen kannst.",
   "0.41.0":"Papermind erkennt Absender jetzt auch in der kleinen Zeile über der Anschrift, im Briefkopf neben einem Logo und unter dem Gruß. Dazu kommen ein Briefdatum ohne Ort, wie „19. Februar 2016“, und der Gesamt-Beitrag von Versicherungen. Ein leeres Datumsfeld zeigt in Safari nicht mehr das heutige Datum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.40.0":"Papermind erkennt beim Dokumentdatum jetzt auch kurze Jahreszahlen wie 02.04.13 und in Verträgen und Kaufbelegen die Angaben Kaufdatum und Vertragsdatum. Fristen wie „bis 02.04.13“ gelten nicht mehr als Dokumentdatum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.39.1":"In Safari zeigt der Hintergrund jetzt die Farbverläufe statt einer hellen Fläche. Im Eingang bleiben Liste und Angaben innerhalb der Seite, auch wenn darüber viele Hinweise stehen.",

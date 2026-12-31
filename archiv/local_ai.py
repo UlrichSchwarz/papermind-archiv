@@ -460,24 +460,21 @@ def parse(content, own=()):
     }
 
 
-def ask(service, text, timeout, used=lambda tokens: None, own=()):
-    """Call used for every answer, a useless one costs tokens as well."""
-    prompt, schema = wording(own)
+def chat(service, messages, timeout, used=lambda tokens: None, schema=None):
+    """The plain answer. Call used for every one, a useless answer costs tokens as well."""
     body = {
         "model": service.model,
-        "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": "Text des Dokuments:\n" + excerpt(text)},
-        ],
+        "messages": messages,
         "temperature": 0.1,
         # Models that think first need room for it.
         "max_tokens": MAX_TOKENS,
         "stream": False,
-        "response_format": {
+    }
+    if schema:
+        body["response_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "Archiv", "strict": True, "schema": schema},
-        },
-    }
+        }
     # Not every service knows this format. The instructions describe it as well.
     extras = [("response_format",), ("max_tokens",)]
     if service.online:
@@ -489,7 +486,10 @@ def ask(service, text, timeout, used=lambda tokens: None, own=()):
     for names in extras:
         if status not in (400, 404, 422, 501) or end - time.monotonic() <= 1:
             break
-        for name in names:
+        sent = [name for name in names if name in body]
+        if not sent:
+            continue
+        for name in sent:
             del body[name]
         status, data = call(service, "/v1/chat/completions", body, end - time.monotonic())
     check_status(status, service.online)
@@ -502,7 +502,16 @@ def ask(service, text, timeout, used=lambda tokens: None, own=()):
         content = None
     if not isinstance(content, str):
         raise BadAnswer("Die KI hat nichts geantwortet.")
-    return parse(content, own)
+    return content
+
+
+def ask(service, text, timeout, used=lambda tokens: None, own=()):
+    prompt, schema = wording(own)
+    messages = [
+        {"role": "system", "content": prompt},
+        {"role": "user", "content": "Text des Dokuments:\n" + excerpt(text)},
+    ]
+    return parse(chat(service, messages, timeout, used, schema), own)
 
 
 # Waiting in the inbox without a change, a note or a share.
@@ -605,6 +614,8 @@ class Assistant:
         self.answered = 0
         self.current = None
         self.single = threading.Lock()
+        # The owner is waiting for a summary. summaries.py puts its work here.
+        self.first = lambda: False
 
     def report(self):
         return {"error": self.error, "answered": int(self.answered)}
@@ -773,7 +784,7 @@ class Assistant:
         while not stop.is_set():
             wait = POLL
             try:
-                if not updating() and self.step():
+                if not updating() and (self.first() or self.step()):
                     wait = 0
             except Unavailable as e:
                 self.error = str(e)
