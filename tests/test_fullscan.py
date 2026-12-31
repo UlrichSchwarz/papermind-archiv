@@ -419,3 +419,42 @@ def test_owner_empties_a_field(store):
     file(store, doc, amount="")
     with store.connect(True) as db:
         assert fullscan.emptied(db, doc) == {"amount"}
+
+
+def test_tile_on_the_dashboard(store, both, scan):
+    def tile():
+        with store.connect() as db:
+            return fullscan.overview(db, store.pace)
+
+    docs = [add(store), add(store, INVOICE)]
+    for doc in docs:
+        file(store, doc)
+    assert tile()["state"] == "off" and tile()["last"] is None
+    switch(store, both)
+    configure(store, share=25, kinds=["summary"])
+    assert tile()["state"] == "looking"
+    assert fullscan.service_step(store)
+    assert (tile()["state"], tile()["left"], tile()["model"]) == ("working", 2, "modell-a")
+    assert scan.step()
+    store.pace.rest("ai", 90)
+    now = tile()
+    assert (now["state"], now["left"], now["day"], now["month"]) == ("resting", 1, 1, 1)
+    assert 80 < now["rest"] <= 90 and now["last"]
+    store.pace.rests.clear()
+    assert scan.step() and tile()["state"] == "idle"
+    assert not fullscan.service_step(store) and tile()["state"] == "idle"
+    store.pace.rest("service", fullscan.LATER)
+    assert tile()["state"] == "later"
+    # What the owner starts is not counted.
+    start(store, "summary", which="all")
+    assert tile()["state"] == "scan" and tile()["now"] is None
+    finish(store, scan)
+    assert tile()["day"] == 2 and not tile()["running"]
+    with store.connect(True) as db:
+        db.execute("UPDATE scan_served SET at=at-2*? WHERE doc=?", (fullscan.DAY, docs[0]))
+        service = Service.load(db)
+        service.model_copy(update={"active": False}).save(db)
+    assert (tile()["state"], tile()["day"], tile()["month"]) == ("no_ai", 1, 2)
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    assert admin.get("/api/dashboard").json()["service"]["month"] == 2

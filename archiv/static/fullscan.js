@@ -125,3 +125,30 @@ if (location.hash === "#komplettscan") {
   history.replaceState(null, "", location.pathname);
   window.addEventListener("load", () => $("fullscan").click());
 }
+
+// The service on the dashboard
+function drawService(s) {
+  const minutes = plural(Math.max(1, Math.round(s.rest / 60)), tr("Minute"), tr("Minuten"));
+  const [state, text, note] = {
+    off: () => ["off", tr("Ausgeschaltet"), tr("Er ergänzt von selbst, was bei Dokumenten fehlt.")],
+    scan: () => ["off", tr("Wartet"), tr("Der Dienst wartet, bis dein Komplettscan beendet ist.")],
+    agree: () => ["error", tr("Zustimmung fehlt"), tr("Die Online-KI wurde geändert. Stimme noch einmal zu, damit der Dienst sie verwendet.")],
+    no_ai: () => ["error", tr("Keine KI eingeschaltet"), tr("Zusammenfassungen und Metadaten sind so nicht möglich.")],
+    waiting: () => ["error", tr("Es gibt ein Problem"), said(s.waiting)],
+    later: () => ["error", tr("Die KI lehnt Anfragen ab"), tr("Nächster Versuch in etwa {0}", minutes)],
+    resting: () => ["ok", tr("Macht Pause"), s.rest < 45 ? tr("Geht gleich weiter") : tr("Weiter in etwa {0}", minutes)],
+    working: () => ["running", tr("Arbeitet"), s.now ? tr("Gerade: D-{0} {1} · {2}", s.now.doc, s.now.title, steps[s.now.step]) : tr("Das nächste Dokument beginnt gleich.")],
+    idle: () => ["ok", tr("Alles erledigt"), tr("Neue Lücken bemerkt er innerhalb einer Minute.")],
+    looking: () => ["ok", tr("Eingeschaltet"), tr("Er sieht gleich nach, was zu tun ist.")],
+  }[s.state]();
+  const off = s.state === "off", done = s.total - s.left;
+  const model = !s.model ? tr("Keines") : s.place ? s.model + " · " + s.place : s.model;
+  // A small tile has room for the button only where the owner has something to do.
+  const open = '<a class="button serviceOpen ' + (off ? "primary" : state === "error" ? "" : s.running ? "l" : "m") + '" data-keep="open" href="/portal#serviceView">' + (off ? tr("Einschalten") : tr("Einstellen")) + "</a>";
+  fill("serviceBody", '<div class="tileParts"><div>' + tileState(state, text) + (note ? '<small class="serviceNote">' + esc(note) + "</small>" : "") +
+    (s.running ? gauge(tr("Fortschritt"), done, s.total, tr("{0} von {1}", decimal(done), decimal(s.total))) : "") + open +
+    '</div><div class="m">' + tileRow(tr("Erledigt in 24 Std."), decimal(s.day)) + tileRow(tr("Erledigt in 30 Tagen"), decimal(s.month)) +
+    tileRow(tr("Zuletzt"), s.last ? lastTime(s.last) : tr("Noch nie")) + tileRow(tr("Rechenzeit"), s.share + " %") + tileRow(tr("Modell"), model) + "</div></div>" +
+    '<div class="l">' + tileRow(tr("Nicht geklappt"), decimal(s.failures)) +
+    Object.keys(scanKinds).map(k => tileRow(scanKinds[k][0], s.kinds.includes(k) ? tr("Ja") : tr("Nein"))).join("") + "</div>");
+}

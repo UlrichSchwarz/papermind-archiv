@@ -232,6 +232,7 @@ class Archive:
             db.execute(history.CHANGES)
             db.execute(fullscan.TABLE)
             db.execute(fullscan.MARKS)
+            db.execute(fullscan.SERVED)
             edits.adopt(db)
             # Documents for which the owner wants a second opinion of the AI.
             db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")

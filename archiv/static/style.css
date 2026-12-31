@@ -1336,6 +1336,7 @@ button.tileLine:hover {color:var(--cyan)}
 .twinBox p strong {font-size:28px;line-height:1.15;letter-spacing:-.03em;margin-right:4px}
 .twinBox[data-state=open] p strong {color:var(--amber)}
 .tile>button.primary,#checksOpen {align-self:flex-start;min-height:36px;margin-top:auto;padding:6px 14px;font-size:14px}
+.tile .serviceOpen {display:inline-block;min-height:34px;margin-top:8px;padding:6px 14px;font-size:14px}
 .tile #workList {display:grid;margin:0}
 .tile #workList button {min-height:0;padding:9px 0}
 .tile:not([data-size=large]) #workList button {padding:4px 0;font-size:14px}
@@ -1368,7 +1369,7 @@ button.tileLine:hover {color:var(--cyan)}
   .tile[data-size=wide] .tileParts:not(:first-child),.tile[data-size=wide] #typesBody {grid-template-columns:minmax(0,1fr)}
   #metrics .tile {padding:14px}
   .tile[data-size=small] .monitorLabel::after {display:none}
-  .tile[data-size=small] :is(h2,.monitorLabel) {font-size:13.5px;gap:6px;padding-right:22px;letter-spacing:-.02em}
+  .tile[data-size=small] :is(h2,.monitorLabel) {font-size:13.5px;gap:6px;padding-right:22px;letter-spacing:-.02em;hyphens:auto}
   .tile .infoButton {top:12px;right:10px}
   .tile[data-size=medium].monitorTile .row {flex-direction:column;gap:0}
   .tile[data-size=medium].monitorTile .row span:last-child {text-align:left}

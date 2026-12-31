@@ -81,8 +81,8 @@ def test_strip_joins_an_older_arrangement_once(store):
     with store.connect(True) as db:
         copies.put(db, layout.KEY, '{"tiles":[{"key":"log","size":"wide"}],"done":["check"]}')
         shown = layout.load(db)
-        assert [t.key for t in shown.tiles] == ["mix", "log"] and shown.done == ["check"]
-        layout.arrange(db, shown.tiles[1:])
+        assert [t.key for t in shown.tiles] == ["mix", "service", "log"] and shown.done == ["check"]
+        layout.arrange(db, shown.tiles[2:])
         assert [t.key for t in layout.load(db).tiles] == ["log"]
 
 

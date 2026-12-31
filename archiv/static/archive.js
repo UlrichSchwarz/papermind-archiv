@@ -1480,6 +1480,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.45.0":"Der Hintergrunddienst hat eine eigene Kachel auf dem Dashboard. Sie zeigt, was er gerade macht, wie weit er ist, wie viele Dokumente er zuletzt bearbeitet hat, welches KI-Modell er nutzt und wie viel Rechenzeit er bekommt. Fehlt ihm etwas, steht der Grund dabei.",
   "0.44.0":"Mit dem neuen „Komplettscan“ liest Papermind alle vorhandenen Dokumente noch einmal, zum Beispiel nach einem Wechsel der KI. Du wählst Zusammenfassung, Metadaten und Texterkennung einzeln aus und nimmst alle Dokumente oder nur die, bei denen etwas fehlt. Unter „Einstellungen → Hintergrunddienst“ erledigt Papermind das auf Wunsch laufend von selbst, mit einem Regler für die Rechenzeit. Jedes Dokument bekommt einen Eintrag im Verlauf mit Datum, KI-Modell und dem, was neu gemacht wurde. Was du selbst eingetragen hast, bleibt.",
   "0.43.0":"Jedes Dokument hat jetzt das Feld „Daten und Verlauf“. Dort stehen das Datum im Text, das Erstelldatum aus der Originaldatei, das Dateidatum, der Import und die letzte Änderung. Darunter siehst du, was mit dem Dokument passiert ist und wer welche Angabe geändert hat. Das Erstelldatum liest Papermind nach dem Update auch aus vorhandenen Dokumenten nach. Das Dateidatum und die alten und neuen Werte merkt es sich ab jetzt.",
   "0.42.0":"Deine KI fasst jetzt ganze Dokumente zusammen, mit Titel, Datum, wichtigsten Punkten, Beträgen, Fristen und dem, was zu erledigen ist. Öffne dazu den neuen Menüpunkt „Zusammenfassungen“ oder klicke bei einem Dokument auf „Zusammenfassen“. Lange Dokumente liest sie abschnittsweise. Wie eine Zusammenfassung aussieht, bestimmst du mit einer Vorlage in Markdown, die du auch als MD-Datei speichern und öffnen kannst.",
@@ -1967,6 +1968,7 @@ async function dashboard(){
   drawSent(r.ai);
   drawReceived(r.agents);
   drawChecks(r.checks);
+  drawService(r.service);
   trendData=s.arrivals;
   drawTrend();
   for(const button of workButtons){
