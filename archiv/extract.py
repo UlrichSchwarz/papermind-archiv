@@ -547,6 +547,70 @@ def compose(plan):
                 raise ValueError("Die Blätter ließen sich nicht unverändert übernehmen.")
 
 
+def pdf_date(value):
+    """D:20240501103000+02'00' as 2024-05-01T10:30:00+02:00."""
+    m = re.match(r"(?:D:)?(\d{4})(\d\d)(\d\d)(?:(\d\d)(\d\d)(\d\d)?)?(.*)", value or "")
+    if not m:
+        return ""
+    day = "-".join(m.group(1, 2, 3))
+    if not m[4]:
+        return day
+    zone = re.match(r"([+-])(\d\d)'?(\d\d)?", m[7])
+    offset = f"{zone[1]}{zone[2]}:{zone[3] or '00'}" if zone else ""
+    return f"{day}T{m[4]}:{m[5]}:{m[6] or '00'}" + ("+00:00" if m[7][:1] == "Z" else offset)
+
+
+def exif_date(value, offset=""):
+    m = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)", str(value or ""))
+    if not m:
+        return ""
+    zone = re.fullmatch(r"[+-]\d\d:\d\d", str(offset or "").strip(" \0"))
+    return "-".join(m.group(1, 2, 3)) + "T" + m[4] + (zone[0] if zone else "")
+
+
+def file_dates(src):
+    """When the file was made and last changed, according to the file itself."""
+    if src.suffix == ".pdf":
+        with pdf.open(src) as doc:
+            info = doc.metadata or {}
+        return pdf_date(info.get("creationDate")), pdf_date(info.get("modDate"))
+    if src.suffix in (".heic", ".heif"):
+        src = heif_photo(src)
+    if src.suffix in (".jpeg", ".jpg", ".png", ".tif", ".tiff"):
+        with Image.open(src) as image:
+            exif = image.getexif()
+        photo = exif.get_ifd(0x8769)
+        return exif_date(photo.get(0x9003), photo.get(0x9011)), exif_date(
+            exif.get(0x0132), photo.get(0x9010)
+        )
+    if src.suffix in (".docx", ".xlsx", ".odt", ".ods"):
+        import zipfile
+
+        name = "meta.xml" if src.suffix in (".odt", ".ods") else "docProps/core.xml"
+        with zipfile.ZipFile(src) as parts, parts.open(name) as f:
+            text = f.read(1024**2).decode("utf-8", "replace")
+        return tuple(
+            m[1] + m[2].replace("Z", "+00:00") if m else ""
+            for m in (
+                re.search(rf"<{tag}\b[^>]*>(\d{{4}}-\d\d-\d\dT[\d:]{{8}})[.\d]*(Z?)", text)
+                for tag in made_and_changed(src.suffix)
+            )
+        )
+    if src.suffix == ".eml":
+        from email.parser import BytesHeaderParser
+        from email.utils import parsedate_to_datetime
+
+        with src.open("rb") as f:
+            return parsedate_to_datetime(BytesHeaderParser().parse(f)["date"]).isoformat(), ""
+    return "", ""
+
+
+def made_and_changed(suffix):
+    if suffix in (".odt", ".ods"):
+        return "meta:creation-date", "dc:date"
+    return "dcterms:created", "dcterms:modified"
+
+
 def run():
     # A recognised copy can be larger than the scan. The room grows with the size of the input.
     size = (
@@ -562,6 +626,9 @@ def run():
         return
     if sys.argv[2:3] == ["inspect"]:
         inspect()
+        return
+    if sys.argv[2:3] == ["dates"]:
+        Path("dates.json").write_text(json.dumps(dict(zip(("made", "altered"), file_dates(src)))))
         return
     if src.suffix == ".eml":
         unpack = sys.argv[2:3] == ["unpack"]

@@ -47,9 +47,9 @@ def sync_dir(folder):
 
 
 def event(db, doc, action, detail="", actor="Archiv"):
-    db.execute(
+    return db.execute(
         "INSERT INTO events(doc,actor,action,detail) VALUES (?,?,?,?)", (doc, actor, action, detail)
-    )
+    ).lastrowid
 
 
 def tags(db, doc):
@@ -183,7 +183,7 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import checks, copies, edits, i18n, summaries, usage
+        from . import checks, copies, edits, history, i18n, summaries, usage
         from .progress import Progress
 
         self.progress = Progress()
@@ -227,6 +227,8 @@ class Archive:
             db.execute(checks.TABLE)
             db.execute(copies.TABLE)
             db.execute(summaries.TABLE)
+            db.execute(history.TABLE)
+            db.execute(history.CHANGES)
             edits.adopt(db)
             # Documents for which the owner wants a second opinion of the AI.
             db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")
@@ -262,8 +264,14 @@ class Archive:
         mail_meta=None,
         revive=True,
         limit=None,
+        modified=None,
     ):
-        """Store an original once. A deliberate re-import returns it from the trash."""
+        """Store an original once. A deliberate re-import returns it from the trash.
+
+        modified is the date of the file outside, in seconds, if it is known.
+        """
+        from . import history
+
         limit = limit or self.limit()
         name = Path(name).name[:240]
         ext = Path(name).suffix.lower()
@@ -335,6 +343,7 @@ class Archive:
                     (doc, source, sha, status),
                 )
                 event(db, doc, status)
+                history.remember(db, doc, modified)
                 return doc, status
 
     def original(self, db, doc):
@@ -465,6 +474,8 @@ class Archive:
 
     def gallery_tags(self, ids=(), *, revisions=None, add=(), remove=()):
         """Read a selection or atomically apply only explicit tag changes."""
+        from . import history
+
         writing = revisions is not None
         with self.connect(writing) as db:
             if writing and (not (add or remove) or any(not norm(t) for t in [*add, *remove])):
@@ -498,15 +509,19 @@ class Archive:
                     continue
                 if len(selected) > 200:
                     raise ValueError(f"D-{doc} hätte mehr als 200 Tags. Nichts gespeichert.")
+                before = history.state(db, doc)
                 apply_tag_delta(db, doc, previous, selected)
                 db.execute("UPDATE documents SET revision=revision+1 WHERE id=?", (doc,))
                 index_metadata(db, doc, row)
-                event(db, doc, "Bearbeitet", "Galerie · Tags", "Nutzer")
+                edited = event(db, doc, "Bearbeitet", "Galerie · Tags", "Nutzer")
+                history.note(db, doc, edited, before)
                 changed += 1
             return {"changed": changed} if writing else {"items": snapshot}
 
     def edit_gallery(self, doc, revision, title, tags, *, editor=None):
         """Edit just the gallery fields without confirming other metadata."""
+        from . import history
+
         title = title.strip()
         if not title:
             raise ValueError("Bitte einen Titel eingeben.")
@@ -529,6 +544,7 @@ class Archive:
                 raise ValueError("Dokument wurde geändert. Bitte neu öffnen.")
             if row["job"] in ("queued", "working", "quarantine"):
                 raise ValueError("Zuerst die Verarbeitung abschließen.")
+            before = history.state(db, doc)
             db.execute("UPDATE documents SET title=?,revision=revision+1 WHERE id=?", (title, doc))
             selected = {label(db, "tag", t) for t in tags} - {""}
             previous = {
@@ -545,15 +561,18 @@ class Archive:
                     )
             apply_tag_delta(db, doc, previous, selected)
             index_metadata(db, doc, dict(row) | {"title": title})
-            event(
+            edited = event(
                 db,
                 doc,
                 "Bearbeitet",
                 "Galerie · Titel und Tags" + (" · " + editor[0] if editor else ""),
                 "Nutzer",
             )
+            history.note(db, doc, edited, before)
 
     def save(self, doc, meta, revision, action="filed", note=""):
+        from . import history
+
         with self.connect(True) as db:
             row = db.execute(
                 "SELECT revision,version,sha,kind FROM documents WHERE id=?", (doc,)
@@ -567,6 +586,7 @@ class Archive:
             job = db.execute("SELECT state,error FROM jobs WHERE doc=?", (doc,)).fetchone()
             if job[0] in ("working", "queued", "quarantine"):
                 raise ValueError("Zuerst die Verarbeitung abschließen.")
+            before = history.state(db, doc)
             update_meta(db, doc, meta, "Manuell")
             if meta.get("kind") is not None and meta["kind"] != row["kind"]:
                 type_checked(db, doc)
@@ -599,4 +619,5 @@ class Archive:
                     "UPDATE suggestions SET decision=? WHERE rowid=?",
                     ("accepted" if ok else "rejected", s[0]),
                 )
-            event(db, doc, "Bearbeitet", action, "Nutzer")
+            edited = event(db, doc, "Bearbeitet", action, "Nutzer")
+            history.note(db, doc, edited, before)

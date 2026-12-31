@@ -23,7 +23,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding
 from pydantic import Field, field_validator
 
-from . import ai_fields, twins, usage
+from . import ai_fields, history, twins, usage
 from .contracts import Contract, LocalAI
 from .core import change_summary, event, index_metadata, label, norm, refkey
 from .pause import updating
@@ -712,6 +712,7 @@ class Assistant:
 
     def apply(self, db, d, answer, service, text):
         doc = d["id"]
+        before = history.state(db, doc)
         origin = service.origin
         kind = answer["kind"] or d["kind"]
         # Without a type of its own, the AI leaves the one from the text.
@@ -740,7 +741,8 @@ class Assistant:
             vals | {"refkey": refkey(vals["reference"])},
         )
         index_metadata(db, doc, vals)
-        event(db, doc, READ, ", ".join(ai_fields.NAMES[k] for k in found) or "Nichts Neues belegt")
+        names = ", ".join(ai_fields.NAMES[k] for k in found)
+        history.note(db, doc, event(db, doc, READ, names or "Nichts Neues belegt"), before)
         # With sender and number, the same invoice may turn up twice.
         twins.settle(db, [doc, *twins.namesakes(db, doc)])
         # refile.py judges the proposal next, with the same rules for every AI.

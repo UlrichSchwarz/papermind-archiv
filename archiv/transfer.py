@@ -104,6 +104,11 @@ def export(store, target):
                     ).fetchone()
                     if photo:
                         item["description"], item["description_source"] = tuple(photo)
+                    known = db.execute(
+                        "SELECT modified,made,altered FROM file_dates WHERE doc=?", (row["id"],)
+                    ).fetchone()
+                    if known:
+                        item["file_dates"] = dict(known)
                     legacy = db.execute(
                         "SELECT body FROM legacy_text WHERE doc=?", (row["id"],)
                     ).fetchone()
@@ -495,6 +500,12 @@ def reimport(source, target):
                     )
                 if item.get("paperless_text"):
                     db.execute("insert into legacy_text values(?,?)", (doc, item["paperless_text"]))
+                if item.get("file_dates"):
+                    # The dates inside the file are read again later, only this one would be lost.
+                    db.execute(
+                        "insert into file_dates(doc,modified) values(?,?)",
+                        (doc, item["file_dates"]["modified"]),
+                    )
                 change_summary(db, doc, item.get("summary", ""), item.get("summary_source", ""))
                 change_description(
                     db, doc, item.get("description", ""), item.get("description_source", "")
