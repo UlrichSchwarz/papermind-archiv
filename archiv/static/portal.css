@@ -51,7 +51,7 @@ body.portal{overflow:auto;height:auto}
 #ruleEditor :disabled{opacity:.5}
 #ruleEditor textarea{width:100%;resize:vertical}
 @media(max-width:620px){.ruleLine{align-items:flex-start;flex-direction:column}}
-#aiForm label[for="aiMinutes"],.aiScale{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#aiForm label[for="aiMinutes"],#serviceForm label[for="serviceShare"],.aiScale{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #aiMinutes{width:100%;margin:0;padding:0;accent-color:var(--violet);cursor:pointer}
 #aiMinutes:disabled{cursor:default}
 #aiValue,#aiEstimate{font-variant-numeric:tabular-nums;color:var(--violet)}
@@ -151,3 +151,5 @@ body.portal{overflow:auto;height:auto}
 .portal .copyRow{grid-template-columns:1fr}
 .portal .copyRow>:last-child{justify-self:start}
 }
+#serviceForm fieldset{display:grid;gap:10px;margin:0;padding:0;border:0}
+#serviceShare{accent-color:var(--violet)}

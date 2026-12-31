@@ -5,6 +5,8 @@ const work = {
   stains: {title: tr("Seiten ohne Text werden nachgeprüft"), short: tr("Prüft Seiten nach"), later: n => tr("{0} mit Seiten ohne Text nachprüfen", plural(n, tr("Dokument"), tr("Dokumente")))},
   twins: {title: tr("Dubletten werden gesucht"), short: tr("Sucht Dubletten"), later: n => tr("{0} auf Dubletten prüfen", plural(n, tr("Dokument"), tr("Dokumente")))},
   checks: {title: tr("Suchlauf durch das Archiv"), short: tr("Suchlauf läuft"), later: n => tr("Suchlauf durch {0}", plural(n, tr("Dokument"), tr("Dokumente")))},
+  scan: {title: tr("Komplettscan"), short: tr("Komplettscan läuft"), later: n => tr("Komplettscan durch {0}", plural(n, tr("Dokument"), tr("Dokumente")))},
+  service: {title: tr("Hintergrunddienst"), short: tr("Hintergrunddienst"), later: () => ""},
 };
 const steps = {
   prepare: tr("Datei wird vorbereitet"),
@@ -14,6 +16,9 @@ const steps = {
   stains: tr("Seiten ohne Text werden angesehen"),
   compare: tr("Vergleich mit dem Archiv"),
   check: tr("Seiten und Dateien werden geprüft"),
+  ocr: tr("Text wird erkannt"),
+  metadata: tr("KI liest die Metadaten"),
+  summary: tr("KI schreibt die Zusammenfassung"),
   save: tr("Ergebnis wird gespeichert"),
 };
 let progressTimer, progressRequest = 0, progressState = null;
@@ -28,7 +33,7 @@ function duration(seconds) {
 
 function drawProgress() {
   const p = progressState, busy = !!p?.kind;
-  $("progress").hidden = !busy || !["inbox", "dashboard"].includes(view);
+  $("progress").hidden = !busy || p.kind === "service" || !["inbox", "dashboard"].includes(view);
   $("statusBar").hidden = !busy;
   $("status").closest(".status").classList.toggle("busy", busy);
   $("status").textContent = busy ? (p.paused && !p.current ? tr("Pausiert für Update") : work[p.kind].short) : tr("Papermind bereit");

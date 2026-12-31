@@ -14,6 +14,7 @@
 <a href="/portal#sizeView">Dateigröße</a>
 <a href="/portal#blankView">Leere Seiten</a>
 <a href="/portal#localAI">KI</a>
+<a href="/portal#serviceView">Hintergrunddienst</a>
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>
@@ -260,8 +261,33 @@
 </details>
 </form>
 </section>
+<section id="serviceView" hidden>
+<h1>Hintergrunddienst</h1><p>Hält alle Dokumente von selbst auf dem neuesten Stand, auch die abgelegten</p>
+<form method="post" class="box editor" id="serviceForm" hidden>
+<label class="check"><input type="checkbox" name="active"> Hintergrunddienst einschalten</label>
+<fieldset><legend>Was er erledigt</legend>
+<label class="check"><input type="checkbox" name="kinds" value="summary"> Zusammenfassungen schreiben</label>
+<label class="check"><input type="checkbox" name="kinds" value="metadata"> Metadaten lesen</label>
+<label class="check"><input type="checkbox" name="kinds" value="ocr"> Text erkennen (OCR), wo er fehlt oder fehlerhaft ist</label></fieldset>
+<label for="serviceShare">Rechenzeit <output id="serviceValue" for="serviceShare"></output></label>
+<input type="range" id="serviceShare" name="share" min="10" max="100" step="10" aria-describedby="serviceHint">
+<div class="aiScale"><span>10 %</span><span>100 %</span></div>
+<small id="serviceHint"></small>
+<div id="serviceOnline" class="rulePreview" hidden>
+<p><strong>Achtung: Die Texte deiner Dokumente verlassen das eigene Netzwerk.</strong></p>
+<p id="serviceOnlineText"></p>
+<label class="check"><input type="checkbox" name="agreed"> Ich bin damit einverstanden</label>
+</div>
+<details><summary>Details</summary>
+<p>Der Dienst bearbeitet nur, was fehlt: Dokumente ohne Zusammenfassung, Dokumente, die deine jetzige KI noch nicht gelesen hat, und Dokumente mit Lesefehlern. Wechselst du die KI, geht er das Archiv nach und nach neu durch.</p>
+<p>Neue Dokumente und deine eigenen Aufträge haben Vorrang. Sie laufen immer mit voller Rechenzeit.</p>
+<p>Der Regler bestimmt, wie lange der Dienst zwischen zwei Dokumenten pausiert. Während er ein Dokument bearbeitet, nutzen Texterkennung und KI die volle Leistung.</p>
+<p>Was du selbst eingetragen hast, bleibt. Jedes bearbeitete Dokument bekommt einen Eintrag im Verlauf.</p></details>
+<p role="status" id="serviceStatus"></p>
+<footer><button class="primary">Speichern</button></footer></form></section>
 <section id="localAI" hidden>
 <h1>KI</h1>
+<p>Neue KI eingetragen? Mit dem <a href="/#komplettscan">Komplettscan</a> liest sie auch die vorhandenen Dokumente.</p>
 <p>Dein lokaler Assistent soll im Archiv suchen? <a href="/portal#agents">Agent anbinden</a></p>
 <p>Papermind kann eine KI nach Titel, Typ, Zusammenfassung und Tags fragen. Es bringt alle Anweisungen selbst mit und prüft jeden Vorschlag am Text. An der KI musst du nichts einrichten.</p>
 <form id="aiService" class="box editor" hidden method="post" autocomplete="off">

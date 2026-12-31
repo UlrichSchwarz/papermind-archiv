@@ -4,7 +4,7 @@
 <meta name="csrf" content="{{csrf}}"><title>{{ archive_name or 'Papermind' }}</title>
 <link rel="stylesheet" href="/static/style.css">{% include 'look.html' %}<script defer src="/language.js"></script><script defer src="/static/i18n.js"></script>
 <script defer src="/static/ask.js"></script><script defer src="/static/info.js"></script><script defer src="/static/todos.js"></script><script defer src="/static/archive.js"></script>
-<script defer src="/static/tiles.js"></script><script defer src="/static/checks.js"></script><script defer src="/static/summaries.js"></script>
+<script defer src="/static/tiles.js"></script><script defer src="/static/checks.js"></script><script defer src="/static/summaries.js"></script><script defer src="/static/fullscan.js"></script>
 <script defer src="/static/sheets.js"></script><script defer src="/static/compare.js"></script><script defer src="/static/kinds.js"></script><script defer src="/static/intake.js"></script><script defer src="/static/folder.js"></script><script defer src="/static/dochistory.js"></script>
 <script defer src="/static/gallery.js"></script>
 <script defer src="/static/why.js"></script><script defer src="/static/progress.js"></script>
@@ -21,6 +21,7 @@
 <button id="inbox"><svg viewBox="0 0 24 24"><path d="M3 13 6 5H18L21 13V20H3ZM3 13H9L10 15H14L15 13H21"/></svg>Eingang<span id="count" hidden></span></button>
 <button id="checks"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10l2 2 4-4"/></svg>Suchläufe</button>
 <button id="digests"><svg viewBox="0 0 24 24"><path d="M14 3H5V21H19V8Z M14 3V8H19 M8.5 12H15.5 M8.5 16H13"/></svg>Zusammenfassungen</button>
+<button id="fullscan"><svg viewBox="0 0 24 24"><path d="M4 12A8 8 0 0 1 18 6.5M20 12A8 8 0 0 1 6 17.5M18 2V7H13M6 22V17H11"/></svg>Komplettscan</button>
 <button id="summaries" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4H19V20H5Z M9 9H15 M9 13H15 M9 17H12"/></svg>Kurzfassungen</button>
 <button id="photos" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M4 18l5-4 3 2 4-5 5 6"/></svg>Fotos</button>
 </nav>
@@ -36,6 +37,7 @@
 <a href="/portal#sizeView">Dateigröße</a>
 <a href="/portal#blankView">Leere Seiten</a>
 <a href="/portal#localAI">KI</a>
+<a href="/portal#serviceView">Hintergrunddienst</a>
 <a href="/portal#agents">Agenten</a>
 <a href="/portal#mail">E-Mail-Konten</a>
 <a href="/portal#rightsView">Freigaben</a>

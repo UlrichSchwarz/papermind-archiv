@@ -238,8 +238,11 @@ class Writer:
             ],
         }
 
-    def step(self):
-        """One document. Returns False if there is nothing to do."""
+    def step(self, chosen=None):
+        """One document. Returns False if there is nothing to do.
+
+        The full scan names its document, handles the errors and writes the history itself.
+        """
         with self.store.connect() as db:
             service = Service.load(db)
             if not service.ready:
@@ -247,7 +250,8 @@ class Writer:
             row = db.execute(
                 """SELECT g.doc,g.asked,d.version FROM digests g JOIN documents d ON d.id=g.doc
                 WHERE g.state='waiting' AND g.doc NOT IN (SELECT doc FROM trash)
-                ORDER BY g.asked LIMIT 1"""
+                AND (? IS NULL OR g.doc=?) ORDER BY g.asked LIMIT 1""",
+                (chosen, chosen),
             ).fetchone()
             if not row:
                 return False
@@ -269,10 +273,18 @@ class Writer:
                 "at": int(time.time()),
             }
         except Stopped:
+            if chosen:
+                self.withdraw(doc)
             return False
         except (Unavailable, BadAnswer) as e:
+            if chosen:
+                self.withdraw(doc)
+                raise
             values = {"state": "error", "error": str(e)}
         except Exception:
+            if chosen:
+                self.withdraw(doc)
+                raise
             logging.getLogger(__name__).exception("Zusammenfassung")
             values = {"state": "error", "error": "Papermind konnte die Antwort nicht verarbeiten."}
         finally:
@@ -285,8 +297,14 @@ class Writer:
             ).rowcount
             if changed and values["state"] == "done":
                 self.assistant.answered = time.time()
-                event(db, doc, WRITTEN, service.origin)
-        return True
+                if not chosen:
+                    event(db, doc, WRITTEN, service.origin)
+        return bool(changed) or not chosen
+
+    def withdraw(self, doc):
+        """The earlier summary is back as it was."""
+        with self.store.connect(True) as db:
+            cancel(db, doc)
 
     def write(self, service, doc, asked, text, wanted, timeout):
         def ask(instructions, content):
