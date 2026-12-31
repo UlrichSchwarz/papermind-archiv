@@ -30,6 +30,7 @@ from . import (
     checks,
     edits,
     filters,
+    history,
     i18n,
     intake,
     kinds,
@@ -1098,8 +1099,10 @@ def make_app(archive=None, start=True):
             return {"matches": intake.same_name(db, item.names)}
 
     @app.post("/api/documents")
-    def upload(file: UploadFile, trusted: bool = Form(False)):
-        doc, status = store.ingest(file.file, file.filename or "Dokument", trusted=trusted)
+    def upload(file: UploadFile, trusted: bool = Form(False), modified: int = Form(0)):
+        """The browser knows the date of the file in milliseconds."""
+        name = file.filename or "Dokument"
+        doc, status = store.ingest(file.file, name, trusted=trusted, modified=modified / 1000)
         if trusted:
             with store.connect(True) as db:
                 db.execute(
@@ -1121,7 +1124,13 @@ def make_app(archive=None, start=True):
             data["grants"] = rights.get(doc, {})
             row = db.execute("SELECT state FROM digests WHERE doc=?", (doc,)).fetchone()
             data["digest"] = row[0] if row else ""
+            data["dates"] = history.dates(db, doc)
         return data
+
+    @app.get("/api/documents/{doc}/history")
+    def show_history(doc: int):
+        with store.connect() as db:
+            return history.show(db, doc)
 
     @app.get("/api/documents/{doc}/legacy")
     def legacy(doc: int):

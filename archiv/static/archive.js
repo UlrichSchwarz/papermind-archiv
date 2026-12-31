@@ -696,6 +696,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         d.tags.map((t) => '<span class="tag">' + esc(t) + "</span>").join("") +
         "</div>" +
         (d.due ? '<p class="muted">' + tr("Fälligkeit") + " · " + fmt(d.due) + "</p>" : "")) +
+    docInfo(d) +
     (showForm ? '<details class="checkMore"><summary>' + tr("Original, Prüfung und Freigaben") + "</summary>" : "") +
     '<div class="inline controls">' +
     (!showForm && d.job === "done"
@@ -723,8 +724,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
     esc(d.name) +
     " · D-" +
     id +
-    "</small><small>" +
-    tr("Importiert am {0}", esc(new Date(d.imported).toLocaleDateString(locale))) + "</small>" +
+    "</small>" +
     (d.legacy_id ? "<small>" + tr("Paperless-ID {0}", d.legacy_id) + "</small>" : "") +
     (d.versions.length > 1
       ? "<label>" + tr("Aktive Textfassung") + '<select id="version">' +
@@ -744,6 +744,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
           .join("")
       : "<small>" + tr("Keine MCP-Clients eingerichtet.") + "</small>") +
     "</details>" + (showForm ? "</div>" : "");
+  bindDocInfo(id);
   if ($("alttext"))
     $("alttext").onclick = async () => {
       const r = await api(base(id) + "/legacy");
@@ -1130,6 +1131,8 @@ function importFile(file, trusted) {
   const fd = new FormData();
   fd.append("file", file);
   fd.append("trusted", trusted);
+  // The archive keeps the date of the file. The upload itself does not carry it.
+  fd.append("modified", Math.max(0, Math.trunc(file.lastModified) || 0));
   return api("/api/documents", "POST", fd);
 }
 $("add").onclick = () => {
@@ -1477,6 +1480,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.43.0":"Jedes Dokument hat jetzt das Feld „Daten und Verlauf“. Dort stehen das Datum im Text, das Erstelldatum aus der Originaldatei, das Dateidatum, der Import und die letzte Änderung. Darunter siehst du, was mit dem Dokument passiert ist und wer welche Angabe geändert hat. Das Erstelldatum liest Papermind nach dem Update auch aus vorhandenen Dokumenten nach. Das Dateidatum und die alten und neuen Werte merkt es sich ab jetzt.",
   "0.42.0":"Deine KI fasst jetzt ganze Dokumente zusammen, mit Titel, Datum, wichtigsten Punkten, Beträgen, Fristen und dem, was zu erledigen ist. Öffne dazu den neuen Menüpunkt „Zusammenfassungen“ oder klicke bei einem Dokument auf „Zusammenfassen“. Lange Dokumente liest sie abschnittsweise. Wie eine Zusammenfassung aussieht, bestimmst du mit einer Vorlage in Markdown, die du auch als MD-Datei speichern und öffnen kannst.",
   "0.41.0":"Papermind erkennt Absender jetzt auch in der kleinen Zeile über der Anschrift, im Briefkopf neben einem Logo und unter dem Gruß. Dazu kommen ein Briefdatum ohne Ort, wie „19. Februar 2016“, und der Gesamt-Beitrag von Versicherungen. Ein leeres Datumsfeld zeigt in Safari nicht mehr das heutige Datum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",
   "0.40.0":"Papermind erkennt beim Dokumentdatum jetzt auch kurze Jahreszahlen wie 02.04.13 und in Verträgen und Kaufbelegen die Angaben Kaufdatum und Vertragsdatum. Fristen wie „bis 02.04.13“ gelten nicht mehr als Dokumentdatum. Bei vorhandenen Dokumenten hilft „Erneut erkennen“.",

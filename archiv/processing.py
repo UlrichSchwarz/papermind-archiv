@@ -9,7 +9,7 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
-from . import edits, kinds, stains, twins
+from . import edits, history, kinds, stains, twins
 from .contracts import BlankPages
 from .core import (
     BASIC,
@@ -517,6 +517,7 @@ def version_warning(db, doc, version):
 
 def finish(db, doc, version, pages, warning, found):
     d = db.execute("SELECT * FROM documents WHERE id=?", (doc,)).fetchone()
+    before = history.state(db, doc)
     db.executemany(
         "INSERT INTO pages VALUES (?,?,?,?,?,?)",
         [(doc, version, p["number"], p["text"], p["source"], p["warning"]) for p in pages],
@@ -612,7 +613,7 @@ def finish(db, doc, version, pages, warning, found):
     activate(db, doc, version)
     db.execute("UPDATE documents SET warning=? WHERE id=?", (warning, doc))
     db.execute("UPDATE jobs SET state='done',error='',claimed=NULL,attempts=0 WHERE doc=?", (doc,))
-    event(db, doc, "Verarbeitet", str(version))
+    history.note(db, doc, event(db, doc, "Verarbeitet", str(version)), before)
 
 
 def process_one(archive):
@@ -845,7 +846,11 @@ def worker(archive, stop):
             if updating():
                 # The queue stays as it is and goes on after the update, whatever its outcome.
                 stop.wait(1)
-            elif not work_once(archive, refile) and not checks.check_next(archive):
+            elif not (
+                work_once(archive, refile)
+                or checks.check_next(archive)
+                or history.check_next(archive)
+            ):
                 stop.wait(0.8)
         except Exception:
             logging.getLogger(__name__).exception("Auftragsverarbeitung")

@@ -73,7 +73,9 @@ def scan(store, directory, *, consume=False, test_directory=False, inbox=None):
                     if local.is_symlink() or not local.is_file():
                         raise ValueError("Datei hat sich verändert.")
                     with local.open("rb") as f:
-                        doc, status = store.ingest(f, label.name, str(label), expected=sha)
+                        doc, status = store.ingest(
+                            f, label.name, str(label), expected=sha, modified=before[3] / 1e9
+                        )
                     if consume:
                         with store.connect() as db:
                             if checksum(store.original(db, doc)) != sha:
