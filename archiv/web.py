@@ -989,6 +989,7 @@ def make_app(archive=None, start=True):
         with store.connect() as db:
             report["ai"] = assistant.live(db)
             report["checks"] = checks.summary(db)
+            report["service"] = fullscan.overview(db, store.pace)
         return report | {"agents": agent_activity()}
 
     @app.put("/api/filters/{fid}")

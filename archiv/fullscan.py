@@ -47,6 +47,9 @@ tries INTEGER NOT NULL DEFAULT 0)"""
 # The last attempt for each document, kept beyond the scan.
 MARKS = """CREATE TABLE IF NOT EXISTS scan_marks (doc INTEGER, step TEXT, origin TEXT NOT NULL,
 version INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(doc,step))"""
+# What the service has finished in the last days, for the dashboard.
+SERVED = "CREATE TABLE IF NOT EXISTS scan_served (at INTEGER NOT NULL, doc INTEGER NOT NULL)"
+DAY = 24 * 3600
 ATTEMPTS = 2
 # After so many refusals in a row, the AI is the problem and not the documents.
 REFUSALS = 3
@@ -97,9 +100,14 @@ class Pace:
         self.now = None
         self.rests = {}
         self.error = ""
+        # The service has looked and found nothing to do.
+        self.idle = False
+
+    def left(self, name):
+        return max(0, self.rests.get(name, 0) - time.monotonic())
 
     def resting(self, name):
-        return time.monotonic() < self.rests.get(name, 0)
+        return self.left(name) > 0
 
     def rest(self, name, seconds):
         self.rests[name] = time.monotonic() + seconds
@@ -319,6 +327,10 @@ def close(db, doc, done, auto):
     # The service tries in vain now and then. That is no news for the document.
     if good or not auto:
         history.keep(db, event(db, doc, DONE if good else NOTHING, " · ".join(texts)), changes)
+    if good and auto:
+        now = int(time.time())
+        db.execute("DELETE FROM scan_served WHERE at<=?", (now - 30 * DAY,))
+        db.execute("INSERT INTO scan_served VALUES (?,?)", (now, doc))
     db.execute(
         "UPDATE scan_docs SET todo='[]',done=?,queued='' WHERE doc=?", (json.dumps(done), doc)
     )
@@ -433,7 +445,8 @@ def service_step(archive):
             return False
         service = Service.load(db)
         kinds = background.allowed(service)
-        if not kinds or not plan(db, Wish(kinds=kinds), service, True):
+        pace.idle = not kinds or not plan(db, Wish(kinds=kinds), service, True)
+        if pace.idle:
             return False
     with archive.connect(True) as db:
         if Background.load(db) != background or load(db)["state"] in ("running", "paused"):
@@ -792,6 +805,50 @@ def report(db, pace):
             "agreed": not service.online or background.agreed == service.origin,
             "resting": pace.resting("ai") or pace.resting("ocr"),
         },
+    }
+
+
+def overview(db, pace):
+    """The service on the dashboard: what it is doing, and what it has done lately."""
+    r, service, background = report(db, pace), Service.load(db), Background.load(db)
+    auto = r["auto"]
+    now = int(time.time())
+    month, day, last = db.execute(
+        """SELECT count(*),count(*) FILTER (WHERE at>?),max(at) FROM scan_served WHERE at>?""",
+        (now - DAY, now - 30 * DAY),
+    ).fetchone()
+    # After too many refusals, the service waits much longer than between two looks.
+    again = pace.left("service")
+    rest = 0
+    if not background.active:
+        state = "off"
+    elif r["state"] in ("running", "paused") and not auto:
+        state = "scan"
+    elif len(background.allowed(service)) < len(background.kinds):
+        state = "agree" if service.ready else "no_ai"
+    elif auto and r["state"] == "running":
+        rest = 0 if r["now"] else max(pace.left("ai"), pace.left("ocr"))
+        state = "waiting" if r["waiting"] else "resting" if rest else "working"
+    elif again > LOOK:
+        state, rest = "later", again
+    else:
+        state = "idle" if pace.idle or auto and r["state"] == "done" else "looking"
+    return {
+        "state": state,
+        "share": background.share,
+        "kinds": background.kinds,
+        "model": service.model if service.ready else "",
+        "place": service.place,
+        "total": r["total"],
+        "left": r["left"],
+        "running": auto and r["state"] == "running",
+        "now": r["now"] if auto else None,
+        "waiting": r["waiting"],
+        "failures": r["failures"] if auto else 0,
+        "rest": round(rest),
+        "month": month,
+        "day": day,
+        "last": last,
     }
 
 

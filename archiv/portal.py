@@ -452,6 +452,7 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
             fullscan.configure(db, item, item.agreed)
         # Begin at once and with the new share.
         store.pace.rests.clear()
+        store.pace.idle = False
         assistant.changed()
         return show_scan_service()
 

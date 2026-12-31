@@ -20,6 +20,7 @@ TILES = {
     "received": ("Anfragen erhalten", ALL, "small"),
     "twins": ("Dubletten", ALL[:3], "small"),
     "checks": ("Suchläufe", ALL[:3], "small"),
+    "service": ("Hintergrunddienst", ALL[:3], "medium"),
     "work": ("Arbeitslisten", ALL[:3], "medium"),
     "arrivals": ("Eingänge", ALL, "medium"),
     "load": ("Auslastung", SMALL, "medium"),
@@ -42,7 +43,8 @@ class Layout(BaseModel, extra="forbid"):
     tiles: list[Tile] = Field(max_length=len(TILES))
     # Hints that the owner has marked as settled.
     done: list[Literal["backup", "check"]] = Field(default_factory=list, max_length=2)
-    # An arrangement from before version 2 does not know the strip with the document types.
+    # An arrangement from before version 2 does not know the strip with the document types,
+    # one from before version 3 not the service in the background.
     version: int = 1
 
     @field_validator("tiles")
@@ -65,7 +67,7 @@ class Done(BaseModel, extra="forbid"):
 
 def standard():
     return Layout(
-        version=2, tiles=[Tile(key=key, size=size) for key, (_, _, size) in TILES.items()]
+        version=3, tiles=[Tile(key=key, size=size) for key, (_, _, size) in TILES.items()]
     )
 
 
@@ -80,6 +82,12 @@ def load(db):
         layout = layout.model_copy(
             update={"version": 2, "tiles": [Tile(key="mix", size="wide"), *others]}
         )
+    if layout.version < 3:
+        tiles = [t for t in layout.tiles if t.key != "service"]
+        # Below the strip, where the owner sees that it is new.
+        at = 1 if tiles and tiles[0].key == "mix" else 0
+        tiles.insert(at, Tile(key="service", size="medium"))
+        layout = layout.model_copy(update={"version": 3, "tiles": tiles})
     return layout
 
 
