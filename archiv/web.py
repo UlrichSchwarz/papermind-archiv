@@ -41,6 +41,7 @@ from . import (
     sheets,
     summaries,
     twins,
+    vault,
 )
 from .contracts import (
     ArchiveName,
@@ -769,7 +770,7 @@ def make_app(archive=None, start=True):
             if not session:
                 return (
                     RedirectResponse("/login", 303)
-                    if path == "/"
+                    if path in ("/", "/tresor")
                     else JSONResponse({"detail": "Bitte anmelden."}, 401)
                 )
             if req.method not in ("GET", "HEAD") and not secrets.compare_digest(
@@ -781,7 +782,10 @@ def make_app(archive=None, start=True):
             {
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+                "Content-Security-Policy": "default-src 'self'; "
+                # Decrypted pictures exist only in the memory of the browser.
+                + ("img-src 'self' blob:; " if path == "/tresor" else "")
+                + "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
                 "Referrer-Policy": "same-origin",
             }
         )
@@ -901,6 +905,56 @@ def make_app(archive=None, start=True):
                 "tiles": layout.TILES,
             },
         )
+
+    @app.get("/tresor")
+    def vault_page(request: Request):
+        with store.connect() as db:
+            name = ArchiveName.load(db)
+        return templates.TemplateResponse(
+            request, "vault.html", {"csrf": request.state.csrf, "demo": demo, "archive_name": name}
+        )
+
+    @app.get("/api/vault")
+    def vault_report():
+        with store.connect() as db:
+            return vault.report(store, db)
+
+    @app.put("/api/vault")
+    def vault_lock(item: vault.Lock):
+        with store.connect(True) as db:
+            vault.lock(db, item)
+        return {"revision": item.revision + 1}
+
+    @app.put("/api/vault/files/{name}")
+    async def vault_upload(name: str, request: Request, offset: int = Query(ge=0)):
+        # Not larger than any other request, the guard has checked the length.
+        piece = await request.body()
+        await run_in_threadpool(vault.receive, store, name, offset, piece)
+        return {"ok": True}
+
+    @app.get("/api/vault/files/{name}")
+    def vault_file(name: str):
+        with store.connect() as db:
+            path = vault.stored(store, db, name)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.put("/api/vault/entries/{name}")
+    def vault_save(name: str, item: vault.Entry):
+        return {"revision": vault.save(store, name, item)}
+
+    @app.delete("/api/vault/entries/{name}")
+    def vault_remove(name: str, revision: int):
+        vault.remove(store, name, revision)
+        return {"ok": True}
+
+    @app.post("/api/vault/documents")
+    def vault_candidates(item: vault.Documents):
+        with store.connect() as db:
+            return {"items": vault.candidates(db, item.ids)}
+
+    @app.post("/api/vault/erase")
+    def vault_erase(item: vault.Moved):
+        return vault.erase(store, item)
 
     @app.get("/api/layout")
     def show_layout():

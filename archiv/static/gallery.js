@@ -21,7 +21,7 @@ function updateSelection() {
   $("markPage").indeterminate = count > 0 && count < boxes.length;
   $("markedCount").textContent = tr("{0} markiert", marked.size);
   $("clearMarked").hidden = !marked.size;
-  $("groupTags").disabled = !marked.size;
+  $("groupTags").disabled = $("groupVault").disabled = !marked.size;
 }
 function clearMarked() {
   marked.clear();
@@ -54,6 +54,11 @@ function attachCard(card,item) {
   $("cards").append(tile);
 }
 
+$("groupVault").onclick = () => {
+  if (marked.size > 100) return notice(tr("Verschiebe höchstens 100 Dokumente auf einmal."));
+  location.href = "/tresor#verschieben=" + [...marked].join(",");
+};
+$("vault").onclick = () => { location.href = "/tresor"; };
 $("groupTags").onclick = async () => {
   const ids = [...marked];
   if (!ids.length) return;

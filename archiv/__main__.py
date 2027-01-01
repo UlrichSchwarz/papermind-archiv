@@ -12,6 +12,7 @@ from pathlib import Path
 
 import uvicorn
 
+from . import vault
 from .core import Archive, event
 from .processing import process_one
 from .scanner import scan
@@ -44,7 +45,7 @@ def main():
         choices=("127.0.0.1", "0.0.0.0"),
         help="0.0.0.0 nur im Container, der den Port selbst auf Loopback begrenzt.",
     )
-    for command in ("password", "verify", "process", "examples"):
+    for command in ("password", "verify", "process", "examples", "vault-reset"):
         subs.add_parser(command)
     key = subs.add_parser("keygen")
     key.add_argument("keyfile", type=Path)
@@ -139,6 +140,14 @@ def main():
         print(verify(store.home), "Dokumente geprüft.")
     if args.cmd == "export":
         export(store, args.target)
+        with store.connect() as db:
+            if db.execute("SELECT 1 FROM vault_entries LIMIT 1").fetchone():
+                print("Der Tresor ist nicht im Export enthalten, nur in Sicherungen.")
+    if args.cmd == "vault-reset":
+        print("Löscht den Tresor mit allem Inhalt. Das lässt sich nicht zurücknehmen.")
+        if input("Zum Bestätigen LÖSCHEN eingeben: ").strip() != "LÖSCHEN":
+            raise SystemExit("Abgebrochen. Es wurde nichts gelöscht.")
+        print(vault.reset(store), "Einträge gelöscht.")
     if args.cmd == "backup":
         if not args.recipient.startswith("age1pq1"):
             raise ValueError("Für neue Sicherungen ist ein hybrider age-Empfänger erforderlich.")

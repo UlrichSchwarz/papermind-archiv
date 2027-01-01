@@ -248,6 +248,8 @@ def check_next(archive):
         now = load(db)
         if now.get("started") != run["started"] or now["state"] != "running":
             return True
+        if not db.execute("SELECT 1 FROM documents WHERE id=?", (d["id"],)).fetchone():
+            return True
         db.executemany(
             "DELETE FROM check_finds WHERE doc=? AND kind=? AND (ignored=0 OR version!=?)",
             [(d["id"], kind, d["version"]) for kind in {*run["kinds"], *(f[1] for f in found)}],

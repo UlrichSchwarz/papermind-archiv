@@ -148,7 +148,7 @@ def receive(stream, target):
                     and item.size >= 0
                     and (
                         item.name == "archiv.sqlite"
-                        or item.name.startswith(("originale/", "ableitungen/"))
+                        or item.name.startswith(("originale/", "ableitungen/", "tresor/"))
                     )
                     and ".." not in Path(item.name).parts
                     and not os.path.lexists(home / item.name)
