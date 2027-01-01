@@ -118,6 +118,7 @@ async function enter(raw) {
   raw.fill(0);
   await load();
   view("inside");
+  fillPreviews();
   const wanted = /^#verschieben=([\d,]+)$/.exec(location.hash);
   history.replaceState(null, "", "/tresor");
   if (wanted) await openMove([...new Set(wanted[1].split(",").map(Number))].slice(0, 100));
@@ -218,6 +219,37 @@ async function shrink(blob) {
     return canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
   } catch { return ""; }
 }
+// PDF.js runs in this browser like everything else here. It is loaded only when there is a PDF to draw.
+let reader = null;
+function pdfReader() {
+  reader ??= import("/static/pdfjs/pdf.js").then(library => {
+    library.GlobalWorkerOptions.workerSrc = "/static/pdfjs/worker.js";
+    return library;
+  });
+  reader.catch(() => { reader = null; });
+  return reader;
+}
+// The first page. Empty for a PDF that cannot be drawn, for example one with a password of its own.
+async function firstPage(data) {
+  const library = await pdfReader();
+  // The reader takes the bytes for itself. Without WebAssembly the rules of this page stay as strict as they are.
+  const task = library.getDocument({data: data.slice(), useWasm: false, wasmUrl: "/static/pdfjs/", enableXfa: false, maxImageSize: 100e6, verbosity: 0});
+  let timer;
+  const draw = async () => {
+    const page = await (await task.promise).getPage(1), whole = page.getViewport({scale: 1});
+    const viewport = page.getViewport({scale: 480 / Math.max(whole.width, whole.height)});
+    const canvas = el("canvas", {width: Math.max(1, Math.round(viewport.width)), height: Math.max(1, Math.round(viewport.height))});
+    await page.render({canvas, viewport, background: "#fff"}).promise;
+    return canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
+  };
+  try {
+    return await Promise.race([draw(), new Promise((_, fail) => { timer = setTimeout(() => fail(Error("slow")), 30000); })]);
+  } catch { return ""; } finally {
+    clearTimeout(timer);
+    task.destroy().catch(() => {});
+  }
+}
+const isPdf = name => ending(name) === "pdf";
 const thumbLink = text => URL.createObjectURL(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))], {type: "image/jpeg"}));
 // Sends the file encrypted, then reads it back. Only what can be opened again counts as stored.
 async function keep(data, progress) {
@@ -235,7 +267,11 @@ async function fetchFile(file) {
   return data;
 }
 const parts = content => content.files.flatMap(file => file.pages ? [file, file.pages] : [file]);
+// The entry as it is now. Its preview may have come since the window was opened.
+const latest = entry => entries.find(other => other.id === entry.id) || entry;
 async function saveEntry(entry, content) {
+  await filling;
+  entry = latest(entry);
   const next = entry.revision + 1;
   const files = Object.fromEntries(parts(content).map(file => [file.id, vaultCrypt.sealedSize(file.size)]));
   await api("/api/vault/entries/" + entry.id, "PUT", {revision: entry.revision, files, body: await vaultCrypt.sealEntry(vaultKey, entry.id, next, content)});
@@ -333,8 +369,8 @@ function draw() {
     if (url) links.push(url);
     const pick = el("input", {type: "checkbox", checked: picked.has(entry.id), "aria-label": tr("{0} markieren", title)});
     pick.onchange = () => { pick.checked ? picked.add(entry.id) : picked.delete(entry.id); cell.classList.toggle("picked", pick.checked); drawBar(shown); };
-    const cell = el("div", {className: "vaultCell" + (pick.checked ? " picked" : "")},
-      el("button", {type: "button", className: "vaultCard", onclick: () => openEntry(entry)},
+    const cell = el("div", {className: "vaultCell" + (pick.checked ? " picked" : ""), "data-id": entry.id},
+      el("button", {type: "button", className: "vaultCard", onclick: () => openEntry(latest(entry))},
         el("div", {className: "thumb"}, url ? el("img", {src: url, alt: ""}) : (ending(files[0]?.name || "") || "–").toUpperCase()),
         el("span", {}, title, el("small", {}, files.length === 1 ? tr("1 Datei") : tr("{0} Dateien", files.length)),
           tagsOf(entry).length > 0 && el("small", {className: "cardTags"}, tagsOf(entry).join(" · ")))),
@@ -393,6 +429,40 @@ async function transfer(act, saved) {
 }
 const arrived = count => count ? tr("Bereits im Tresor: {0}", count) : tr("Es wurde nichts in den Tresor gelegt.");
 
+// Previews for PDFs that were stored without one. Runs while nothing else happens and never
+// in the way: it changes an entry only when no window is open and nothing is being saved.
+let filling = Promise.resolve();
+const free = async () => { while (busy || job || $("sheet").open) await new Promise(done => setTimeout(done, 500)); };
+async function fillPreviews() {
+  const missing = entry => entry.content.files.filter(file => isPdf(file.name) && file.thumb === undefined);
+  const todo = entries.filter(entry => missing(entry).length).map(entry => entry.id);
+  const line = $("previews");
+  try {
+    for (const [i, id] of todo.entries()) {
+      await free();
+      const find = () => entries.find(entry => entry.id === id), entry = find();
+      if (!entry) continue;
+      line.textContent = tr("Vorschaubild {0} von {1} wird erstellt …", i + 1, todo.length);
+      line.hidden = false;
+      const pages = new Map();
+      for (const file of missing(entry)) pages.set(file.id, await firstPage(await fetchFile(file)));
+      await free();
+      // Nothing waits between here and the start of saving, so no change of the owner gets lost.
+      const now = find();
+      if (!now) continue;
+      const files = now.content.files.map(file => pages.has(file.id) ? {...file, thumb: pages.get(file.id)} : file);
+      const saving = saveEntry(now, {...now.content, files});
+      filling = saving.catch(() => {});
+      const fresh = await saving, first = files.find(file => file.thumb)?.thumb;
+      const place = document.querySelector('.vaultCell[data-id="' + fresh.id + '"] .thumb');
+      if (!place || !first) continue;
+      const url = thumbLink(first);
+      links.push(url);
+      place.replaceChildren(el("img", {src: url, alt: ""}));
+    }
+  } catch { /* The next opening tries again. */ } finally { line.hidden = true; }
+}
+
 // Choosing and photographing files
 
 let receiver = null;
@@ -427,6 +497,11 @@ async function storeFile(file, name, i, total) {
   const label = tr("Datei {0} von {1} wird verschlüsselt und übertragen", i, total);
   show(label);
   const kept = await keep(data, done => show(label, done));
+  if (isPdf(name)) {
+    // Without the reader the file is stored all the same. The preview follows at the next opening.
+    const page = await stoppable(firstPage(data).catch(() => null));
+    return {...kept, name, ...(page !== null && {thumb: page})};
+  }
   const thumb = pictures[ending(name)] ? await stoppable(shrink(file)) : "";
   return {...kept, name, ...(thumb && {thumb})};
 }
@@ -577,7 +652,7 @@ function openEntry(entry) {
         const button = event.currentTarget;
         if (await ask(tr("„{0}“ endgültig löschen?", content.title), tr("Der Eintrag und seine Dateien verschwinden aus dem Tresor. Das lässt sich nicht zurücknehmen."), tr("Endgültig löschen"), true))
           run(async () => {
-            await api("/api/vault/entries/" + entry.id + "?revision=" + entry.revision, "DELETE");
+            await api("/api/vault/entries/" + entry.id + "?revision=" + latest(entry).revision, "DELETE");
             entries = entries.filter(other => other.id !== entry.id);
             $("sheet").close();
           }, button);
