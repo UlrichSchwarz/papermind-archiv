@@ -5,6 +5,7 @@
 <body class="portal vault"><div class="shell">
 <aside>{% include 'brand.html' %}
 <a class="portalLink" href="/">← Zum Archiv</a>
+<nav id="vaultTags" aria-label="Tags" hidden><h3>Tags</h3><div id="tagList"></div></nav>
 <div class="push"></div>
 </aside>
 <main><div class="wrap">
@@ -66,6 +67,7 @@
 </div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="files" multiple hidden>
+<div id="tagBar" class="box" role="group" aria-label="Tags bearbeiten" hidden></div>
 <div id="entries"></div>
 <p id="nothing" class="muted" hidden></p>
 <p class="muted vaultFoot">Nach fünf Minuten ohne Eingabe sperrt sich der Tresor von selbst. <button type="button" class="link" id="newPassword">Passwort ändern</button> <button type="button" class="link" id="newKey">Neuen Wiederherstellungsschlüssel erstellen</button></p>

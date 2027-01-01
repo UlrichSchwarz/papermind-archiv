@@ -87,6 +87,7 @@ function view(name) {
   }
   $("waiting").hidden = true;
   $("lock").hidden = !vaultKey;
+  drawTags();
   $(name).querySelector("input:not([hidden])")?.focus();
 }
 // A fresh page is the surest way to forget the key and everything that was open.
@@ -244,27 +245,107 @@ async function saveEntry(entry, content) {
 }
 const checkFiles = async files => { for (const file of files) await fetchFile(file); };
 
+// Tags
+
+// "" stands for entries without any tag, null for all entries.
+let onlyTag = null;
+const picked = new Set();
+const tagsOf = entry => entry.content.tags || [];
+const sortTags = names => names.sort((a, b) => a.localeCompare(b, locale, {numeric: true}));
+const allTags = () => sortTags([...new Set(entries.flatMap(tagsOf))]);
+// The same tag is not created twice only because of other capital letters.
+function tidyTag(text, known = allTags()) {
+  const name = text.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, 60);
+  return known.find(other => other.toLocaleLowerCase(locale) === name.toLocaleLowerCase(locale)) || name;
+}
+function tagInput(take) {
+  const input = el("input", {maxLength: 60, placeholder: tr("Neuer Tag"), "aria-label": tr("Neuer Tag"), autocomplete: "off"});
+  const add = () => { const text = input.value; input.value = ""; if (text.trim()) take(text); };
+  // Enter in a window would send the whole form.
+  input.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); add(); } };
+  return {input, add, box: el("span", {className: "newTag"}, input, el("button", {type: "button", onclick: add}, tr("Hinzufügen")))};
+}
+const tagButton = (name, state, onclick) => el("button", {type: "button", className: "tagPick", "aria-pressed": state, onclick}, name);
+// The tags of one window. value() also takes what was typed but not added.
+function tagPicker(start) {
+  const chosen = new Set(start), known = new Set([...allTags(), ...start]), row = el("span", {className: "tagRow"});
+  const paint = () => row.replaceChildren(...sortTags([...known]).map(name => tagButton(name, chosen.has(name), () => { chosen.has(name) ? chosen.delete(name) : chosen.add(name); paint(); })));
+  const fresh = tagInput(text => { const name = tidyTag(text, [...known]); known.add(name); chosen.add(name); paint(); });
+  paint();
+  return {box: el("div", {className: "tagBox", role: "group", "aria-label": tr("Tags")}, el("span", {}, tr("Tags")), row, fresh.box), value() { fresh.add(); return sortTags([...chosen]); }};
+}
+const startTags = () => onlyTag ? [onlyTag] : [];
+
+function showTag(name) {
+  onlyTag = name;
+  picked.clear();
+  draw();
+}
+function drawTags() {
+  const names = allTags(), bare = entries.filter(entry => !tagsOf(entry).length).length;
+  if (onlyTag !== null && !(onlyTag ? names.includes(onlyTag) : names.length)) onlyTag = null;
+  $("vaultTags").hidden = $("inside").hidden || !names.length;
+  const line = (label, name, count, icon) => el("button", {type: "button", "aria-pressed": onlyTag === name, onclick: () => showTag(name)}, el("i", {className: icon}), el("span", {}, label), el("small", {}, String(count)));
+  $("tagList").replaceChildren(line(tr("Alle"), null, entries.length, "dot all"),
+    ...names.map(name => line(name, name, entries.filter(entry => tagsOf(entry).includes(name)).length, "dot")),
+    ...(bare ? [line(tr("Ohne Tags"), "", bare, "dot all")] : []));
+}
+function drawBar(shown) {
+  const chosen = entries.filter(entry => picked.has(entry.id)), bar = $("tagBar");
+  bar.hidden = !chosen.length;
+  if (!chosen.length) return bar.replaceChildren();
+  const fresh = tagInput(text => tagPicked(tidyTag(text), true));
+  bar.replaceChildren(
+    el("div", {className: "row"}, el("strong", {}, tr("{0} markiert", chosen.length)),
+      chosen.length < shown.length && el("button", {type: "button", onclick: () => { for (const entry of shown) picked.add(entry.id); draw(); }}, tr("Alle markieren")),
+      el("button", {type: "button", onclick: () => { picked.clear(); draw(); }}, tr("Auswahl aufheben"))),
+    el("div", {className: "tagRow"}, ...allTags().map(name => {
+      const have = chosen.filter(entry => tagsOf(entry).includes(name)).length, all = have === chosen.length;
+      return tagButton(name, all ? "true" : have ? "mixed" : "false", () => tagPicked(name, !all));
+    }), fresh.box));
+}
+// Gives the tag to all picked entries or takes it away. The choice stays for the next tag.
+function tagPicked(name, on) {
+  run(async () => {
+    try {
+      for (const entry of entries.filter(entry => picked.has(entry.id) && tagsOf(entry).includes(name) !== on))
+        await saveEntry(entry, {...entry.content, tags: on ? sortTags([...tagsOf(entry), name]) : tagsOf(entry).filter(other => other !== name)});
+    } finally { draw(); }
+  }, ...$("tagBar").querySelectorAll("button, input"));
+}
+
 // The list
 
 function draw() {
   for (const url of links) URL.revokeObjectURL(url);
   links = [];
   const words = $("vaultSearch").value.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
-  const text = ({content}) => [content.title, content.note, ...content.files.flatMap(file => [file.name, ...(file.facts || []).map(fact => fact[1])])].join(" ").toLocaleLowerCase(locale);
-  const shown = entries.filter(entry => { const whole = text(entry); return words.every(word => whole.includes(word)); })
+  const text = ({content}) => [content.title, content.note, ...(content.tags || []), ...content.files.flatMap(file => [file.name, ...(file.facts || []).map(fact => fact[1])])].join(" ").toLocaleLowerCase(locale);
+  for (const id of picked) if (!entries.some(entry => entry.id === id)) picked.delete(id);
+  drawTags();
+  const fits = entry => onlyTag === null || (onlyTag ? tagsOf(entry).includes(onlyTag) : !tagsOf(entry).length);
+  // A picked entry stays in sight when its new tag no longer fits the choice on the left.
+  const shown = entries.filter(entry => { const whole = text(entry); return picked.has(entry.id) || fits(entry) && words.every(word => whole.includes(word)); })
     .sort((a, b) => a.content.title.localeCompare(b.content.title, locale, {numeric: true}));
   $("entries").replaceChildren(...shown.map(entry => {
     const {title, files} = entry.content, thumb = files.find(file => file.thumb)?.thumb;
     const url = thumb && thumbLink(thumb);
     if (url) links.push(url);
-    return el("button", {type: "button", className: "vaultCard", onclick: () => openEntry(entry)},
-      el("div", {className: "thumb"}, url ? el("img", {src: url, alt: ""}) : (ending(files[0]?.name || "") || "–").toUpperCase()),
-      el("span", {}, title, el("small", {}, files.length === 1 ? tr("1 Datei") : tr("{0} Dateien", files.length))));
+    const pick = el("input", {type: "checkbox", checked: picked.has(entry.id), "aria-label": tr("{0} markieren", title)});
+    pick.onchange = () => { pick.checked ? picked.add(entry.id) : picked.delete(entry.id); cell.classList.toggle("picked", pick.checked); drawBar(shown); };
+    const cell = el("div", {className: "vaultCell" + (pick.checked ? " picked" : "")},
+      el("button", {type: "button", className: "vaultCard", onclick: () => openEntry(entry)},
+        el("div", {className: "thumb"}, url ? el("img", {src: url, alt: ""}) : (ending(files[0]?.name || "") || "–").toUpperCase()),
+        el("span", {}, title, el("small", {}, files.length === 1 ? tr("1 Datei") : tr("{0} Dateien", files.length)),
+          tagsOf(entry).length > 0 && el("small", {className: "cardTags"}, tagsOf(entry).join(" · ")))),
+      el("label", {className: "pickBox"}, pick));
+    return cell;
   }));
+  drawBar(shown);
   $("nothing").hidden = shown.length > 0;
   $("nothing").textContent = entries.length ? tr("Keine Treffer") : tr("Der Tresor ist noch leer. Nimm ein Foto auf oder wähle Dateien aus. Vorhandene Dokumente verschiebst du im Archiv oder in der Galerie mit „In den Tresor“.");
 }
-$("vaultSearch").oninput = draw;
+$("vaultSearch").oninput = () => { picked.clear(); draw(); };
 
 let atClose = null;
 function sheet(title, ...content) {
@@ -354,7 +435,7 @@ function openAdd(files, photographed) {
   const chosen = usable(files).map(file => ({file, photo: photographed}));
   if (!chosen.length) return;
   const title = el("input", {maxLength: 200, required: true, value: photographed ? photoName() : stem(chosen[0].file.name)});
-  const note = el("textarea", {rows: 3, maxLength: 5000});
+  const note = el("textarea", {rows: 3, maxLength: 5000}), tags = tagPicker(startTags());
   const list = el("div", {className: "moveList"});
   const single = el("input", {type: "checkbox"});
   const singleRow = el("label", {className: "check"}, single, tr("Jede Datei als eigenen Eintrag ablegen"));
@@ -387,7 +468,7 @@ function openAdd(files, photographed) {
     el("div", {className: "inline"},
       el("button", {type: "button", onclick: () => choose($("camera"), more)}, tr("Weiteres Foto, zum Beispiel die Rückseite")),
       el("button", {type: "button", onclick: () => choose($("files"), more)}, tr("Weitere Dateien"))),
-    singleRow, titleRow, el("label", {}, tr("Notiz"), note),
+    singleRow, titleRow, tags.box, el("label", {}, tr("Notiz"), note),
     el("p", {className: "muted"}, tr("Auf deinem Gerät bleiben die Originale liegen. Lösche sie dort selbst, wenn sie nur noch im Tresor sein sollen.")),
     el("footer", {}, el("button", {className: "primary"}, tr("In den Tresor legen"))));
   let saved = 0;
@@ -403,7 +484,7 @@ function openAdd(files, photographed) {
         const name = photo ? photoName() + (total > 1 ? " · " + (count + 1) : "") + "." + (ending(file.name) || "jpg") : file.name;
         records.push(await storeFile(file, name, ++count, total));
       }
-      const content = {title: separate ? stem(records[0].name) : title.value.trim(), note: note.value.trim(), files: records};
+      const content = {title: separate ? stem(records[0].name) : title.value.trim(), note: note.value.trim(), tags: tags.value(), files: records};
       await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
       saved += group.length;
       show(tr("Der Tresor wird geprüft"));
@@ -423,7 +504,7 @@ function openAdd(files, photographed) {
 
 function openEntry(entry) {
   const {content} = entry;
-  const title = el("input", {maxLength: 200, required: true, value: content.title}), note = el("textarea", {rows: 3, maxLength: 5000, value: content.note || ""});
+  const title = el("input", {maxLength: 200, required: true, value: content.title}), note = el("textarea", {rows: 3, maxLength: 5000, value: content.note || ""}), tags = tagPicker(tagsOf(entry));
   const urls = [];
   atClose?.();
   atClose = () => { for (const url of urls) URL.revokeObjectURL(url); };
@@ -433,7 +514,7 @@ function openEntry(entry) {
     return url;
   };
   const update = async change => {
-    entry = await saveEntry(entry, {...entry.content, title: title.value.trim() || entry.content.title, note: note.value.trim(), ...change});
+    entry = await saveEntry(entry, {...entry.content, title: title.value.trim() || entry.content.title, note: note.value.trim(), tags: tags.value(), ...change});
     openEntry(entry);
   };
   let added = 0;
@@ -486,7 +567,7 @@ function openEntry(entry) {
     run(reveal);
     return box;
   });
-  const form = el("form", {}, el("label", {}, tr("Titel"), title), ...files,
+  const form = el("form", {}, el("label", {}, tr("Titel"), title), tags.box, ...files,
     el("div", {className: "inline"},
       el("button", {type: "button", onclick: () => choose($("camera"), add)}, tr("Foto ergänzen")),
       el("button", {type: "button", onclick: () => choose($("files"), add)}, tr("Datei ergänzen"))),
@@ -537,7 +618,7 @@ async function fromArchive(d, progress) {
 async function openMove(ids) {
   let items = (await api("/api/vault/documents", "POST", {ids})).items;
   if (!items.length) return say(tr("Diese Dokumente sind nicht mehr im Archiv."));
-  const list = el("ul", {className: "moveList"}), together = el("input", {type: "checkbox"}), title = el("input", {maxLength: 200, value: items[0].title});
+  const tags = tagPicker(startTags()), list = el("ul", {className: "moveList"}), together = el("input", {type: "checkbox"}), title = el("input", {maxLength: 200, value: items[0].title});
   const togetherRow = el("label", {className: "check"}, together, tr("Alles in einen Eintrag legen, zum Beispiel Vorder- und Rückseite")), titleRow = el("label", {}, tr("Titel"), title);
   const move = el("button", {className: "primary"}, tr("In den Tresor verschieben"));
   const extra = el("p", {className: "warning"});
@@ -564,7 +645,7 @@ async function openMove(ids) {
     move.disabled = items.some(d => d.busy);
   };
   together.onchange = paint;
-  const form = el("form", {}, list, extra, togetherRow, titleRow,
+  const form = el("form", {}, list, extra, togetherRow, titleRow, tags.box,
     el("p", {}, tr("Papermind legt Original und Seitenbilder verschlüsselt in den Tresor und liest sie zur Kontrolle zurück. Erst dann löscht es das Dokument mit Text, Zusammenfassung und Freigaben endgültig aus dem Archiv.")),
     el("p", {className: "warning"}, tr("Ältere Sicherungen, Snapshots und Zweitkopien enthalten das Dokument weiterhin unverschlüsselt. Lösche sie dort selbst, wenn das nicht so bleiben soll.")),
     el("footer", {}, move));
@@ -583,7 +664,7 @@ async function openMove(ids) {
         show(label);
         files.push(await fromArchive(d, done => show(label, done)));
       }
-      const content = {title: joined ? title.value.trim() || group[0].title : group[0].title, note: "", files};
+      const content = {title: joined ? title.value.trim() || group[0].title : group[0].title, note: "", tags: tags.value(), files};
       const entry = await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
       show(tr("Der Tresor wird geprüft"));
       await checkFiles(parts(content));
