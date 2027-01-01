@@ -692,6 +692,38 @@ def test_small_preview(store):
     assert turned.width > turned.height
 
 
+def test_preview_is_tried_out_before_saving(store):
+    from PIL import Image
+
+    set_password(store, ADMIN_PASSWORD)
+    doc = store.ingest(BytesIO(b"example"), "test.txt")[0]
+    Image.new("RGB", (200, 300), "white").save(store.home / "ableitungen/preview.jpg", "JPEG")
+    with store.connect(True) as db:
+        db.execute(
+            "INSERT INTO files VALUES (?,'preview-1',0,'ableitungen/preview.jpg','x',1)", (doc,)
+        )
+        db.execute(
+            "INSERT INTO pages(doc,version,number,text,source,warning) VALUES (?,0,1,'','','')",
+            (doc,),
+        )
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    url = f"/api/documents/{doc}"
+
+    def wide(query):
+        image = Image.open(BytesIO(admin.get(f"{url}/file/preview-1{query}").content))
+        return image.width > image.height
+
+    assert wide("?version=0&angle=90") and wide("?version=0&angle=270&small=true")
+    # Looking at it has stored nothing. Another version or a crooked angle shows what is saved.
+    assert admin.get(url).json()["turns"] == {}
+    assert not any(wide(q) for q in ("", "?version=1&angle=90", "?version=0&angle=45"))
+    answer = admin.post(f"{url}/pages/1/rotate", json={"version": 0, "degrees": 180})
+    assert answer.json()["angle"] == 180
+    admin.post(f"{url}/pages/1/rotate", json={"version": 0, "degrees": -90})
+    assert admin.get(url).json()["turns"] == {"1": 90}
+    assert wide("") and wide("?small=true") and not wide("?version=0&angle=0")
+
+
 def test_abandoned_work_is_removed(store):
     import os
     import time

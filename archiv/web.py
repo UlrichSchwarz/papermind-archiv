@@ -126,7 +126,7 @@ class Edit(BaseModel):
 
 class Rotation(BaseModel):
     version: int
-    degrees: Literal[-90, 90]
+    degrees: Literal[-90, 90, 180]
 
 
 @lru_cache(maxsize=500)
@@ -354,7 +354,7 @@ def review_info(d, ai=False, decision=""):
             add(
                 "Seite liegt vermutlich gedreht",
                 "Mindestens eine Seite liegt seitlich oder auf dem Kopf. Der erkannte Text kann deshalb unbrauchbar sein.",
-                "Drehe die Seite. Das wird sofort dauerhaft gespeichert. Lass danach den Text neu lesen.",
+                "Drehe die Seite und wähle „Ausrichtung speichern“. Lass danach den Text neu lesen.",
                 "page",
             )
         if job == "error" and not any(r["target"] in ("original", "page") for r in reasons):
@@ -1236,10 +1236,17 @@ def make_app(archive=None, start=True):
             return {"angle": angle, "outdated": edits.outdated(db, doc, turn.version)}
 
     @app.get("/api/documents/{doc}/file/{role}")
-    def file(doc: int, role: str, small: bool = False):
+    def file(
+        doc: int,
+        role: str,
+        small: bool = False,
+        version: int | None = None,
+        angle: int | None = None,
+    ):
+        """With version and angle, a preview is shown turned that way without saving it."""
         with store.connect() as db:
             row = db.execute(
-                """SELECT path,name,f.version FROM files f JOIN documents d ON d.id=f.doc
+                """SELECT path,name,f.version,d.version FROM files f JOIN documents d ON d.id=f.doc
                 WHERE f.doc=? AND f.role=? AND (f.version=0 OR f.version=d.version)""",
                 (doc, role),
             ).fetchone()
@@ -1250,17 +1257,20 @@ def make_app(archive=None, start=True):
                     "SELECT value FROM settings WHERE key=?",
                     (edits.preview_key(doc, row[2], role),),
                 ).fetchone()
-                if small:
+                # An angle counts from one version. For any other, only the saved one is right.
+                if angle is None or angle % 90 or version != row[3]:
                     angle = int(rotation[0]) if rotation else 0
+                angle %= 360
+                if small:
                     return Response(
                         small_preview(store.db.parent / row[0], angle), media_type="image/jpeg"
                     )
-                if not rotation:
+                if not angle:
                     return FileResponse(store.home / row[0], media_type="image/jpeg")
                 # Only decode generated JPEG previews, always from the unmodified file.
                 output = BytesIO()
                 with Image.open(store.home / row[0], formats=["JPEG"]) as image:
-                    image.rotate(-int(rotation[0]), expand=True).save(output, "JPEG", quality=94)
+                    image.rotate(-angle, expand=True).save(output, "JPEG", quality=94)
                 return Response(output.getvalue(), media_type="image/jpeg")
             return FileResponse(
                 store.home / row[0],

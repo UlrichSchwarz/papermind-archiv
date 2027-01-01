@@ -36,7 +36,7 @@ function openKinds(d, kind, items) {
     (items.some(item => item.chosen) ? '<p class="muted">' + tr("Von dir schon bestätigte Dokumente sind nicht angehakt.") + "</p>" : "") +
     '<form id="kindForm"><label class="check"><input type="checkbox" id="kindAll">' + tr("Alle auswählen") + '</label><div class="kindList">' +
     items.map(item => '<label class="check entry"><input type="checkbox" name="doc" value="' + item.id + '"' + (item.chosen ? "" : " checked") + ">" +
-      (item.preview ? '<img class="thumb" alt="" loading="lazy" src="' + base(item.id) + '/file/preview-1?small=true">' : "") +
+      (item.preview ? '<img class="thumb" alt="" loading="lazy" src="' + pageImage(item.id, 1, true) + '">' : "") +
       "<span><strong>" + esc(item.title) + "</strong><small>" +
       esc([item.kind || tr("Ohne Typ"), fmt(item.day), item.state === "filed" ? tr("Abgelegt") : tr("Im Eingang"), "D-" + item.id].join(" · ")) +
       "</small></span></label>").join("") +

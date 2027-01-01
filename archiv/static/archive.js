@@ -319,7 +319,7 @@ async function load(id = 0, focusPage = 0, background = 0) {
       thumb.className = "thumb";
       thumb.alt = "";
       thumb.loading = "lazy";
-      thumb.src = base(d.id) + "/file/preview-1?small=true";
+      thumb.src = pageImage(d.id, 1, true);
       b.prepend(thumb);
     }
     b.onclick = async () => { if (await mayLeave()) openDoc(d.id, d.page || 1, true); };
@@ -486,54 +486,98 @@ function evidence(text) {
       : "")
   );
 }
-function turnButtons() {
-  return '<div class="inline turns" role="group" aria-label="' + tr("Seite drehen") + '">' +
-    '<button type="button" data-turn="-90" title="' + tr("90° nach links drehen") + '" aria-label="' + tr("90° nach links drehen") + '">↶</button>' +
-    '<button type="button" data-turn="90" title="' + tr("90° nach rechts drehen") + '" aria-label="' + tr("90° nach rechts drehen") + '">↷</button><span class="turnState" role="status"></span></div>';
+// How each page lies: "saved" comes from the server, "open" is turned here but not saved yet.
+const turned = new Map();
+function remember(d) {
+  const known = turned.get(d.id), same = known?.version === d.version;
+  turned.set(d.id, {version: d.version, job: d.job, saved: {...d.turns}, open: same ? known.open : {}, done: same ? known.done : {}});
+  return d;
 }
-function turnSaved(state, item, outdated) {
-  state.textContent = tr("Dauerhaft gespeichert.") + " ";
-  if (!outdated) return;
-  const read = document.createElement("button");
-  read.type = "button";
-  read.className = "link";
-  read.textContent = tr("Text neu lesen");
-  read.title = tr("Liest den Text aus der gedrehten Seite");
-  read.onclick = async () => {
-    read.disabled = true;
-    try {
-      await api(base(item.id)+"/retry","POST");
-      state.textContent = tr("Gespeichert. Der Text wird neu gelesen.");
-    } catch (error) {
-      state.textContent = error.message;
-    }
-  };
-  state.append(read);
+const around = angle => (angle % 360 + 360) % 360;
+// The address names version and angle. At the same address the browser would show the picture it already has.
+function pageImage(id, number, small = false) {
+  const known = turned.get(id), query = new URLSearchParams(small ? {small} : {});
+  if (known) {
+    query.set("version", known.version);
+    // Overviews show what is saved, the page itself also what is still being tried out.
+    query.set("angle", around((known.saved[number] || 0) + (small ? 0 : known.open[number] || 0)));
+  }
+  return base(id) + "/file/preview-" + number + (query.size ? "?" + query : "");
+}
+// The room for saving is always reserved, so the two arrows never move under the pointer.
+function turnButtons(id, number) {
+  return '<div class="inline turns" role="group" data-sheet="' + id + "-" + number + '" aria-label="' + tr("Seite drehen") + '">' +
+    '<span class="turnSlot"><button type="button" class="primary" data-save>' + tr("Ausrichtung speichern") + '</button>' +
+    '<span class="turnState" role="status"><span></span> <button type="button" class="link" data-read title="' + tr("Liest den Text aus der gedrehten Seite") + '">' + tr("Text neu lesen") + "</button></span></span>" +
+    '<button type="button" data-turn="-90" title="' + tr("90° nach links drehen") + '" aria-label="' + tr("90° nach links drehen") + '">↶</button>' +
+    '<button type="button" data-turn="90" title="' + tr("90° nach rechts drehen") + '" aria-label="' + tr("90° nach rechts drehen") + '">↷</button></div>';
+}
+// The same page can be open in several places, for example in the form and enlarged above it.
+function drawTurns(id, number) {
+  const known = turned.get(id), file = base(id) + "/file/preview-" + number;
+  for (const img of document.images) {
+    const [path, query] = (img.getAttribute("src") || "").split("?");
+    if (path !== file) continue;
+    const src = pageImage(id, number, new URLSearchParams(query).has("small"));
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
+  const open = !!known.open[number], outdated = !!known.saved[number];
+  const reading = ["queued", "working"].includes(known.job);
+  for (const controls of document.querySelectorAll('.turns[data-sheet="' + id + "-" + number + '"]')) {
+    const save = controls.querySelector("[data-save]"), state = controls.querySelector(".turnState");
+    const focused = document.activeElement === save || state.contains(document.activeElement);
+    save.classList.toggle("away", !open);
+    state.classList.toggle("away", open || !(outdated || known.done[number]));
+    state.firstElementChild.textContent = state.classList.contains("away") ? "" : reading ? tr("Text wird gelesen") : tr("Gespeichert");
+    controls.querySelector("[data-read]").classList.toggle("away", open || !outdated || reading);
+    if (focused && document.activeElement.classList.contains("away")) controls.querySelector("[data-turn]").focus({preventScroll: true});
+  }
+}
+async function saveTurn(id, number) {
+  const known = turned.get(id), degrees = known?.open[number];
+  if (!degrees) return;
+  const {angle} = await api(base(id) + "/pages/" + number + "/rotate", "POST",
+    {version: known.version, degrees: degrees === 270 ? -90 : degrees});
+  known.saved[number] = angle;
+  // Another click may have come in the meantime.
+  known.open[number] = around((known.open[number] || 0) - degrees);
+  known.done[number] = true;
+  // A refresh in the background may have replaced what is known.
+  const now = turned.get(id);
+  if (now !== known && now.version === known.version) Object.assign(now.saved, {[number]: angle});
+  drawTurns(id, number);
+}
+async function saveTurns(id) {
+  for (const number of Object.keys(turned.get(id)?.open || {})) await saveTurn(id, Number(number));
 }
 function bindTurns(container, item, number) {
   const controls = container.querySelector(".turns");
   if (!controls) return;
-  const buttons = controls.querySelectorAll("button");
-  for (const button of buttons) button.onclick = async () => {
-    buttons.forEach(b=>b.disabled=true);
-    const url = base(item.id)+"/file/preview-"+number;
+  const attempt = (button, work) => async () => {
+    button.disabled = true;
     try {
-      const {angle, outdated} = await api(base(item.id)+"/pages/"+number+"/rotate","POST",{
-        version:item.version, degrees:Number(button.dataset.turn)
-      });
-      for (const img of document.images) {
-        if (img.getAttribute("src")?.split("?")[0] === url)
-          img.src = url+"?rotation="+angle;
-      }
-      turnSaved(controls.querySelector(".turnState"), item, outdated);
-      if (container === viewer && entry.id === item.id && sheet === number) enlarge(1);
+      await work();
     } catch (error) {
       if (viewer.open) $("galleryMessage").textContent = error.message;
       else notice(error.message);
     } finally {
-      buttons.forEach(b=>b.disabled=false);
+      button.disabled = false;
     }
   };
+  for (const button of controls.querySelectorAll("[data-turn]")) button.onclick = () => {
+    const {open} = turned.get(item.id);
+    open[number] = around((open[number] || 0) + Number(button.dataset.turn));
+    drawTurns(item.id, number);
+    if (container === viewer) enlarge(1);
+  };
+  const save = controls.querySelector("[data-save]"), read = controls.querySelector("[data-read]");
+  save.onclick = attempt(save, () => saveTurn(item.id, number));
+  read.onclick = attempt(read, async () => {
+    await api(base(item.id) + "/retry", "POST");
+    turned.get(item.id).job = "queued";
+    drawTurns(item.id, number);
+  });
+  drawTurns(item.id, number);
 }
 function retryButton(d, prominent=false){
   if(["queued","working"].includes(d.job))return "";
@@ -607,7 +651,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
   if (background && current === id && page === num && JSON.stringify(d) === JSON.stringify(doc)) return;
   if (current !== id || clicked) editing = unsaved = false;
   current = id;
-  doc = d;
+  doc = remember(d);
   page = Math.max(1, Math.min(num, d.pages.length));
   const data = d.pages.length ? await api(base(id) + "/pages/" + page) : null;
   if (n !== selection || (background && (editing || modal.open))) return;
@@ -667,13 +711,13 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
           : '<div class="excerpt">' +
             (evidence(data.text) || tr("Keine Textstelle erkannt.")) +
             "</div>") +
-        '<button class="preview' +
+        (preview ? turnButtons(id, page) : "") + '<button class="preview' +
         (d.description && preview ? " largePhoto" : "") +
         '" id="preview">' +
-        (preview ? '<img alt="" src="' + file + "preview-" + page + '">' : "") +
+        (preview ? '<img alt="" src="' + pageImage(id, page) + '">' : "") +
         "<span>" +
         tr("{0} öffnen", preview ? tr("Seitenvorschau") : tr("Seitentext")) + "<small>" +
-        esc(said(data.source)) + " · " + tr("Seite {0}", page) + "</small></span>↗</button>" + (preview ? turnButtons() : "")
+        esc(said(data.source)) + " · " + tr("Seite {0}", page) + "</small></span>↗</button>"
       : "") +
     "</div>") +
     (d.review ? "" : [d.note,stages[d.job]]
@@ -789,6 +833,8 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       const label=button.textContent;
       button.textContent=tr("Erkennung startet …");
       try{
+        // The recognition reads the page the way it is shown.
+        await saveTurns(id);
         await api(base(id) + "/retry", "POST");
         if(current!==id||!button.isConnected)return;
         editing=unsaved=false;
@@ -857,12 +903,12 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
 function drawCheckPage(d, data) {
   const panel = $("detail"), number = page;
   const preview = d.files.includes("preview-" + number);
-  $("pageTools").innerHTML = data ? (preview ? turnButtons() : "") + nav() : "";
+  $("pageTools").innerHTML = data ? (preview ? turnButtons(d.id, number) : "") + nav() : "";
   $("checkPage").innerHTML = !data
     ? '<p class="muted">' + tr("Keine Vorschau vorhanden.") + "</p>"
     : preview
       ? '<button type="button" class="preview" id="preview" title="' + tr("Seite vergrößern") + '"><img alt="' +
-        tr("Seite {0} vergrößern", number) + '" src="' + base(d.id) + "/file/preview-" + number + '"></button>'
+        tr("Seite {0} vergrößern", number) + '" src="' + pageImage(d.id, number) + '"></button>'
       : '<div class="excerpt">' + (esc(data.text.trim()) || tr("Keine Textstelle erkannt.")) +
         '</div><button type="button" class="link" id="preview">' + tr("Seitentext öffnen") + "</button>";
   if (!data) return;
@@ -893,7 +939,7 @@ async function viewPage(id, num, textOnly = false) {
     '<div class="row"><button id="earlier" ' +
       (num === 1 ? "disabled" : "") +
       ">" + tr("Zurück") + "</button>" +
-      (has && !textOnly ? turnButtons() : "") +
+      (has && !textOnly ? turnButtons(id, num) : "") +
       (has
         ? '<button id="toggle">' + (textOnly ? tr("Seite") : tr("Text")) + "</button>"
         : "") +
@@ -903,9 +949,7 @@ async function viewPage(id, num, textOnly = false) {
       (has && !textOnly
         ? '<img class="docpage" alt="' +
           tr("Dokumentseite {0}", num) + '" src="' +
-          base(id) +
-          "/file/preview-" +
-          num +
+          pageImage(id, num) +
           '">'
         : '<pre class="fulltext">' + esc(data.text) + "</pre>"),
     true,
@@ -1117,6 +1161,8 @@ function bindEditor(d) {
     if (state === "filed") values.note = "";
     f.inert = true;
     try {
+      // What is filed stays the way it is shown.
+      await saveTurns(d.id);
       await api(base(d.id), "PUT", {
         ...values,
         state,
@@ -1486,6 +1532,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.53.0":"Gedrehte Seiten springen nicht mehr zurück. Nach dem Drehen erscheint neben den Pfeilen „Ausrichtung speichern“, danach liegt die Seite in jeder Vorschau richtig. Beim Ablegen wird die gezeigte Ausrichtung mitgespeichert. Die Pfeile bleiben beim Drehen an ihrem Platz. Auch unter „Blätter zuordnen“ lassen sich Blätter wieder drehen.",
   "0.52.0":"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.",
   "0.51.0":"PDFs im Tresor zeigen jetzt ein Vorschaubild der ersten Seite. Dein Browser zeichnet es selbst und legt es verschlüsselt ab, der Server sieht es nicht. Für vorhandene PDFs entstehen die Vorschaubilder, sobald du den Tresor öffnest.",
   "0.50.0":"Im Tresor ordnest du Einträge jetzt mit Tags, zum Beispiel für verschiedene Personen. Kreuze mehrere Einträge an und gib ihnen mit einem Klick denselben Tag. Alle Tags stehen links in der Seitenleiste und filtern die Übersicht. Auch sie sind verschlüsselt, der Server kennt sie nicht.",

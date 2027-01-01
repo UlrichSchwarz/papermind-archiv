@@ -442,6 +442,7 @@ class Archive:
                     )
 
     def detail(self, doc):
+        from .edits import turns
         from .twins import partners
 
         with self.connect() as db:
@@ -469,6 +470,7 @@ class Archive:
                     (doc, row["version"]),
                 )
             ]
+            data["turns"] = turns(db, doc, row["version"])
             data["suggestions"] = [
                 dict(r)
                 for r in db.execute(

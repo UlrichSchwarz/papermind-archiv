@@ -67,6 +67,7 @@ async function openSheets(first = 0, options = {}) {
   sheetPlan = plan;
   sheetPlan.touched = false;
   sheetPlan.turns = {};
+  sheetPlan.opened = Date.now();
   sheetPlan.blank = new Set(plan.removed.map(sheet => sheet.join("-")));
   drawSheets();
 }
@@ -86,14 +87,15 @@ function moveSheet(from, index, to, place = Infinity) {
   const moved = $("modalBody").querySelector('[data-sheet="' + sheet.join("-") + '"] ' + (to === "bin" ? "[data-back]" : "select"));
   moved?.focus({preventScroll: true});
 }
+// At an address it already knows, the browser would show the page as it lay before.
+const sheetFresh = (doc, number) => "?opened=" + sheetPlan.opened + "&turn=" + (sheetPlan.turns[doc + "-" + number] ?? "");
 function sheetTile(group, g, index, names) {
   const [doc, number] = group.pages[index], bin = g === "bin", many = !bin && group.pages.length > 1;
   const name = "D-" + doc + (sheetPlan.documents[doc].pages > 1 ? " · " + tr("Seite {0}", number) : "");
-  const turn = sheetPlan.turns[doc + "-" + number];
   const targets = names.map((label, i) => label && i !== g ? '<option value="' + i + '">' + esc([label, groupText(sheetPlan.groups[i])].filter(Boolean).join(" · ")) + "</option>" : "").join("");
   return '<div class="sheet" draggable="true" data-group="' + g + '" data-index="' + index + '" data-sheet="' + doc + "-" + number + '">' +
     '<button type="button" class="sheetImage" aria-label="' + tr("{0} vergrößern", esc(name)) + '"><img alt="" loading="lazy" draggable="false" src="' +
-    base(doc) + "/file/preview-" + number + "?small=true" + (turn === undefined ? "" : "&rotation=" + turn) + '"></button><small title="' + esc(sheetPlan.documents[doc].title) + '">' + esc(name) + "</small>" +
+    base(doc) + "/file/preview-" + number + sheetFresh(doc, number) + '&small=true"></button><small title="' + esc(sheetPlan.documents[doc].title) + '">' + esc(name) + "</small>" +
     (sheetText([doc, number]) ? '<span class="sheetText" title="' + esc(sheetText([doc, number])) + '">' + esc(sheetText([doc, number])) + "</span>" : "") +
     (bin && sheetPlan.blank.has(doc + "-" + number) ? '<small class="sheetBlank">' + tr("Vermutlich leer") + "</small>" : "") +
     '<div class="inline">' + (bin ? "" :
@@ -183,7 +185,7 @@ function bindSheets(body, changed, docs) {
   $("applySheets").onclick = e => applySheets(e.currentTarget, changed, removed, docs);
   for (const button of body.querySelectorAll("[data-join]"))
     button.onclick = () => joinSheets(button, groups[Number(button.dataset.join)]);
-  for (const button of body.querySelectorAll("[data-turn]")) button.onclick = () => turnSheet(button);
+  for (const button of body.querySelectorAll("[data-turn]")) button.onclick = () => turnLoose(button);
 }
 // A scan is divided completely or not at all. So everything that shares a scan is done together.
 function sheetFamily(plan, group) {
@@ -203,15 +205,17 @@ async function joinSheets(button, group) {
   return applySheets(button, groups, removed, docs, true);
 }
 // The turned preview is stored at once. The new document takes it over.
-async function turnSheet(button) {
+async function turnLoose(button) {
   const [doc, number] = button.closest(".sheet").dataset.sheet.split("-"), file = base(doc) + "/file/preview-" + number;
   button.disabled = true;
   try {
     const {angle} = await api(base(doc) + "/pages/" + number + "/rotate", "POST",
       {version: sheetPlan.documents[doc].version, degrees: Number(button.dataset.turn)});
     sheetPlan.turns[doc + "-" + number] = angle;
+    const known = turned.get(Number(doc));
+    if (known) Object.assign(known, {saved: {...known.saved, [number]: angle}, open: {...known.open, [number]: 0}});
     for (const image of document.images)
-      if (image.getAttribute("src")?.split("?")[0] === file) image.src = file + "?small=true&rotation=" + angle;
+      if (image.getAttribute("src")?.split("?")[0] === file) image.src = file + sheetFresh(doc, number) + "&small=true";
   } finally {
     button.disabled = false;
   }
@@ -250,7 +254,7 @@ function zoomSheet(origin, doc, number) {
   zoom.type = "button";
   zoom.className = "sheetZoom";
   zoom.setAttribute("aria-label", tr("Vergrößerung schließen"));
-  zoom.innerHTML = '<img alt="' + tr("D-{0} Seite {1}", doc, number) + '" src="' + base(doc) + "/file/preview-" + number + '">';
+  zoom.innerHTML = '<img alt="' + tr("D-{0} Seite {1}", doc, number) + '" src="' + base(doc) + "/file/preview-" + number + sheetFresh(doc, number) + '">';
   const close = () => { zoom.remove(); origin.focus({preventScroll: true}); };
   zoom.onclick = close;
   zoom.onkeydown = e => {
