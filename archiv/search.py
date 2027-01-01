@@ -120,6 +120,23 @@ def known_label(db, category, value):
     return row[0] if row else value
 
 
+def excerpts(db, places):
+    """The words around the hits. Slow, so only what is shown gets them, not every hit."""
+    wanted = {}
+    for table, column, row, match in places:
+        wanted.setdefault((table, column, match), []).append(row)
+    found = {}
+    for (table, column, match), rows in wanted.items():
+        # The plus keeps SQLite from looking up the words once more for every row.
+        for row, text in db.execute(
+            f"""SELECT rowid,snippet({table},{column},'','',' … ',16) FROM {table}
+            WHERE {table} MATCH ? AND +rowid IN ({",".join("?" for _ in rows)})""",
+            (match, *rows),
+        ):
+            found[table, column, row, match] = text[:240]
+    return found
+
+
 def search(
     db,
     q="",
@@ -239,24 +256,14 @@ def search(
         plain = match + ' OR "' + written.get(word.lower(), word) + '"*'
         seen = set()
         if client is None:
-            for i, excerpt in db.execute(
-                """SELECT rowid,snippet(summaries_fts,0,'','',' … ',16)
-                   FROM summaries_fts WHERE summaries_fts MATCH ?""",
-                (plain,),
-            ):
-                if i in candidates:
-                    seen.add(i)
-                    scores[i] += 5
-                    hit[i] = (1, None, excerpt[:240])
-            for i, excerpt in db.execute(
-                """SELECT rowid,snippet(photos_fts,0,'','',' … ',16)
-                   FROM photos_fts WHERE photos_fts MATCH ?""",
-                (plain,),
-            ):
-                if i in candidates:
-                    seen.add(i)
-                    scores[i] += 5
-                    hit[i] = (1, 1, excerpt[:240])
+            for table, number in (("summaries_fts", None), ("photos_fts", 1)):
+                for (i,) in db.execute(
+                    f"SELECT rowid FROM {table} WHERE {table} MATCH ?", (plain,)
+                ):
+                    if i in candidates:
+                        seen.add(i)
+                        scores[i] += 5
+                        hit[i] = (1, number, (table, 0, i, plain))
         for r in db.execute(
             "SELECT doc,bm25(meta_fts,0,8,6,2) score FROM meta_fts WHERE meta_fts MATCH ?", (match,)
         ):
@@ -265,20 +272,19 @@ def search(
                 scores[i] += 10 - r[1]
                 seen.add(i)
         for r in db.execute(
-            """SELECT doc,number,bm25(pages_fts),snippet(pages_fts,2,'','',' … ',16)
-            FROM pages_fts WHERE pages_fts MATCH ?""",
+            "SELECT doc,number,bm25(pages_fts),rowid FROM pages_fts WHERE pages_fts MATCH ?",
             (match,),
         ):
-            i, num, score, snippet = r
+            i, num, score, row = r
             if i not in candidates or not candidates[i]["canread"]:
                 continue
             seen.add(i)
             full[i, num] = full.get((i, num), 0) + 1 - score
             if num is None:
                 if i not in hit and client is None:
-                    hit[i] = (0, None, snippet[:240])
+                    hit[i] = (0, None, ("pages_fts", 2, row, match))
             elif i not in hit or full[i, num] > hit[i][0]:
-                hit[i] = (full[i, num], num, snippet[:240])
+                hit[i] = (full[i, num], num, ("pages_fts", 2, row, match))
         for i in list(candidates):
             if i not in seen and i not in exact:
                 del candidates[i]
@@ -288,12 +294,14 @@ def search(
 
     result = []
     ordered = list(candidates) if sort else sorted(candidates, key=order, reverse=True)
-    for i in ordered[offset : offset + limit]:
+    shown = ordered[offset : offset + limit]
+    texts = excerpts(db, [hit[i][2] for i in shown if i in hit])
+    for i in shown:
         d = candidates[i]
-        _, number, snippet = hit.get(i, (0, None, None))
+        _, number, place = hit.get(i, (0, None, None))
         for field in ("refkey", "canread", "version"):
             del d[field]
-        d.update(page=number, snippet=snippet, tags=tags(db, i))
+        d.update(page=number, snippet=texts.get(place), tags=tags(db, i))
         if view in ("photos", "gallery") and client is None:
             d["thumbnail"] = bool(
                 db.execute(

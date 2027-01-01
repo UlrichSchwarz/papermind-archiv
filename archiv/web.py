@@ -19,6 +19,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Uploa
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2.ext import Extension
 from PIL import Image
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -72,6 +73,34 @@ templates = Jinja2Templates(
     ],
 )
 i18n.install(templates)
+
+
+def fingerprint(folder):
+    """Changes with every file of the interface."""
+    found = hashlib.sha256()
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        found.update(str(path.relative_to(folder)).encode() + b"\0" + path.read_bytes())
+    return found.hexdigest()[:16]
+
+
+STAMP = fingerprint(BASE / "static")
+
+
+class Stamped(Extension):
+    """Scripts, styles and fonts get the fingerprint in their address, so browsers may keep them."""
+
+    def preprocess(self, source, name, filename=None):
+        return source.replace('="/static/', f'="/static/{STAMP}/')
+
+
+templates.env.add_extension(Stamped)
+
+
+class Interface(StaticFiles):
+    """A page that is still open after an update asks with the earlier fingerprint."""
+
+    def get_path(self, scope):
+        return re.sub(r"^[0-9a-f]{16}[/\\\\]", "", super().get_path(scope))
 
 
 class LimitedHasher(PasswordHasher):
@@ -744,7 +773,7 @@ def make_app(archive=None, start=True):
     app.state.proxied = secure
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
-    app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+    app.mount("/static", Interface(directory=BASE / "static"), name="static")
 
     @app.middleware("http")
     async def guard(req: Request, next):
@@ -788,9 +817,11 @@ def make_app(archive=None, start=True):
             ):
                 return JSONResponse(error_body("Sitzung abgelaufen."), 403)
         response = await next(req)
+        # Only the program itself, never anything of the archive. An update changes the address.
+        lasting = path.startswith(f"/static/{STAMP}/") and response.status_code in (200, 304)
         response.headers.update(
             {
-                "Cache-Control": "no-store",
+                "Cache-Control": "public, max-age=31536000, immutable" if lasting else "no-store",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'self'; "
                 # Decrypted pictures exist only in the memory of the browser.

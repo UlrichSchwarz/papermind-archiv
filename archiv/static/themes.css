@@ -1,6 +1,6 @@
 /* Themes: deep colors, glass and a glowing arc behind the page.
    "classic" is the earlier look. Its colors are at the top of style.css. */
-@font-face {font-family:"Geist";src:url("/static/geist.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face {font-family:"Geist";src:url("geist.woff2") format("woff2");font-weight:100 900;font-display:swap}
 
 [data-theme="ember"] {
   --glow:#ffd46e;--accent:#f07a3c; --second:#ffb871; --ink:#fdf4ee; --deep:#0a0403;
@@ -192,12 +192,12 @@
 .lookPicture::before,.lookPicture::after {
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(98deg,var(--silk-a),var(--silk-b) 34% 72%,var(--silk-a));
-  mask:url("/static/silk.webp") 0 0/cover no-repeat;
+  mask:url("silk.webp") 0 0/cover no-repeat;
 }
 :root:not([data-theme="classic"]):not([data-backdrop="off"]) body:is(.entrance,.guidePage,:has(>.shell))::after,
 .lookPicture::after {
   background:var(--rim);
-  mask:url("/static/rim.webp") 0 0/cover no-repeat;
+  mask:url("rim.webp") 0 0/cover no-repeat;
 }
 /* How dark the light is. A picture in the settings shows the same with an attribute of its own. */
 [data-backdrop] {--silk-o:1;--rim-o:1;--ground:var(--base)}
@@ -315,7 +315,7 @@ aside .status {--fill:var(--panel)}
 .mixPart i::before {
   content:"";position:absolute;inset:0;opacity:var(--threads);
   background:linear-gradient(180deg,color-mix(in oklab,var(--tone) 60%,var(--hot)),var(--hot));
-  mask:url("/static/threads.webp") 0 0/100% 100% no-repeat;
+  mask:url("threads.webp") 0 0/100% 100% no-repeat;
 }
 .mixPart i::after {
   content:"";position:absolute;inset:0;border-radius:inherit;

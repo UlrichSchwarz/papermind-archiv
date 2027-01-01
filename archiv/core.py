@@ -17,6 +17,15 @@ from .contracts import FileSize
 BASE = Path(__file__).resolve().parent
 BASIC = ("title", "party", "kind", "day", "reference", "amount", "currency", "due")
 
+# Without them, questions about single documents read a whole table for each one. The background
+# work asks all the time, so a full inbox kept the server busy even when nothing was to be done.
+INDEXES = (
+    "CREATE INDEX IF NOT EXISTS events_by_doc ON events(doc,action)",
+    "CREATE INDEX IF NOT EXISTS imports_by_doc ON imports(doc)",
+    "CREATE INDEX IF NOT EXISTS suggestions_by_doc ON suggestions(doc)",
+    "CREATE INDEX IF NOT EXISTS grants_by_doc ON grants(doc)",
+)
+
 
 def norm(text):
     return " ".join(nfkc(text).casefold().split())
@@ -234,6 +243,8 @@ class Archive:
             db.execute(fullscan.MARKS)
             db.execute(fullscan.SERVED)
             db.execute(fullscan.PROPOSALS)
+            for index in INDEXES:
+                db.execute(index)
             for table in vault.TABLES:
                 db.execute(table)
             edits.adopt(db)

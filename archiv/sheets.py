@@ -287,6 +287,13 @@ def distance(a, b):
     return max(abs(size) * 0.6, abs(thick) * 0.6, abs(thick - flat) * 1.2, abs(pitch) * 0.5)
 
 
+def mass(sheet, weight):
+    """Each sheet meets every other one, so the sum is only built once."""
+    if "mass" not in sheet:
+        sheet["mass"] = sum(map(weight, sheet["words"]))
+    return sheet["mass"]
+
+
 def compare(a, b, weight):
     """Clues for and against two sheets being one document, with a reason for each."""
     clues = []
@@ -347,7 +354,7 @@ def compare(a, b, weight):
     if common:
         add(min(2.0, sum(0.8 * weight(v) for v in common)), "gleiche Nummern im Text")
     top = sum(weight(w) for w in a["words"].keys() & b["words"].keys())
-    size = min(sum(map(weight, a["words"])), sum(map(weight, b["words"])))
+    size = min(mass(a, weight), mass(b, weight))
     if size > 0:
         likeness = top / (size + 4)
         add(min(2.5, 5 * likeness), "ähnlicher Inhalt" if likeness > 0.12 else "")
