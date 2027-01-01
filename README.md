@@ -264,6 +264,14 @@ Der Einrichtungsassistent fragt, wer Papermind öffnen darf. Später änderst du
 
 Eine IP-Adresse ist kein Ausweis. Wer im selben Netz ist, kann sie vortäuschen, kommt dann aber nur bis zur Anmeldung. Gib Port 8743 im Router nicht für das Internet frei. Die Auswahl steht nicht in Sicherungen, damit sich eine Testkopie nicht von selbst öffnet. Mit Docker und auf dem Mac gibt es sie nicht. Läuft vor Papermind ein eigener Webserver, gelten für ihn weiter seine eigenen Regeln.
 
+### Sicherheitsbericht für Betreiber
+
+Im Administratorkonto unter **Dashboard → Sicherheit → Sicherheitsbericht & Checkliste** öffnen. Jede Zeile erklärt den Befund und bei offenen Punkten die nächste Maßnahme. „Erneut prüfen“ liest den aktuellen Zustand und die vorhandenen lokalen Nachweise. Es startet keine externen Abfragen, Vollprüfungen, Sicherungen oder Installationen. „Drucken / PDF“ enthält auch eingeklappte und ausgefilterte Punkte. Bei einer Weitergabe die Kopf- und Fußzeilen des Browsers mit der lokalen Adresse ausschalten.
+
+Papermind unterscheidet Handlungsbedarf, zu prüfende Punkte, fehlende Nachweise und bestätigte Prüfungen. Die Prüfung umfasst Dienstkonto, Prozessschutz, Datenordner, Cookie-Konfiguration, OCR-Werkzeug, archivweite MCP-Regeln, Integrität, Sicherung, Schlüsselprüfung, Wiederanlauf und Versionsvergleich. Fehlende externe Berichte bleiben sichtbar. Ein installiertes Werkzeug allein belegt keine funktionierende Isolation.
+
+Firewall, SSH, Netzwerkziele, Systemupdates, Zertifikate, Containerrechte, Konten, Notfallzugang und Alarmierung prüft der Betreiber. Ein Häkchen speichert nur den Zeitpunkt im lokalen Datenverzeichnis und verfällt nach 30 Tagen. Auch nach einem Umzug mit kopiertem Datenverzeichnis die Punkte erneut kontrollieren. Die Liste ändert keine Host-Einstellungen. Sie ergänzt die [OWASP-Empfehlungen für Container](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) und [Sitzungsschutz](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
 ### Integrität und Signaturen
 
 Mit den **separaten Prüf-, Signatur- und Speicherdiensten** lässt sich der Weg vom Original bis zum Prüfbericht nachvollziehen.

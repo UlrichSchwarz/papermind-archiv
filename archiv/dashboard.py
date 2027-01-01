@@ -258,14 +258,18 @@ def request_update(action, folder=UPDATES):
 
 def operations(store, source=Path("/run/papermind-status/operations.json"), folder=UPDATES):
     """Only numeric observations and tightly restricted state values reach the UI."""
+    own = releases.container.report() if releases.container else updates(folder)
+    return {"pdfa": pdfa_summary(store), "host": host_status(source), "updates": own}
+
+
+def host_status(source=Path("/run/papermind-status/operations.json")):
+    """Read only the local host evidence. Never start a release search or inspect PDF files."""
     import json
     import re
 
-    own = releases.container.report() if releases.container else updates(folder)
-    result = {"pdfa": pdfa_summary(store), "host": None, "updates": own}
     try:
         if source.stat().st_size > 16384:
-            return result
+            return None
         data = json.loads(source.read_bytes())
 
         def number(n):
@@ -359,7 +363,6 @@ def operations(store, source=Path("/run/papermind-status/operations.json"), fold
                 host["history"].append(
                     {"at": number(item["at"]), "version": item["version"], "state": item["state"]}
                 )
-        result["host"] = host
-    except (OSError, ValueError, TypeError, KeyError):
-        pass
-    return result
+        return host
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None

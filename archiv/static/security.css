@@ -1,0 +1,63 @@
+body.audit {height:auto;overflow:auto;background:var(--base);color:var(--type)}
+.report {max-width:980px;margin:auto;padding:24px clamp(16px,4vw,36px) 60px;line-height:1.55}
+.report header,.report .intro,.report .actions,.metrics>div,.operator {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.report header,.report .intro {justify-content:space-between}
+.report header {border-bottom:1px solid var(--stroke);padding-bottom:18px}
+.report .brand {margin:0;padding:0}
+.report .intro {margin:30px 0 12px}
+.report h1 {font-size:clamp(1.55rem,4vw,2.4rem);line-height:1.2}
+.report h2 {font-size:1.22rem}
+.report p,.report small,.operator span span {color:var(--muted)}
+.metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+.metrics>div,.auditGroup {border:1px solid var(--stroke);border-radius:16px;background:var(--panel)}
+.metrics>div {padding:12px 16px;gap:0;align-items:start;flex-direction:column;font-size:.92rem}
+.action {--state:var(--danger)}.review {--state:var(--amber)}.unknown {--state:var(--muted)}.ok {--state:var(--green)}
+.metrics strong {font-size:1.85rem;color:var(--state)}
+.auditGroup {margin-top:14px}
+.auditGroup>*+* {border-top:1px solid var(--stroke)}
+.auditRow summary {display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:12px;padding:14px 18px;font-weight:600;list-style:none}
+.auditRow summary::-webkit-details-marker {display:none}
+.auditRow summary::before {content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg)}
+.auditRow[open] summary::before {transform:rotate(45deg)}
+.auditRow b {color:var(--state);font-size:.88rem}
+.finding {padding:0 20px 16px 44px}
+.finding strong {display:block;margin-top:10px}
+.report input[type=checkbox] {width:20px;height:20px;min-height:0;accent-color:var(--violet);margin:2px 0;flex:none}
+.operator,.report .intro label {cursor:pointer;display:flex;gap:12px;flex-wrap:nowrap;align-items:flex-start}
+.operator {padding:16px 18px}
+.operator span span,.operator small {display:block}
+.operator time,.meter {color:var(--cyan)}
+.report [role=alert] {color:var(--danger)}
+@media screen {
+.onlyOpen .auditRow.ok,.onlyOpen .operator:has(input:checked:enabled) {display:none}
+}
+@media screen and (max-width:740px) {
+.metrics {grid-template-columns:repeat(2,1fr)}
+.auditRow summary {grid-template-columns:12px 1fr;gap:4px 10px}
+.auditRow b {grid-column:2}
+.report .actions {gap:6px}
+}
+@media print {
+body.audit,.report * {background:white!important;color:black!important;box-shadow:none!important}
+.report {padding:0;font:10pt/1.35 sans-serif}
+.report header a,.report .actions,.report .intro label {display:none}
+.auditRow,.operator,.metrics {break-inside:avoid}
+.report h2 {break-after:avoid}
+}
+@media print {
+ .report .intro {margin:10px 0 6px}
+ .report header {padding:0 0 6px}
+ .report h1 {font-size:17pt}
+ .report h2 {font-size:13pt}
+ .report .metrics {margin-top:8px;gap:4px}
+ .metrics>div {font-size:9pt;padding:5px 9px}
+ .metrics strong {font-size:13pt}
+ .auditRow summary {padding:5px 10px 1px;display:flex;justify-content:space-between}
+ .auditRow summary::before {display:none}
+ .finding {padding:0 10px 5px}
+ .finding strong {display:none}
+ .finding p:last-child:not(:first-child) {font-weight:550}
+ .auditGroup {margin-top:6px;border:0}
+ .auditRow {font-size:9pt;line-height:1.28}
+ .report .manualStart {break-before:page}
+}

@@ -38,6 +38,7 @@ from . import (
     layout,
     look,
     refile,
+    security_report,
     sheets,
     summaries,
     twins,
@@ -1023,6 +1024,22 @@ def make_app(archive=None, start=True):
         with store.connect() as db:
             report = store.progress.report(db, store.pace)
         return report | {"paused": True} if updating() else report
+
+    @app.get("/sicherheit")
+    def security_page(request: Request):
+        data = security_report.report(store, secure or "network_origin" in request.scope)
+        return templates.TemplateResponse(
+            request, "security.html", {**data, "csrf": request.state.csrf, "demo": demo}
+        )
+
+    @app.put("/api/security/checklist/{name}")
+    def operator_check(name: str, checked: Annotated[bool, Query()]):
+        try:
+            return {"at": security_report.mark(store.home, name, checked)}
+        except LookupError:
+            raise HTTPException(404) from None
+        except OSError:
+            raise HTTPException(503) from None
 
     @app.get("/api/integrity")
     def integrity_status():
