@@ -1486,6 +1486,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.52.0":"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.",
   "0.51.0":"PDFs im Tresor zeigen jetzt ein Vorschaubild der ersten Seite. Dein Browser zeichnet es selbst und legt es verschlüsselt ab, der Server sieht es nicht. Für vorhandene PDFs entstehen die Vorschaubilder, sobald du den Tresor öffnest.",
   "0.50.0":"Im Tresor ordnest du Einträge jetzt mit Tags, zum Beispiel für verschiedene Personen. Kreuze mehrere Einträge an und gib ihnen mit einem Klick denselben Tag. Alle Tags stehen links in der Seitenleiste und filtern die Übersicht. Auch sie sind verschlüsselt, der Server kennt sie nicht.",
   "0.49.1":"Beim Ablegen im Tresor siehst du jetzt sofort, welche Datei gerade gelesen oder übertragen wird. Liegt sie noch in der Cloud, steht das dabei. Das Fenster lässt sich jederzeit schließen und der Vorgang abbrechen. Was schon im Tresor liegt, bleibt dort.",

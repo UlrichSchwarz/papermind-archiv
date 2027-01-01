@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="{{ lang }}" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf" content="{{csrf}}"><title>Tresor · {{ archive_name or 'Papermind' }}</title>
-<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><link rel="stylesheet" href="/static/vault.css">{% include 'look.html' %}<script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/ask.js"></script><script defer src="/static/vaultcrypt.js"></script><script defer src="/static/vault.js"></script></head>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><link rel="stylesheet" href="/static/vault.css">{% include 'look.html' %}<script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/ask.js"></script><script defer src="/static/vaultcrypt.js"></script><script defer src="/static/vaultview.js"></script><script defer src="/static/vault.js"></script></head>
 <body class="portal vault"><div class="shell">
 <aside>{% include 'brand.html' %}
 <a class="portalLink" href="/">← Zum Archiv</a>
