@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="{{ lang }}" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{ csrf }}"><title>Sicherheitsbericht</title>
+<link rel="stylesheet" href="/static/style.css">{% include 'look.html' %}
+<link rel="stylesheet" href="/static/security.css"><script defer src="/static/security.js"></script></head>
+<body class="audit">
+<div class="report">
+<header>{% include 'brand.html' %}<a href="/">Zum Archiv</a></header>
+<div class="intro"><div><h1>Sicherheitsbericht</h1><small>{{ at }}</small></div>
+<div class="actions"><a class="button" href="/sicherheit">Erneut prüfen</a><button type="button" id="print" class="primary">Drucken / PDF</button></div></div>
+<p>Lokale Momentaufnahme ohne Netzwerkscan. Die Prüfdienste liefern ihre letzten Ergebnisse.</p>
+{% set labels = {"action":"Handlungsbedarf","review":"Prüfen","unknown":"Kein Nachweis","ok":"Bestätigt"} %}
+<div class="metrics">{% for state,n in counts.items() %}<div class="{{ state }}"><strong>{{ n }}</strong>{{ _(labels[state]) }}</div>{% endfor %}</div>
+<div class="intro"><h2>Automatische Prüfungen</h2><label><input id="filter" type="checkbox" role="switch"> Nur offene Punkte</label></div>
+<div class="auditGroup">
+{% for code,state in rows %}
+<details class="auditRow {{ state }}" {% if state=="action" %}open{% endif %}>
+<summary><span>{{ _(titles[code]) }}</span><b>{{ _(labels[state]) }}</b></summary>
+<div class="finding">
+{% if code in observed %}<small>{{ _("Letzter Nachweis") }} · {{ observed[code] }}</small>{% endif %}
+<p>{{ _(reasons[code][state]) }}</p>
+{% if state!="ok" %}<strong>Maßnahme</strong><p>{{ _(steps[code]) }}</p>{% endif %}</div>
+</details>
+{% endfor %}
+</div>
+<div class="intro manualStart"><h2>Checkliste für Betreiber</h2><span class="meter" aria-live="polite"><strong id="remaining">{{ remaining }}</strong> offen</span></div>
+<p>Diese Punkte prüfst du selbst. Bestätigungen gelten 30 Tage für diese Installation und ändern keine Systemeinstellungen.</p>
+<p role="alert" hidden>Speichern fehlgeschlagen. Bitte neu laden.</p>
+<div class="auditGroup">
+{% for code,checked in manual %}
+<label class="operator"><input type="checkbox" value="{{ code }}" {% if checked %}checked{% endif %}>
+<span><strong>{{ _(titles[code]) }}</strong><span>{{ _(steps[code]) }}</span><small><time>{{ checked }}</time></small></span></label>
+{% endfor %}</div>
+</div></body></html>
