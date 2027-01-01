@@ -2,6 +2,11 @@
 
 Lokales Dokumentenarchiv mit Volltextsuche, OCR, Galerie, E-Mail-Import, Zugriffsrechten und lesender MCP-Schnittstelle.
 
+- **Einsammeln:** Scannereingang, E-Mail-Postfächer, einzelne Dateien und ganze Ordner. Lose Blätter aus einem Endlos-Scan ordnet Papermind zu Dokumenten.
+- **Einordnen:** Titel, Absender, Typ, Datum und Betrag erkennen, Dubletten und leere Seiten finden. Auf Wunsch hilft eine eigene oder eine Online-KI und schreibt Zusammenfassungen.
+- **Schützen:** Tresor mit eigenem Passwort für Ausweise und Testament, Zugriff nur für ausgewählte Geräte, Sicherungen mit Post-Quanten-Verschlüsselung.
+- **Anpassen:** Dashboard aus frei wählbaren Kacheln, Themes in dunkel und hell, Oberfläche in fünf Sprachen.
+
 <p align="center">
   <img src="papermind-social.png" width="360" alt="Papermind – Dein Archiv. Deine Daten. Backups mit hybrider Post-Quanten-Verschlüsselung">
 </p>
@@ -10,21 +15,21 @@ Lokales Dokumentenarchiv mit Volltextsuche, OCR, Galerie, E-Mail-Import, Zugriff
 
 https://github.com/user-attachments/assets/29edece4-cf77-4d60-9d6d-535e0024c7ef
 
-**Erklärvideo** (108 Sekunden, mit Ton, [als Datei](bilder/erklaervideo.mp4)). Es zeigt Suche, eigene Ablageorte, E-Mail-Anhänge, lokale Agenten und die Post-Quanten-Verschlüsselung der Sicherungen. Die Stimme ist computererzeugt.
+**Erklärvideo** (108 Sekunden, mit Ton, [als Datei](bilder/erklaervideo.mp4)). Es zeigt Suche, eigene Ablageorte, E-Mail-Anhänge, lokale Agenten und die Post-Quanten-Verschlüsselung der Sicherungen. Die Stimme ist computererzeugt. Das Video zeigt noch das frühere Aussehen, die Bilder darunter Version 0.54.0.
 
 Video und Bilder zeigen ein Beispielarchiv mit erfundenen Belegen.
 
-![Dashboard mit Arbeitslisten und Eingängen der letzten sieben Tage](bilder/uebersicht.png)
+![Dashboard mit der Leiste der Dokumenttypen und Kacheln für Aufgaben, Sicherheit, Sicherungen und Updates](bilder/uebersicht.png)
 
-| Galerie | Suche und Dokumentansicht |
-| --- | --- |
-| ![Galerie mit Vorschaubildern und Tags](bilder/galerie.png) | ![Trefferliste mit geöffneter Beispielrechnung](bilder/dokument.png) |
+| Galerie | Suche und Dokumentansicht | Tresor |
+| --- | --- | --- |
+| ![Galerie mit Vorschaubildern und Tags](bilder/galerie.png) | ![Trefferliste mit geöffneter Beispielrechnung](bilder/dokument.png) | ![Geöffneter Tresor mit Beispielausweis, Impfpass und Testament](bilder/tresor.png) |
 
 ## Funktionen im Überblick
 
 Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrekturen mit separaten Dateien. So lässt sich ein Scan lesbarer machen, ohne die eingegangene Datei zu verändern.
 
-[Dokumente verwalten](#dokumente-verwalten) · [Sicherheit](#sicherheit) · [Post-Quanten-Verschlüsselung](#post-quanten-verschlüsselung) · [Sicherungen](#sicherungen-und-wiederanlauf) · [Installation](#schnellstart-im-lxc) · [Aktualisieren](Aktualisieren.md) · [Dashboard](#dashboard)
+[Dokumente verwalten](#dokumente-verwalten) · [Lose Blätter zuordnen](#lose-blätter-zuordnen) · [Tresor](#tresor) · [KI](#ki-und-langzeitarchivierung) · [Lokale Agenten](#lokale-agenten-anbinden) · [Aussehen](#aussehen) · [Sprache](#sprache) · [Sicherheit](#sicherheit) · [Post-Quanten-Verschlüsselung](#post-quanten-verschlüsselung) · [Sicherungen](#sicherungen-und-wiederanlauf) · [Geräte freigeben](#geräte-im-eigenen-netzwerk-freigeben) · [Installation](#schnellstart-im-lxc) · [Docker](#installation-mit-docker-compose) · [Aktualisieren](Aktualisieren.md) · [Dashboard](#dashboard)
 
 **Was ist nach der Installation verfügbar?** Der LXC-Installer richtet die Webanwendung, die lokale Datenbank, OCR und den IMAP-Abruf ein. Ein Postfach muss zuerst konfiguriert werden. Die folgenden Abschnitte kennzeichnen Funktionen, die separate Dienste, Programme oder Schlüssel brauchen. Ein fehlender Prüfbericht ist keine Bestätigung der Sicherheit.
 
