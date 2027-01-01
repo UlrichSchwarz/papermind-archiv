@@ -23,7 +23,7 @@ $("twinOpen").onclick = () => openTwins();
 async function openCompare(id, other, waiting = 0) {
   const turn = ++compareTurn;
   // The older document is always on the left.
-  const docs = await Promise.all([id, other].sort((a, b) => a - b).map(doc => api(base(doc))));
+  const docs = await Promise.all([id, other].sort((a, b) => a - b).map(doc => api(base(doc)).then(remember)));
   if (turn !== compareTurn) return;
   const facts = [
     [tr("Datum"), d => fmt(d.day)], [tr("Betrag"), d => d.amount || "–"], [tr("Seiten"), d => String(d.pages.length)],
@@ -48,7 +48,7 @@ async function openCompare(id, other, waiting = 0) {
   let number = 1;
   const draw = () => {
     docs.forEach((d, i) => {
-      const name = tr("Seite {0} von D-{1}", number, d.id), file = base(d.id) + "/file/preview-" + number;
+      const name = tr("Seite {0} von D-{1}", number, d.id), file = pageImage(d.id, number);
       places[i].innerHTML = d.files.includes("preview-" + number)
         ? '<a href="' + file + '" target="_blank" rel="noopener" title="' + tr("Groß öffnen") + '"><img src="' + file + '" alt="' + name + '"></a>'
         : "<p>" + (number > d.pages.length ? tr("Keine Seite {0}", number) : tr("Keine Vorschau")) + "</p>";

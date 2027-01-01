@@ -163,7 +163,7 @@ function drawGallery(r) {
       img.loading = "lazy";
       img.alt = "";
       img.onerror = () => img.replaceWith(tr("Keine Vorschau"));
-      img.src = base(item.id)+"/file/preview-1?small=true";
+      img.src = pageImage(item.id, 1, true);
       card.firstElementChild.replaceChildren(img);
     }
     card.onclick = () => inspectCard(i);
@@ -229,10 +229,10 @@ function showSheet(number) {
   const role = "preview-"+sheet;
   picture.hidden = !entry.files.includes(role);
   $("noImage").hidden = !picture.hidden;
-  $("galleryTurns").innerHTML = picture.hidden ? "" : turnButtons();
+  $("galleryTurns").innerHTML = picture.hidden ? "" : turnButtons(entry.id,sheet);
   bindTurns(viewer,entry,sheet);
   picture.removeAttribute("src");
-  if (!picture.hidden) picture.src = base(entry.id)+"/file/"+role;
+  if (!picture.hidden) picture.src = pageImage(entry.id, sheet);
   zoom = 1;
   pageWidth = viewer.classList.contains("focused");
   $("fit").textContent = tr("Einpassen");
@@ -380,7 +380,7 @@ async function inspectCard(i) {
     editor.inert = true;
     const data = await api(base(item.id));
     if (view !== "gallery") return;
-    entry = data;
+    entry = remember(data);
     indexInGrid = i;
     $("position").textContent = (offset+i+1)+" / "+decimal(result.total);
     $("backDoc").disabled = offset+i===0;
@@ -406,9 +406,9 @@ editor.onsubmit = async e => {
   addGalleryTag();
   pending = editor.inert = true;
   try {
-    entry = await api(base(entry.id),"PATCH",{
+    entry = remember(await api(base(entry.id),"PATCH",{
       title:$("galleryTitle").value, tags:[...assigned], revision:entry.revision
-    });
+    }));
     changed = true;
     fillEditor();
     $("galleryMessage").textContent = tr("Gespeichert");

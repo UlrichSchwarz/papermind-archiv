@@ -944,8 +944,19 @@ body:has(#viewer[open]) {overflow:hidden}
 }
 
 .turns {gap:6px}
-.turns button, #viewer .turns button {font-size:22px;line-height:1;padding:6px 10px;min-width:42px;color:var(--violet)}
-.paper .turns {justify-content:flex-end}
+.turns [data-turn], #viewer .turns [data-turn] {font-size:22px;line-height:1;padding:6px 10px;min-width:42px;color:var(--violet)}
+.turns,#galleryTurns {flex-wrap:nowrap}
+.paper .turns {justify-content:flex-end;margin-top:12px}
+/* Saving and its result share one place of fixed size. Nothing beside them moves. */
+.turnSlot {display:grid;align-items:center;justify-items:end}
+.turnSlot>* {grid-area:1/1}
+.turnSlot .away {visibility:hidden}
+.turns .turnSlot button,#viewer .turns .turnSlot button {min-height:38px;padding:6px 12px;font-size:14px;white-space:nowrap}
+.turns .turnState button,#viewer .turns .turnState button {padding:0 3px;font-size:13px}
+.turnState {white-space:nowrap}
+#modal:has(.docpage) {height:calc(100dvh - 32px)}
+#modalBody:has(.docpage) {scrollbar-gutter:stable}
+#fit {min-width:150px}
 #modalBody:has(.docpage) > .row {position:sticky;top:-16px;background:var(--panel);padding:5px 0;z-index:1}
 @media(max-height:520px) and (max-width:740px) {
   #viewer header,#viewer footer {padding:3px;gap:4px}
@@ -1443,7 +1454,6 @@ button.tileLine:hover {color:var(--cyan)}
 .checkHidden {margin-top:16px}
 .askAI small {display:block;margin-top:4px}
 .turnState {font-size:13px;color:var(--green)}
-.turnState .link,#galleryTurns .turnState .link {min-height:0;font-size:13px}
 
 /* Ganzen Ordner importieren */
 .folderChoice {margin-top:22px;padding-top:6px;border-top:1px solid var(--stroke)}

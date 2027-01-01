@@ -95,6 +95,13 @@ def show(db, doc, version):
             db.execute("DELETE FROM settings WHERE key=?", (key,))
 
 
+def turns(db, doc, version):
+    """What each preview of this version is turned by when it is shown."""
+    start = preview_key(doc, version, "preview-")
+    rows = db.execute("SELECT key,value FROM settings WHERE key LIKE ?", (start + "%",))
+    return {int(key.removeprefix(start)): int(angle) for key, angle in rows}
+
+
 def outdated(db, doc, version):
     """Whether the text was read while a page still lay the wrong way."""
     return bool(

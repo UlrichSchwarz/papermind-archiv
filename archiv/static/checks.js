@@ -29,9 +29,9 @@ function drawChecks(run) {
     '<p class="l"><small>' + tr("Ein Suchlauf ändert nichts. Du wählst aus, was korrigiert wird.") + "</small></p>");
 }
 function findCard(f) {
-  const file = base(f.doc) + "/file/preview-" + f.number, ticked = f.fixable && (f.sure ? !checkUnticked.has(findKey(f)) : checkUnticked.has(findKey(f)));
+  const ticked = f.fixable && (f.sure ? !checkUnticked.has(findKey(f)) : checkUnticked.has(findKey(f)));
   return '<li class="find"><label class="check">' + (f.fixable ? '<input type="checkbox" data-find="' + findKey(f) + '"' + (ticked ? " checked" : "") + ' aria-label="' + tr("{0} auswählen", esc(f.title)) + '">' : "") +
-    (f.number ? '<span class="findImage"><img loading="lazy" src="' + file + '?small=true" alt="' + tr("Seite {0}", f.number) + '"' + (f.turn ? ' class="turn' + f.turn + '"' : "") + "></span>" : "") + "</label>" +
+    (f.number ? '<span class="findImage"><img loading="lazy" src="' + pageImage(f.doc, f.number, true) + '" alt="' + tr("Seite {0}", f.number) + '"' + (f.turn ? ' class="turn' + f.turn + '"' : "") + "></span>" : "") + "</label>" +
     '<div><button type="button" class="link" data-doc="' + f.doc + '" data-page="' + (f.number || 1) + '">' + esc(f.title) + "</button><small>D-" + f.doc +
     (f.number ? " · " + tr("Seite {0}", f.number) : "") + " · " + (f.state === "filed" ? tr("Abgelegt") : tr("Im Eingang")) + "</small><p>" + esc(said(f.detail)) + "</p>" +
     (f.kind === "blank" && !f.page ? '<button type="button" data-trash="' + f.doc + '" data-revision="' + f.revision + '">' + tr("In den Papierkorb") + "</button>" : "") +
