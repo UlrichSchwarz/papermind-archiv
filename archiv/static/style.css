@@ -1344,6 +1344,11 @@ button.tileLine:hover {color:var(--cyan)}
 .twinBox p strong {font-size:28px;line-height:1.15;letter-spacing:-.03em;margin-right:4px}
 .twinBox[data-state=open] p strong {color:var(--amber)}
 .tile>button.primary,#checksOpen {align-self:flex-start;min-height:36px;margin-top:auto;padding:6px 14px;font-size:14px}
+/* Two bars follow, and the title of a document can be long. */
+#metrics .tile .serviceNote.short {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#metrics .tile:not([data-size=large]) .serviceNote.short {-webkit-line-clamp:1;overflow-wrap:normal;word-break:break-all}
+#serviceBody .tileRow strong,.serviceBars .row {white-space:nowrap}
+.serviceBars .row {flex-wrap:nowrap;gap:6px}
 .tile .serviceOpen {display:inline-block;min-height:34px;margin-top:8px;padding:6px 14px;font-size:14px}
 .tile #workList {display:grid;margin:0}
 .tile #workList button {min-height:0;padding:9px 0}
@@ -1381,6 +1386,9 @@ button.tileLine:hover {color:var(--cyan)}
   .tile .infoButton {top:12px;right:10px}
   .tile[data-size=medium].monitorTile .row {flex-direction:column;gap:0}
   .tile[data-size=medium].monitorTile .row span:last-child {text-align:left}
+  #serviceBody .tileParts {column-gap:16px}
+  #metrics .serviceBars .row :is(span,strong) {font-size:12px;letter-spacing:-.02em}
+  #metrics .tile[data-size=small] .serviceNote {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   #editBar p small {display:none}
   [data-size=wide] .logLine {grid-template-columns:104px minmax(0,1fr) auto}
   [data-size=wide] .logLine .w {display:none}

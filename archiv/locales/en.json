@@ -2437,7 +2437,7 @@
 "Einstellen": "Set up",
 "Arbeitet": "Working",
 "Macht Pause": "Resting",
-"Erledigt in 30 Tagen": "Done in 30 days",
+"In 30 Tagen": "In 30 days",
 "Erledigt in 24 Std.": "Done in 24 hours",
 "Zustimmung fehlt": "Consent missing",
 "Keine KI eingeschaltet": "No AI turned on",
@@ -2456,5 +2456,9 @@
 "Alle Angaben bearbeiten": "Edit all details",
 "Du kannst weiterblättern. Die Zusammenfassung wird trotzdem fertig.": "You can keep browsing. The summary will still be finished.",
 "In der Galerie stehen rechts neben dem Dokument jetzt vier Registerkarten: Metadaten, Zusammenfassung, Text und Verlauf. Die gewählte Karte bleibt beim Blättern offen. Zusammenfassungen lässt du dort direkt schreiben.": "The gallery now has four tabs to the right of the document: metadata, summary, text and history. The selected tab stays open while you browse. You can have summaries written right there.",
-"Kurzfassung": "Short version"
+"Kurzfassung": "Short version",
+"Lauf": "Run",
+"Gesamt": "Overall",
+"„Lauf“ zählt nur die Dokumente, bei denen zu Beginn des Laufs etwas fehlte. „Gesamt“ zählt alle Dokumente, bei denen der Dienst nichts mehr zu tun hat. Nach einer Änderung an den Aufgaben beginnt ein neuer Lauf, schon Erledigtes bleibt erledigt.": "“Run” counts only the documents where something was missing when the run began. “Overall” counts all documents where the service has nothing left to do. After a change to the tasks, a new run begins, and what is already done stays done.",
+"Die Kachel „Hintergrunddienst“ zeigt jetzt zwei Balken: den aktuellen Lauf und den Gesamtstand über alle Dokumente. Lange Dokumenttitel verdrängen die Balken nicht mehr.": "The “Background service” tile now shows two bars: the current run and the overall progress across all documents. Long document titles no longer push the bars out of the tile."
 }

@@ -49,6 +49,9 @@ MARKS = """CREATE TABLE IF NOT EXISTS scan_marks (doc INTEGER, step TEXT, origin
 version INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(doc,step))"""
 # What the service has finished in the last days, for the dashboard.
 SERVED = "CREATE TABLE IF NOT EXISTS scan_served (at INTEGER NOT NULL, doc INTEGER NOT NULL)"
+# Without it, plan() reads all events once for every document.
+PROPOSALS = """CREATE INDEX IF NOT EXISTS events_proposals ON events(doc)
+WHERE action='KI-Scan eingeordnet'"""
 DAY = 24 * 3600
 ATTEMPTS = 2
 # After so many refusals in a row, the AI is the problem and not the documents.
@@ -808,6 +811,16 @@ def report(db, pace):
     }
 
 
+def finished(db, kinds, service):
+    """How many of all documents need nothing more from the service, and how many there are."""
+    total, ready = db.execute(
+        """SELECT count(*),count(*) FILTER (WHERE j.state IN ('done','error'))
+        FROM documents d JOIN jobs j ON j.doc=d.id WHERE d.id NOT IN (SELECT doc FROM trash)"""
+    ).fetchone()
+    # What is being read right now is not finished either.
+    return ready - len(plan(db, Wish(kinds=kinds), service, True)), total
+
+
 def overview(db, pace):
     """The service on the dashboard: what it is doing, and what it has done lately."""
     r, service, background = report(db, pace), Service.load(db), Background.load(db)
@@ -833,8 +846,13 @@ def overview(db, pace):
         state, rest = "later", again
     else:
         state = "idle" if pace.idle or auto and r["state"] == "done" else "looking"
+    done = documents = 0
+    if state not in ("off", "no_ai"):
+        done, documents = finished(db, background.kinds, service)
     return {
         "state": state,
+        "done": done,
+        "documents": documents,
         "share": background.share,
         "kinds": background.kinds,
         "model": service.model if service.ready else "",
