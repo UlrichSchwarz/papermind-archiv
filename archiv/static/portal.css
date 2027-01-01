@@ -153,3 +153,10 @@ body.portal{overflow:auto;height:auto}
 }
 #serviceForm fieldset{display:grid;gap:10px;margin:0;padding:0;border:0}
 #serviceShare{accent-color:var(--violet)}
+.accessRow{grid-template-columns:1fr 1fr auto!important;align-items:end}
+#accessDevices{display:grid;gap:12px;justify-items:start}
+#accessDevices[hidden]{display:none}
+#accessRows{width:100%}
+#accessPrint{overflow-wrap:anywhere}
+#accessRefused h2{margin-top:18px}
+@media(max-width:740px){.accessRow{grid-template-columns:1fr!important}}

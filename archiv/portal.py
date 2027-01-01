@@ -7,11 +7,11 @@ from typing import Annotated, Literal
 from argon2.exceptions import VerificationError
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from . import copies, fullscan, i18n, local_ai, look, mail, refile, scanner, twins
+from . import access, copies, fullscan, i18n, local_ai, look, mail, refile, scanner, twins
 from .contracts import AI_MINUTES, AI_PAGE_LIMITS, ArchiveName, BlankPages, FileSize, LocalAI
 from .core import event
 from .look import Look
@@ -440,6 +440,41 @@ def register(app, store, templates, account, ph, sessions, digest, reserve, inbo
                 event(db, None, "Größenlimit geändert", f"{item.megabytes} MB", "Nutzer")
         inbox.limit_changed()
         return item
+
+    @app.get("/portal/access")
+    def show_access(request: Request):
+        # An own proxy in front of Papermind keeps its own list.
+        return app.state.gate.report(request) | {"proxy": app.state.proxied}
+
+    @app.put("/portal/access")
+    def save_access(item: access.Access, request: Request):
+        if not access.available():
+            raise ValueError("Der Zugriff im Netzwerk lässt sich hier nicht einstellen.")
+        rules, gate = item.checked(), app.state.gate
+        if "network_origin" in request.scope and not rules.admits(request.client.host, gate.nearby):
+            raise ValueError(
+                "Damit würdest du dieses Gerät aussperren. Nimm es in die Liste auf oder ändere den Zugriff über den SSH-Tunnel."
+            )
+        if rules != gate.rules:
+            access.save(store.home, rules)
+            names = {"tunnel": "Nur SSH-Tunnel", "network": "Alle Geräte im eigenen Netzwerk"}
+            text = names.get(rules.mode) or ", ".join(d.address for d in rules.devices)
+            with store.connect(True) as db:
+                event(db, None, "Zugriff im Netzwerk geändert", text, "Nutzer")
+        return show_access(request)
+
+    @app.get("/portal/access/certificate")
+    def access_certificate():
+        path = app.state.gate.certificates.authority
+        if not path.is_file():
+            raise LookupError
+        return FileResponse(
+            path,
+            media_type="application/x-x509-ca-cert",
+            filename="papermind.crt",
+            # Shown inline, a phone offers to install it.
+            content_disposition_type="inline",
+        )
 
     @app.get("/portal/scan-service")
     def show_scan_service():

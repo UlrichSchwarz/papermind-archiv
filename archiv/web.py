@@ -43,6 +43,7 @@ from . import (
     twins,
     vault,
 )
+from .access import Gate
 from .contracts import (
     ArchiveName,
     Document,
@@ -621,6 +622,9 @@ def make_app(archive=None, start=True):
         hosts.append(ip)
 
     def request_origin(request):
+        # Set by the gate for the home network, which has already compared the host.
+        if network := request.scope.get("network_origin"):
+            return network
         authority = request.headers.get("host", "").lower()
         if secure and authority not in origins:
             authority = authority.removesuffix(":443")
@@ -732,6 +736,11 @@ def make_app(archive=None, start=True):
             return look.Look.load(db)
 
     app.state.look = current_look
+    app.state.refusal = lambda address: templates.env.get_template("refused.html").render(
+        address=address, **i18n.context(chosen_language())
+    )
+    app.state.gate = Gate(app, store.home)
+    app.state.proxied = secure
     app.state.probe = os.getenv("ARCHIV_PROBE") == "1"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -846,7 +855,8 @@ def make_app(archive=None, start=True):
             raise HTTPException(503, "Zunächst Passwort über die Konsole setzen.")
         # Mistakes from one device must not lock out the owner on another one.
         # The total bounds guessing even if a local program invents sender addresses.
-        address = client_address(request, secure)
+        network = "network_origin" in request.scope
+        address = client_address(request, secure and not network)
         limits = {
             ("Konto", address, username.casefold()): 8,
             ("Gerät", address): 30,
@@ -877,7 +887,14 @@ def make_app(archive=None, start=True):
         stamp = other[1] if other else digest(row[0])
         sessions[sid] = (now + 43200, secrets.token_urlsafe(32), username, stamp)
         resp = RedirectResponse("/", 303)
-        resp.set_cookie(cookie, sid, httponly=True, secure=secure, samesite="strict", max_age=43200)
+        resp.set_cookie(
+            cookie,
+            sid,
+            httponly=True,
+            secure=secure or network,
+            samesite="strict",
+            max_age=43200,
+        )
         return resp
 
     @app.post("/logout")

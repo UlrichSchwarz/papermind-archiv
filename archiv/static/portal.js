@@ -946,6 +946,80 @@ if(sizeForm)handle(sizeForm,"submit",async()=>{
     byId("sizeStatus").textContent=tr("Gespeichert.");
   }finally{button.disabled=false}
 });
+const accessForm=byId("accessForm");
+function addDevice(address="",name=""){
+  const row=node(byId("accessRows"),"div");row.className="fields accessRow";
+  for(const [key,label,value] of [["address",tr("Adresse"),address],["label",tr("Name (freiwillig)"),name]]){
+    const field=node(node(row,"label",label),"input");
+    field.name=key;field.value=value;field.maxLength=key==="address"?40:60;field.autocomplete="off";field.spellcheck=false;
+  }
+  const remove=node(row,"button",tr("Entfernen"));remove.type="button";
+  remove.onclick=()=>{row.remove();byId("accessAdd").focus()};
+  return row;
+}
+const deviceRows=()=>[...byId("accessRows").children].map(row=>{
+  const [address,name]=[...row.querySelectorAll("input")].map(field=>field.value.trim());
+  return {address,name};
+}).filter(device=>device.address||device.name);
+function showDevices(){
+  const own=accessForm.elements.mode.value==="devices";
+  byId("accessDevices").hidden=!own;
+  if(own && !byId("accessRows").children.length)addDevice();
+}
+function drawAccess(data,initial){
+  const open=data.mode!=="tunnel";
+  accessForm.hidden=!data.available;
+  byId("accessState").hidden=false;
+  byId("accessTitle").textContent=!data.available?tr("Hier nicht einstellbar"):open?tr("Im Netzwerk erreichbar"):tr("Im Netzwerk gesperrt");
+  byId("accessLinks").replaceChildren();
+  if(open)for(const link of data.links){const a=node(node(byId("accessLinks"),"p"),"a",link);a.href=link}
+  byId("accessError").textContent=!data.available?tr("In Docker und auf dem Mac ist Papermind nur auf dem eigenen Rechner erreichbar."):
+    data.error?said(data.error):
+    data.proxy?tr("Vor Papermind läuft ein eigener Webserver. Welche Geräte er zulässt, steht in seiner Konfiguration und ändert sich hier nicht."):"";
+  byId("accessNetworks").textContent=data.networks.length?tr("Das sind alle Adressen aus {0}.",data.networks.join(", ")):tr("Dieser Server hat keine Adresse im eigenen Netzwerk.");
+  byId("accessTrust").hidden=!open||!data.fingerprint;
+  byId("accessPrint").textContent=data.fingerprint;
+  if(initial){
+    accessForm.elements.mode.value=data.mode;
+    byId("accessRows").replaceChildren();
+    for(const device of data.devices)addDevice(device.address,device.name);
+    showDevices();
+  }
+  const refused=byId("accessRefused");
+  refused.replaceChildren();refused.hidden=!data.refused.length;
+  if(data.refused.length)node(refused,"h2",tr("Zuletzt abgewiesen"));
+  for(const {address,at} of data.refused){
+    const row=node(refused,"div");row.className="ruleLine";
+    node(row,"span",address+" · "+new Date(at*1000).toLocaleString(locale));
+    const add=node(row,"button",tr("In die Liste"));add.type="button";
+    add.onclick=()=>{
+      accessForm.elements.mode.value="devices";
+      if(!deviceRows().some(d=>d.address===address)){
+        for(const empty of [...byId("accessRows").children])if([...empty.querySelectorAll("input")].every(f=>!f.value.trim()))empty.remove();
+        addDevice(address).querySelectorAll("input")[1].focus();
+      }
+      showDevices();
+      byId("accessStatus").textContent=tr("Noch nicht gespeichert.");
+    };
+  }
+}
+if(accessForm){
+  accessForm.addEventListener("change",showDevices);
+  byId("accessAdd").onclick=()=>addDevice().querySelector("input").focus();
+  handle(accessForm,"submit",async()=>{
+    const button=accessForm.querySelector(".primary");
+    button.disabled=true;
+    byId("accessStatus").textContent="";
+    try{
+      const saved=await api("/portal/access","PUT",{mode:accessForm.elements.mode.value,devices:deviceRows()});
+      drawAccess(saved,true);
+      byId("accessStatus").textContent=tr("Gespeichert.");
+      // The listener starts a moment later. Its state and the certificate are known then.
+      await new Promise(done=>setTimeout(done,3000));
+      if(!byId("accessView").hidden)drawAccess(await api("/portal/access"));
+    }finally{button.disabled=false}
+  });
+}
 const serviceForm=byId("serviceForm");
 let scanService=null;
 function showService(){
@@ -1072,7 +1146,7 @@ if(copyForm){
 async function navigate(){
   clearTimeout(scannerTimer);
   stopNetwork();
-  const panels=[userForm&&"users",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",lookForm&&"lookView",nameForm&&"nameView",languageForm&&"languageView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView",serviceForm&&"serviceView","passwordView","rightsView"].filter(Boolean);
+  const panels=[userForm&&"users",accessForm&&"accessView",mailForm&&"mail",scannerForm&&"scanner",aiForm&&"localAI",agentEditor&&"agents",lookForm&&"lookView",nameForm&&"nameView",languageForm&&"languageView",copyForm&&"dashboardView",copyForm&&"copiesView",blankForm&&"blankView",sizeForm&&"sizeView",serviceForm&&"serviceView","passwordView","rightsView"].filter(Boolean);
   const target=panels.includes(location.hash.slice(1))?location.hash.slice(1):"rightsView";
   for(const id of panels)byId(id).hidden=id!==target;
   byId("notice").textContent="";
@@ -1085,6 +1159,7 @@ async function navigate(){
   if(blankForm)byId("blankStatus").textContent="";
   if(sizeForm)byId("sizeStatus").textContent="";
   if(target==="scanner")await loadScanner(true);
+  if(target==="accessView"){byId("accessStatus").textContent="";drawAccess(await api("/portal/access"),true)}
   if(target==="agents")await loadAgents();
   else clearKey();
   if(target==="localAI")await Promise.all([loadAI(),loadAIService()]);

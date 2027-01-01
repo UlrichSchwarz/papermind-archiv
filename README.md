@@ -238,7 +238,25 @@ Kriterien und Gesamtauswahl gelten auch für neue oder wiederhergestellte Dokume
 | Benutzerrechte | Administratoren verwalten Konten, Rollen und Sperren. Leser sehen freigegebene Dokumente. Bearbeiter dürfen Titel und Tags nur mit entsprechender Freigabe am jeweiligen Dokument ändern. Tags, die den Zugriff eines Agenten regeln, vergibt nur der Administrator. |
 | MCP | Die lesende Schnittstelle unterstützt Suche, Dokumentangaben und Seitenabruf. Jeder Agent erhält eigene Zugangsdaten. Die Rechte lassen sich einzeln oder nach Kriterien vergeben und entziehen. Den Datenweg des angeschlossenen Agenten vor der Freigabe prüfen. |
 | Postfächer | Die IMAP-Konfiguration wird verschlüsselt gespeichert. Der Dienst erhält den Schlüssel separat. Gespeicherte Passwörter werden beim Bearbeiten nicht an den Browser zurückgegeben. |
-| Betrieb | Der LXC-Installer bindet die Webanwendung an die lokale Loopback-Adresse. Der Zugriff vom eigenen Rechner erfolgt über einen SSH-Tunnel. Linux kann die Verarbeitung importierter Dateien über Bubblewrap isolieren. |
+| Betrieb | Ohne weitere Auswahl ist die Webanwendung nur über die lokale Loopback-Adresse und damit über einen SSH-Tunnel erreichbar. Im LXC und auf dem Raspberry Pi lassen sich einzelne Geräte oder das eigene Netzwerk freigeben, [siehe unten](#geräte-im-eigenen-netzwerk-freigeben). Linux kann die Verarbeitung importierter Dateien über Bubblewrap isolieren. |
+
+### Geräte im eigenen Netzwerk freigeben
+
+Der Einrichtungsassistent fragt, wer Papermind öffnen darf. Später änderst du das unter **Einstellungen → Zugriff**.
+
+| Auswahl | Wer hineinkommt |
+| --- | --- |
+| Nur über den SSH-Tunnel | Kein Gerät im Netzwerk. Das gilt, solange du nichts anderes wählst, auch nach einem Update. |
+| Nur bestimmte Geräte | Nur die eingetragenen IPv4-Adressen. Bereiche wie `10.0.0.0/28` sind auch möglich. |
+| Alle Geräte im eigenen Netzwerk | Alle Adressen aus dem Netz, in dem der Server steht. |
+
+- **Adresse:** Freigegebene Geräte öffnen `https://ADRESSE-DES-SERVERS:8743`. Die Anmeldung bleibt nötig. Der SSH-Tunnel funktioniert immer weiter, auch wenn du dich in der Liste vertippst.
+- **Abgewiesene Geräte** sehen eine Erklärung mit ihrer Adresse. In den Einstellungen stehen die letzten zehn bis zum nächsten Neustart und lassen sich mit einem Klick in die Liste übernehmen.
+- **Feste Adressen:** Reserviere die Adressen im Router. Vergibt er sie neu, ist das Gerät ausgesperrt und ein anderes an seiner Stelle zugelassen.
+- **Zertifikat:** Papermind erstellt es selbst, deshalb warnt der Browser beim ersten Öffnen. In den Einstellungen lässt es sich laden und auf den eigenen Geräten installieren. Es ist auf private Adressen beschränkt und gilt für keine Seite im Internet.
+- **Agenten** auf freigegebenen Geräten erreichen die MCP-Schnittstelle unter derselben Adresse, weiterhin nur mit eigenem Schlüssel.
+
+Eine IP-Adresse ist kein Ausweis. Wer im selben Netz ist, kann sie vortäuschen, kommt dann aber nur bis zur Anmeldung. Gib Port 8743 im Router nicht für das Internet frei. Die Auswahl steht nicht in Sicherungen, damit sich eine Testkopie nicht von selbst öffnet. Mit Docker und auf dem Mac gibt es sie nicht. Läuft vor Papermind ein eigener Webserver, gelten für ihn weiter seine eigenen Regeln.
 
 ### Integrität und Signaturen
 
@@ -299,7 +317,7 @@ Der Befehl überträgt den versionierten Code per SSH. Ein GitHub-Konto ist nich
 ssh -N -L 127.0.0.1:8741:127.0.0.1:8741 MEIN-LXC
 ```
 
-Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeben. Der Dienst lauscht ausschließlich auf Loopback. Keine Portfreigabe einrichten. Für ein bereits lokal ausgechecktes Release direkt im LXC als root `bash install.sh` ausführen. Ohne den Zusatz `--update` verweigert der Installer ein Überschreiben des Dienstes oder Datenordners. Das Basissystem und die SSH-Anmeldung müssen vorab bereitstehen.
+Im Browser **http://127.0.0.1:8741** öffnen und das Einrichtungspasswort eingeben. Danach auswählen, [welche Geräte Papermind öffnen dürfen](#geräte-im-eigenen-netzwerk-freigeben). Ohne Auswahl lauscht der Dienst ausschließlich auf Loopback. Im Router keine Portfreigabe einrichten. Für ein bereits lokal ausgechecktes Release direkt im LXC als root `bash install.sh` ausführen. Ohne den Zusatz `--update` verweigert der Installer ein Überschreiben des Dienstes oder Datenordners. Das Basissystem und die SSH-Anmeldung müssen vorab bereitstehen.
 
 ### Erste Anmeldung und Import
 

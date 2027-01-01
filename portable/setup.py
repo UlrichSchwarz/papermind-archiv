@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 import papermind as pm
+from archiv import access
 from archiv.web import ph
 
 HERE = Path(__file__).resolve().parent
@@ -58,9 +59,10 @@ def setup(base, done):
     size = 0
     next_try = 0
     busy = False
+    rules = access.Access()
 
-    def error(code=400):
-        return JSONResponse({"ok": False}, code)
+    def error(code=400, detail=""):
+        return JSONResponse({"ok": False, "detail": detail}, code)
 
     @app.middleware("http")
     async def guard(req: Request, call_next):
@@ -121,6 +123,8 @@ def setup(base, done):
                     pm.require(
                         db.execute("SELECT value FROM settings WHERE key='password'").fetchone()
                     )
+            if rules.mode != "tunnel":
+                access.save(candidate, rules)
             pm.require(not os.path.lexists(target))
             upload.unlink(missing_ok=True)
             candidate.rename(target)
@@ -128,7 +132,7 @@ def setup(base, done):
 
     @app.post("/setup/{action}")
     async def api(action: str, req: Request):
-        nonlocal expires, size, next_try, busy, session
+        nonlocal expires, size, next_try, busy, session, rules
         if busy or os.path.lexists(target):
             return error(409)
         busy = True
@@ -146,12 +150,20 @@ def setup(base, done):
                 size = 0
                 session = secrets.token_urlsafe(36)
                 expires = now + 3600
-                return {"session": session}
+                return {"session": session, "network": access.overview()}
             if expires <= now or not secrets.compare_digest(
                 req.headers.get("x-session", ""), session
             ):
                 return error(401)
             expires = now + 3600
+            if action == "access":
+                wanted = access.Access.model_validate_json(await req.body())
+                pm.require(wanted.mode == "tunnel" or access.available())
+                try:
+                    rules = wanted.checked()
+                except ValueError as exc:
+                    return error(400, str(exc))
+                return rules.model_dump()
             if action in ("cancel", "begin"):
                 upload.unlink(missing_ok=True)
                 size = 0
@@ -179,7 +191,7 @@ def setup(base, done):
             total = await run_in_threadpool(activate, action == "new")
             marker.unlink(missing_ok=True)
             done()
-            return {"total": total}
+            return {"total": total, "links": access.links() if rules.mode != "tunnel" else []}
         except Exception:  # noqa: BLE001
             return error()
         finally:
