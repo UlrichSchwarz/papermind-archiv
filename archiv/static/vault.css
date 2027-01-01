@@ -84,3 +84,11 @@
 /* Room for the frame around the chosen field */
 #sheet>#sheetBody{padding:4px;margin-inline:-4px}
 #tagBar .row button{min-height:36px;padding:5px 12px;font-size:14px}
+/* Files inside an entry */
+.vaultPages{display:grid;gap:12px;margin-top:12px}
+.vaultPages:empty{display:none}
+.vaultFile .vaultPages img{margin:0 auto}
+.pdfPage{background:#fff;border-radius:8px;overflow:hidden;min-height:40px}
+.pdfPage img{width:100%}
+.pdfPage p{color:#444;padding:20px;text-align:center}
+.vaultText{margin:0;padding:18px;border-radius:8px;background:#fff;color:#222;font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:16}

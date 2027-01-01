@@ -2608,5 +2608,11 @@
 "Alle markieren": "Select all",
 "Im Tresor ordnest du Einträge jetzt mit Tags, zum Beispiel für verschiedene Personen. Kreuze mehrere Einträge an und gib ihnen mit einem Klick denselben Tag. Alle Tags stehen links in der Seitenleiste und filtern die Übersicht. Auch sie sind verschlüsselt, der Server kennt sie nicht.": "You can now organise entries in the vault with tags, for example for different people. Tick several entries and give them the same tag with one click. All tags are in the sidebar on the left and filter the overview. They are encrypted too, the server does not know them.",
 "Vorschaubild {0} von {1} wird erstellt …": "Creating preview {0} of {1} …",
-"PDFs im Tresor zeigen jetzt ein Vorschaubild der ersten Seite. Dein Browser zeichnet es selbst und legt es verschlüsselt ab, der Server sieht es nicht. Für vorhandene PDFs entstehen die Vorschaubilder, sobald du den Tresor öffnest.": "PDFs in the vault now show a preview of the first page. Your browser draws it itself and stores it encrypted, the server does not see it. For existing PDFs, the previews are created as soon as you open the vault."
+"PDFs im Tresor zeigen jetzt ein Vorschaubild der ersten Seite. Dein Browser zeichnet es selbst und legt es verschlüsselt ab, der Server sieht es nicht. Für vorhandene PDFs entstehen die Vorschaubilder, sobald du den Tresor öffnest.": "PDFs in the vault now show a preview of the first page. Your browser draws it itself and stores it encrypted, the server does not see it. For existing PDFs, the previews are created as soon as you open the vault.",
+"Betreff": "Subject",
+"Empfänger": "Recipient",
+"Für diese Datei gibt es keine Vorschau. Lade sie herunter.": "There is no preview for this file. Download it.",
+"Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.": "Simplified view with the text only. Download the original.",
+"Diese Seite lässt sich nicht anzeigen.": "This page cannot be shown.",
+"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "The vault now has previews for almost all files that the archive shows too. You see the pages of a PDF right in the open entry. Text files, mails and newer Office files appear as simplified text. Missing previews of existing files are created when you open the vault."
 }

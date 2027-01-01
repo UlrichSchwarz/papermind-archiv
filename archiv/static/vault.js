@@ -210,38 +210,28 @@ function link(data, type) {
 let drawing = Promise.resolve();
 // One after the other. Many large photos at once would bring the browser to a standstill.
 const thumbnail = blob => drawing = drawing.then(() => shrink(blob));
+// Some pictures, such as HEIC, a browser may show on a page only.
+async function loaded(blob) {
+  const url = URL.createObjectURL(blob), image = new Image();
+  image.src = url;
+  try { await image.decode(); } finally { URL.revokeObjectURL(url); }
+  return image;
+}
 async function shrink(blob) {
   try {
-    const image = await createImageBitmap(blob), scale = Math.min(1, 480 / Math.max(image.width, image.height));
+    const image = await createImageBitmap(blob).catch(() => loaded(blob)), scale = Math.min(1, 480 / Math.max(image.width, image.height));
     const canvas = el("canvas", {width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale))});
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    image.close();
+    image.close?.();
     return canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
   } catch { return ""; }
 }
-// PDF.js runs in this browser like everything else here. It is loaded only when there is a PDF to draw.
-let reader = null;
-function pdfReader() {
-  reader ??= import("/static/pdfjs/pdf.js").then(library => {
-    library.GlobalWorkerOptions.workerSrc = "/static/pdfjs/worker.js";
-    return library;
-  });
-  reader.catch(() => { reader = null; });
-  return reader;
-}
+const small = canvas => canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
 // The first page. Empty for a PDF that cannot be drawn, for example one with a password of its own.
 async function firstPage(data) {
-  const library = await pdfReader();
-  // The reader takes the bytes for itself. Without WebAssembly the rules of this page stay as strict as they are.
-  const task = library.getDocument({data: data.slice(), useWasm: false, wasmUrl: "/static/pdfjs/", enableXfa: false, maxImageSize: 100e6, verbosity: 0});
+  const task = await vaultView.pdf(data);
   let timer;
-  const draw = async () => {
-    const page = await (await task.promise).getPage(1), whole = page.getViewport({scale: 1});
-    const viewport = page.getViewport({scale: 480 / Math.max(whole.width, whole.height)});
-    const canvas = el("canvas", {width: Math.max(1, Math.round(viewport.width)), height: Math.max(1, Math.round(viewport.height))});
-    await page.render({canvas, viewport, background: "#fff"}).promise;
-    return canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
-  };
+  const draw = async () => small(await vaultView.drawPage(await (await task.promise).getPage(1), 480, 480));
   try {
     return await Promise.race([draw(), new Promise((_, fail) => { timer = setTimeout(() => fail(Error("slow")), 30000); })]);
   } catch { return ""; } finally {
@@ -249,7 +239,16 @@ async function firstPage(data) {
     task.destroy().catch(() => {});
   }
 }
-const isPdf = name => ending(name) === "pdf";
+// The preview of any file. undefined means that another try may help: with another browser
+// or once the reader for PDFs can be loaded. Empty means that there is nothing to show.
+async function preview(name, data) {
+  const kind = ending(name);
+  if (kind === "pdf") return firstPage(data).catch(() => undefined);
+  if (pictures[kind]) return await shrink(new Blob([data], {type: pictures[kind]})) || undefined;
+  if (vaultView.hasText(kind)) return vaultView.text(kind, data).then(text => text && small(vaultView.drawText(text)), () => "");
+}
+// Only the browsers of Apple open these. Others would fetch such a file for nothing each time.
+const worthTrying = kind => kind === "pdf" || vaultView.hasText(kind) || (/^(heic|heif|tiff?)$/.test(kind) ? /^Apple/.test(navigator.vendor) : !!pictures[kind]);
 const thumbLink = text => URL.createObjectURL(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))], {type: "image/jpeg"}));
 // Sends the file encrypted, then reads it back. Only what can be opened again counts as stored.
 async function keep(data, progress) {
@@ -429,12 +428,12 @@ async function transfer(act, saved) {
 }
 const arrived = count => count ? tr("Bereits im Tresor: {0}", count) : tr("Es wurde nichts in den Tresor gelegt.");
 
-// Previews for PDFs that were stored without one. Runs while nothing else happens and never
+// Previews for files that were stored without one. Runs while nothing else happens and never
 // in the way: it changes an entry only when no window is open and nothing is being saved.
 let filling = Promise.resolve();
 const free = async () => { while (busy || job || $("sheet").open) await new Promise(done => setTimeout(done, 500)); };
 async function fillPreviews() {
-  const missing = entry => entry.content.files.filter(file => isPdf(file.name) && file.thumb === undefined);
+  const missing = entry => entry.content.files.filter(file => file.thumb === undefined && worthTrying(ending(file.name)));
   const todo = entries.filter(entry => missing(entry).length).map(entry => entry.id);
   const line = $("previews");
   try {
@@ -445,7 +444,11 @@ async function fillPreviews() {
       line.textContent = tr("Vorschaubild {0} von {1} wird erstellt …", i + 1, todo.length);
       line.hidden = false;
       const pages = new Map();
-      for (const file of missing(entry)) pages.set(file.id, await firstPage(await fetchFile(file)));
+      for (const file of missing(entry)) {
+        const thumb = await preview(file.name, await fetchFile(file));
+        if (thumb !== undefined) pages.set(file.id, thumb);
+      }
+      if (!pages.size) continue;
       await free();
       // Nothing waits between here and the start of saving, so no change of the owner gets lost.
       const now = find();
@@ -497,13 +500,9 @@ async function storeFile(file, name, i, total) {
   const label = tr("Datei {0} von {1} wird verschlüsselt und übertragen", i, total);
   show(label);
   const kept = await keep(data, done => show(label, done));
-  if (isPdf(name)) {
-    // Without the reader the file is stored all the same. The preview follows at the next opening.
-    const page = await stoppable(firstPage(data).catch(() => null));
-    return {...kept, name, ...(page !== null && {thumb: page})};
-  }
-  const thumb = pictures[ending(name)] ? await stoppable(shrink(file)) : "";
-  return {...kept, name, ...(thumb && {thumb})};
+  // Without a preview the file is stored all the same.
+  const thumb = await stoppable(preview(name, data));
+  return {...kept, name, ...(thumb !== undefined && {thumb})};
 }
 function openAdd(files, photographed) {
   say("");
@@ -575,14 +574,40 @@ function openAdd(files, photographed) {
   sheet(tr("In den Tresor legen"), form);
 }
 
+// All pages of a PDF. Each is drawn only when it comes into sight.
+async function showPdf(data, shown, endings, link) {
+  let gone = false, task, watch;
+  endings.push(() => { gone = true; watch?.disconnect(); task?.destroy().catch(() => {}); });
+  try {
+    task = await vaultView.pdf(data);
+    const book = await task.promise, first = (await book.getPage(1)).getViewport({scale: 1});
+    if (gone) return;
+    let drawing = Promise.resolve();
+    const draw = (place, number) => drawing = drawing.then(async () => {
+      if (gone) return;
+      const canvas = await vaultView.drawPage(await book.getPage(number), Math.min(2000, Math.max(600, place.clientWidth) * Math.min(2, devicePixelRatio)));
+      const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.9));
+      if (gone) return;
+      place.style.aspectRatio = "";
+      place.replaceChildren(el("img", {alt: tr("Seite {0}", number), src: link(blob)}));
+    }).catch(() => { if (!gone) place.replaceChildren(el("p", {}, tr("Diese Seite lässt sich nicht anzeigen."))); });
+    watch = new IntersectionObserver(seen => {
+      for (const {isIntersecting, target} of seen) if (isIntersecting) { watch.unobserve(target); draw(target, Number(target.dataset.page)); }
+    }, {root: $("sheetBody"), rootMargin: "600px"});
+    const places = Array.from({length: book.numPages}, (_, i) => el("div", {className: "pdfPage", "data-page": i + 1, style: "aspect-ratio:" + first.width + "/" + first.height}));
+    shown.replaceChildren(...places);
+    for (const place of places) watch.observe(place);
+  } catch { if (!gone) shown.replaceChildren(el("p", {}, tr("Für diese Datei gibt es keine Vorschau. Lade sie herunter."))); }
+}
+
 // One entry
 
 function openEntry(entry) {
   const {content} = entry;
   const title = el("input", {maxLength: 200, required: true, value: content.title}), note = el("textarea", {rows: 3, maxLength: 5000, value: content.note || ""}), tags = tagPicker(tagsOf(entry));
-  const urls = [];
+  const urls = [], endings = [];
   atClose?.();
-  atClose = () => { for (const url of urls) URL.revokeObjectURL(url); };
+  atClose = () => { for (const end of endings) end(); for (const url of urls) URL.revokeObjectURL(url); };
   const picture = (data, type) => {
     const url = URL.createObjectURL(new Blob([data], {type}));
     urls.push(url);
@@ -606,7 +631,7 @@ function openEntry(entry) {
     await checkFiles(records);
   }, () => arrived(added)));
   const files = content.files.map(file => {
-    const box = el("div", {className: "vaultFile"}), type = pictures[ending(file.name)], shown = el("div");
+    const box = el("div", {className: "vaultFile"}), kind = ending(file.name), type = pictures[kind], shown = el("div", {className: "vaultPages"});
     const reveal = async () => {
       if (file.pages) {
         const all = await fetchFile(file.pages);
@@ -617,7 +642,13 @@ function openEntry(entry) {
         const image = el("img", {alt: file.name, src: picture(await fetchFile(file), type)});
         image.onerror = () => shown.replaceChildren(el("p", {}, tr("Dieser Browser kann das Bildformat nicht anzeigen. Lade die Datei herunter.")));
         shown.replaceChildren(image);
-      }
+      } else if (kind === "pdf") await showPdf(await fetchFile(file), shown, endings, blob => picture(blob, "image/jpeg"));
+      else if (vaultView.hasText(kind)) {
+        const text = await vaultView.text(kind, await fetchFile(file)).catch(() => "");
+        if (!text) return shown.replaceChildren(el("p", {}, tr("Für diese Datei gibt es keine Vorschau. Lade sie herunter.")));
+        shown.replaceChildren(el("pre", {className: "vaultText"}, text));
+        if (kind !== "txt") shown.append(el("small", {}, tr("Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.")));
+      } else shown.replaceChildren(el("p", {}, tr("Für diese Datei gibt es keine Vorschau. Lade sie herunter.")));
     };
     const pdf = el("button", {type: "button"}, tr("PDF öffnen")), save = el("button", {type: "button"}, tr("Herunterladen")), drop = el("button", {type: "button"}, tr("Löschen"));
     pdf.onclick = () => {
