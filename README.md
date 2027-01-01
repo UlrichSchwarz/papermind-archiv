@@ -42,6 +42,7 @@ Papermind bewahrt das Original auf und arbeitet für OCR, Vorschau und Korrektur
 | Komplettscan | Vorhandene Dokumente noch einmal durchgehen, zum Beispiel mit einer neuen KI. Zusammenfassung, Metadaten und Texterkennung wählst du einzeln aus. Auf Wunsch erledigt das ein Hintergrunddienst mit einstellbarer Rechenzeit. Jedes Dokument bekommt einen Eintrag im Verlauf mit Datum, KI-Modell und dem, was neu gemacht wurde. [Mehr dazu](#komplettscan-und-hintergrunddienst) |
 | Daten und Verlauf | Jedes Dokument zeigt unter **Daten und Verlauf** das Datum im Text, das Erstelldatum aus der Originaldatei, das Dateidatum vor dem Import, den Import mit seinem Weg und die letzte Änderung. Darunter steht, was mit dem Dokument passiert ist, mit altem und neuem Wert jeder Angabe. Das Erstelldatum liest Papermind auch aus vorhandenen Dokumenten nach. Das Dateidatum kennt es nur beim Import im Browser und aus dem eigenen Scannereingang, ab Version 0.43. Bei älteren Dokumenten ergänzt es ein erneuter Import derselben Datei. |
 | Verlauf und Papierkorb | Frühere Verarbeitungsstände aufrufen und Dokumente wiederherstellen. Beim Verschieben in den Papierkorb werden Freigaben entzogen. Nach einer Wiederherstellung müssen sie neu vergeben werden. |
+| Tresor | Ausweise, Testament und andere wichtige Unterlagen mit eigenem Passwort verschlüsselt ablegen, auch direkt als Foto. Vorhandene Dokumente und Fotos aus dem Archiv dorthin verschieben. [Mehr dazu](#tresor) |
 | Migration und Export | Einen Paperless-Standardexport über die Kommandozeile prüfen und übernehmen. Dateien und Metadaten mit Prüfsummen exportieren und in ein neues Ziel zurückimportieren. Ein solcher Export ist unverschlüsselt und gehört auf einen geschützten Datenträger. Notizen, eigene Felder und Speicherpfade aus Paperless werden nicht übernommen. Der Prüflauf nennt ihre Anzahl und alle Dokumente, die ausgelassen werden. |
 
 **Dateiformate.** PDF, JPEG, PNG, TIFF (auch mehrseitig), TXT und EML werden direkt verarbeitet. Sehr große Fotos werden nur für die Arbeitskopie verkleinert. HEIC und HEIF benötigen `heif-convert`. Für DOC, DOCX, XLS, XLSX, ODT und ODS benötigt die isolierte Linux-Vorschau zusätzlich LibreOffice. Passwortgeschützte Dateien können eine manuelle Prüfung erfordern.
@@ -84,6 +85,26 @@ Nach einem Endlos-Scan liegen oft Blätter aus mehreren Briefen durcheinander, e
 - **Automatische Ablage:** Ein Scan, der erkennbar mehrere Dokumente enthält, wartet mit einem Hinweis im Eingang. Einzelne Blätter, die schon automatisch abgelegt wurden, lassen sich für die letzten 7 Tage einbeziehen.
 
 Verglichen werden höchstens 200 Blätter auf einmal. Der Vorschlag kann falsch sein, vor allem bei Folgeseiten ohne Seitenzahl, Nummer oder Absender.
+
+### Tresor
+
+Links auf **Tresor** klicken, ein eigenes Passwort wählen und den Wiederherstellungsschlüssel ausdrucken oder abschreiben. Der Tresor gehört dem Administrator, andere Konten, Agenten, Suche und KI sehen ihn nicht.
+
+- **Aufnehmen:** **Foto aufnehmen** öffnet auf dem Handy die Kamera. Vorder- und Rückseite kommen in einen Eintrag. **Dateien auswählen** nimmt jede Art von Datei an. Die Originale auf dem eigenen Gerät bleiben dort liegen.
+- **Aus dem Archiv verschieben:** Im geöffneten Dokument auf **In den Tresor** klicken oder in der Galerie mehrere markieren. Papermind verschlüsselt Original und Seitenbilder, liest sie zur Kontrolle zurück und löscht das Dokument danach endgültig aus dem Archiv, mit Text, Zusammenfassung, früheren Werten und Freigaben. Dubletten und ursprüngliche Scans mit demselben Inhalt nennt es vorher. Der erkannte Text kommt nicht mit.
+- **Ansehen:** Fotos und Seitenbilder erscheinen direkt im Eintrag. Eine neu hinzugefügte PDF öffnet sich in einem eigenen Tab. Der bleibt auch nach dem Sperren offen, bis du ihn schließt. HEIC zeigt nur Safari an.
+- **Sperren:** Nach fünf Minuten ohne Eingabe oder mit **Sperren** vergisst der Browser den Schlüssel.
+- **Passwort vergessen:** Mit dem Wiederherstellungsschlüssel setzt du ein neues. Fehlt beides, ist der Inhalt verloren. Den Tresor leert dann nur `python -m archiv vault-reset` auf dem Server.
+
+**Verfahren.** Ein zufälliger 256-Bit-Schlüssel schützt die Einträge mit AES-256-GCM, jede Datei hat zusätzlich einen eigenen. Er liegt nur verschlüsselt auf dem Server, einmal über das Passwort (PBKDF2-SHA-256, 1.000.000 Runden) und einmal über den Wiederherstellungsschlüssel (160 Bit, HKDF). Verwendet werden nur Funktionen des Browsers.
+
+**Grenzen.**
+
+- Der Server sieht Anzahl, Größe und Zeitpunkt der Einträge, aber keine Titel oder Dateinamen. Im Ereignisprotokoll bleibt stehen, dass ein Dokument mit dieser Nummer verschoben wurde.
+- Wer den Server oder dein Gerät übernimmt, kann die Seite verändern und das Passwort beim nächsten Öffnen abfangen. Dagegen hilft keine Verschlüsselung im Browser.
+- Ältere Sicherungen, Snapshots, der letzte Stand vor einem Update und Zweitkopien enthalten ein verschobenes Dokument weiterhin lesbar. Auf dem Datenträger können gelöschte Dateien bis zum Überschreiben wiederherstellbar sein. Was eine Online-KI früher gelesen hat, holt der Tresor nicht zurück.
+- Ein separater Prüfdienst kennt den Tresor nicht von selbst und meldet verschobene Dokumente als fehlend. Die Tabelle `erased` nennt ihm Nummer und Prüfsumme.
+- Neue Archivsicherungen enthalten den Tresor verschlüsselt. Im unverschlüsselten **Export** fehlt er. Eine Sicherung mit Tresor lässt sich erst ab Version 0.48 wiederherstellen.
 
 ### Ganze Ordner importieren
 

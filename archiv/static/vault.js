@@ -1,0 +1,546 @@
+"use strict";
+// The page of the vault. Passwords, keys, titles and files stay in this window, see vaultcrypt.js.
+const $ = id => document.getElementById(id);
+const IDLE = 5 * 60 * 1000;
+const views = ["setup", "recovery", "unlock", "rescue", "change", "inside"];
+// Only these are ever shown. Any other type could run as a page with the rights of Papermind.
+const pictures = {jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif", tif: "image/tiff", tiff: "image/tiff"};
+let stored = null, revision = 0, limit = 100, sealed = false;
+let vaultKey = null, entries = [], touched = Date.now(), busy = 0;
+let links = [];
+
+function el(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attributes))
+    if (key in node && key !== "list") node[key] = value;
+    else node.setAttribute(key, value);
+  node.append(...children.filter(child => child !== null && child !== undefined && child !== false));
+  return node;
+}
+function say(text, good = false) {
+  const line = $("sheet").open ? $("sheetNotice") : $("notice");
+  line.textContent = text;
+  line.classList.toggle("good", good);
+}
+async function send(url, method = "GET", body) {
+  const raw = body instanceof ArrayBuffer;
+  const r = await fetch(url, {
+    method, body: raw || !body ? body : JSON.stringify(body),
+    headers: {"X-CSRF": document.querySelector("meta[name=csrf]").content, "Content-Type": raw ? "application/octet-stream" : "application/json"},
+  }).catch(() => { throw Error(tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.")); });
+  if (r.status === 401) {
+    location.href = "/login";
+    throw Error(tr("Bitte erneut anmelden."));
+  }
+  if (!r.ok) {
+    const answer = await r.json().catch(() => ({}));
+    throw Error(typeof answer.detail === "string" ? said(answer.detail) : tr("In Papermind ist ein Fehler aufgetreten. Versuche es in einigen Minuten noch einmal."));
+  }
+  return r;
+}
+const api = async (...request) => (await send(...request)).json();
+// Runs one action, shows its error and keeps the vault open until it is done.
+async function run(act, ...buttons) {
+  say("");
+  busy++;
+  for (const button of buttons) button.disabled = true;
+  try { return await act(); } catch (error) { say(error.message); } finally {
+    busy--;
+    touched = Date.now();
+    for (const button of buttons) button.disabled = false;
+  }
+}
+const onSubmit = (form, act) => form.onsubmit = event => {
+  event.preventDefault();
+  run(() => act(form.elements), ...form.querySelectorAll("footer button"));
+};
+const stem = name => name.replace(/\.[^.]{1,10}$/, "");
+const ending = name => (/\.([^.]{1,10})$/.exec(name)?.[1] || "").toLowerCase();
+const sizeText = size => size < 1024 * 1024 ? Math.max(1, Math.round(size / 1024)) + " KB" : (size / 1024 / 1024).toLocaleString(locale, {maximumFractionDigits: 1}) + " MB";
+const today = () => new Intl.DateTimeFormat(locale, {day: "2-digit", month: LANGUAGE === "en" ? "short" : "2-digit", year: "numeric"}).format(new Date());
+
+// Opening and locking
+
+function view(name) {
+  for (const id of views) {
+    $(id).hidden = id !== name;
+    if (id !== name) $(id).reset?.();
+  }
+  $("waiting").hidden = true;
+  $("lock").hidden = !vaultKey;
+  $(name).querySelector("input:not([hidden])")?.focus();
+}
+// A fresh page is the surest way to forget the key and everything that was open.
+function lockNow() { location.replace("/tresor"); }
+$("lock").onclick = lockNow;
+for (const kind of ["pointerdown", "keydown"]) addEventListener(kind, () => { touched = Date.now(); }, true);
+const lockIdle = () => { if (vaultKey && !busy && Date.now() - touched > IDLE) lockNow(); };
+setInterval(lockIdle, 5000);
+document.addEventListener("visibilitychange", lockIdle);
+addEventListener("pagehide", () => { if (vaultKey) document.body.hidden = true; });
+addEventListener("pageshow", event => { if (event.persisted) lockNow(); });
+addEventListener("beforeunload", event => { if (busy) event.preventDefault(); });
+
+function newPassword(fields) {
+  if (fields.first.value !== fields.second.value) throw Error(tr("Die Passwörter stimmen nicht überein."));
+  if (fields.first.value.length < 12) throw Error(tr("Das Passwort braucht mindestens 12 Zeichen."));
+  return fields.first.value;
+}
+async function opened(secrets, message) {
+  try { return await vaultCrypt.unlock(stored, secrets); } catch { throw Error(message); }
+}
+async function saveKeys(keys) {
+  revision = (await api("/api/vault", "PUT", {revision, keys})).revision;
+  stored = keys;
+}
+async function enter(raw) {
+  vaultKey = await vaultCrypt.aes(raw);
+  raw.fill(0);
+  await load();
+  view("inside");
+  const wanted = /^#verschieben=([\d,]+)$/.exec(location.hash);
+  history.replaceState(null, "", "/tresor");
+  if (wanted) await openMove([...new Set(wanted[1].split(",").map(Number))].slice(0, 100));
+}
+async function load() {
+  const report = await api("/api/vault");
+  entries = [];
+  let broken = 0;
+  for (const {id, body, revision} of report.entries)
+    try { entries.push({id, revision, content: await vaultCrypt.openEntry(vaultKey, id, revision, body)}); } catch { broken++; }
+  draw();
+  if (broken) say(tr("{0} Einträge lassen sich nicht öffnen. Lösche nichts und prüfe deine letzte Sicherung.", broken));
+}
+
+// The recovery key is shown before anything is stored. Only who has written it down goes on.
+function showRecovery(raw, finish, back) {
+  const written = vaultCrypt.recoveryKey();
+  $("recoveryKey").textContent = written;
+  view("recovery");
+  $("recoveryBack").onclick = () => { $("recoveryKey").textContent = ""; raw.fill(0); back(); };
+  $("copyKey").onclick = () => run(async () => {
+    await navigator.clipboard.writeText(written);
+    say(tr("Kopiert. Füge ihn an einem sicheren Ort ein und leere danach die Zwischenablage."), true);
+  });
+  $("printKey").onclick = () => {
+    const page = el("div", {className: "printed"}, tr("Wiederherstellungsschlüssel für den Tresor in Papermind"), el("b", {}, written), today());
+    document.body.append(page);
+    document.body.classList.add("printing");
+    addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing"); }, {once: true});
+    print();
+  };
+  onSubmit($("recovery"), async fields => {
+    if (vaultCrypt.tidy(fields.check.value) !== written.slice(-4)) throw Error(tr("Die letzten vier Zeichen stimmen nicht. Vergleiche deine Abschrift."));
+    await finish(await vaultCrypt.lockRecovery(raw, written));
+    $("recoveryKey").textContent = "";
+  });
+}
+onSubmit($("setup"), async fields => {
+  const raw = vaultCrypt.random(32), locked = await vaultCrypt.lockPassword(raw, newPassword(fields));
+  showRecovery(raw, async recovery => {
+    await saveKeys({format: 1, ...locked, recovery});
+    await enter(raw);
+  }, () => view("setup"));
+});
+onSubmit($("unlock"), async fields => {
+  await enter(await opened({password: fields.password.value}, tr("Das Passwort ist falsch.")));
+});
+$("forgot").onclick = () => view("rescue");
+$("rescueBack").onclick = () => view("unlock");
+onSubmit($("rescue"), async fields => {
+  const password = newPassword(fields);
+  const raw = await opened({recovery: fields.key.value}, tr("Der Wiederherstellungsschlüssel passt nicht. Prüfe jedes Zeichen."));
+  await saveKeys({...stored, ...await vaultCrypt.lockPassword(raw, password)});
+  await enter(raw);
+  say(tr("Das neue Passwort gilt ab jetzt. Der Wiederherstellungsschlüssel bleibt gültig."), true);
+});
+function change(title, withPassword, act) {
+  view("change");
+  $("changeTitle").textContent = title;
+  $("changeFields").hidden = !withPassword;
+  for (const name of ["first", "second"]) $("change").elements[name].required = withPassword;
+  onSubmit($("change"), async fields => {
+    const password = withPassword && newPassword(fields);
+    await act(await opened({password: fields.password.value}, tr("Das Passwort ist falsch.")), password);
+  });
+}
+$("changeBack").onclick = () => view("inside");
+$("newPassword").onclick = () => change(tr("Passwort ändern"), true, async (raw, password) => {
+  await saveKeys({...stored, ...await vaultCrypt.lockPassword(raw, password)});
+  raw.fill(0);
+  view("inside");
+  say(tr("Das neue Passwort gilt ab jetzt. Der Wiederherstellungsschlüssel bleibt gültig."), true);
+});
+$("newKey").onclick = () => change(tr("Neuen Wiederherstellungsschlüssel erstellen"), false, async raw =>
+  showRecovery(raw, async recovery => {
+    await saveKeys({...stored, recovery});
+    raw.fill(0);
+    view("inside");
+    say(tr("Der neue Wiederherstellungsschlüssel gilt ab jetzt. Vernichte den alten, in älteren Sicherungen gilt er noch."), true);
+  }, () => view("inside")));
+
+// Files
+
+function link(data, type) {
+  const url = URL.createObjectURL(new Blob([data], {type}));
+  links.push(url);
+  return url;
+}
+async function thumbnail(blob) {
+  try {
+    const image = await createImageBitmap(blob), scale = Math.min(1, 480 / Math.max(image.width, image.height));
+    const canvas = el("canvas", {width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale))});
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    return canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
+  } catch { return ""; }
+}
+const thumbLink = text => URL.createObjectURL(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))], {type: "image/jpeg"}));
+// Sends the file encrypted, then reads it back. Only what can be opened again counts as stored.
+async function keep(data, progress) {
+  const id = vaultCrypt.name();
+  const key = await vaultCrypt.sealFile(id, data, async (offset, part, done) => {
+    await send("/api/vault/files/" + id + "?offset=" + offset, "PUT", part);
+    progress(done);
+  });
+  return {id, key, size: data.length, sha: await vaultCrypt.sha(data)};
+}
+async function fetchFile(file) {
+  const answer = await send("/api/vault/files/" + file.id);
+  const data = await vaultCrypt.openFile(file.id, file.key, new Uint8Array(await answer.arrayBuffer())).catch(() => null);
+  if (!data || await vaultCrypt.sha(data) !== file.sha) throw Error(tr("Die Datei ist beschädigt. Lösche nichts und prüfe deine letzte Sicherung."));
+  return data;
+}
+const parts = content => content.files.flatMap(file => file.pages ? [file, file.pages] : [file]);
+async function saveEntry(entry, content) {
+  const next = entry.revision + 1;
+  const files = Object.fromEntries(parts(content).map(file => [file.id, vaultCrypt.sealedSize(file.size)]));
+  await api("/api/vault/entries/" + entry.id, "PUT", {revision: entry.revision, files, body: await vaultCrypt.sealEntry(vaultKey, entry.id, next, content)});
+  const fresh = {id: entry.id, revision: next, content};
+  entries = [...entries.filter(other => other.id !== entry.id), fresh];
+  return fresh;
+}
+const checkFiles = async files => { for (const file of files) await fetchFile(file); };
+
+// The list
+
+function draw() {
+  for (const url of links) URL.revokeObjectURL(url);
+  links = [];
+  const words = $("vaultSearch").value.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+  const text = ({content}) => [content.title, content.note, ...content.files.flatMap(file => [file.name, ...(file.facts || []).map(fact => fact[1])])].join(" ").toLocaleLowerCase(locale);
+  const shown = entries.filter(entry => { const whole = text(entry); return words.every(word => whole.includes(word)); })
+    .sort((a, b) => a.content.title.localeCompare(b.content.title, locale, {numeric: true}));
+  $("entries").replaceChildren(...shown.map(entry => {
+    const {title, files} = entry.content, thumb = files.find(file => file.thumb)?.thumb;
+    const url = thumb && thumbLink(thumb);
+    if (url) links.push(url);
+    return el("button", {type: "button", className: "vaultCard", onclick: () => openEntry(entry)},
+      el("div", {className: "thumb"}, url ? el("img", {src: url, alt: ""}) : (ending(files[0]?.name || "") || "–").toUpperCase()),
+      el("span", {}, title, el("small", {}, files.length === 1 ? tr("1 Datei") : tr("{0} Dateien", files.length))));
+  }));
+  $("nothing").hidden = shown.length > 0;
+  $("nothing").textContent = entries.length ? tr("Keine Treffer") : tr("Der Tresor ist noch leer. Nimm ein Foto auf oder wähle Dateien aus. Vorhandene Dokumente verschiebst du im Archiv oder in der Galerie mit „In den Tresor“.");
+}
+$("vaultSearch").oninput = draw;
+
+let atClose = null;
+function sheet(title, ...content) {
+  $("sheetTitle").textContent = title;
+  $("sheetNotice").textContent = "";
+  $("sheetBody").replaceChildren(...content);
+  if (!$("sheet").open) $("sheet").showModal();
+  $("sheet").scrollTop = 0;
+}
+$("sheetClose").onclick = () => { if (!busy) $("sheet").close(); };
+$("sheet").addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+$("sheet").onclose = () => {
+  $("sheetBody").replaceChildren();
+  atClose?.();
+  atClose = null;
+  draw();
+};
+function progressLine() {
+  const bar = el("progress", {max: 1, value: 0}), text = el("small", {role: "status"});
+  return {box: el("div", {hidden: true}, text, bar), show(label, done) { this.box.hidden = false; text.textContent = label; bar.value = done; }};
+}
+
+// Choosing and photographing files
+
+let receiver = null;
+function choose(input, take) {
+  receiver = take;
+  input.value = "";
+  input.click();
+}
+for (const id of ["camera", "files"]) $(id).onchange = event => {
+  const chosen = [...event.target.files];
+  touched = Date.now();
+  if (chosen.length) receiver?.(chosen, id === "camera");
+};
+function usable(files) {
+  const bad = files.find(file => !file.size || file.size > limit * 1024 * 1024);
+  if (bad) say(bad.size ? tr("{0} ist größer als {1} MB.", bad.name, limit) : tr("{0} ist leer.", bad.name));
+  return files.filter(file => file.size && file.size <= limit * 1024 * 1024);
+}
+$("takePhoto").onclick = () => choose($("camera"), openAdd);
+$("pickFiles").onclick = () => choose($("files"), openAdd);
+const photoName = () => tr("Foto vom {0}", today());
+
+async function storeFile(file, name, progress) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const kept = await keep(data, progress);
+  const thumb = pictures[ending(name)] ? await thumbnail(file) : "";
+  return {...kept, name, ...(thumb && {thumb})};
+}
+function openAdd(files, photographed) {
+  say("");
+  const chosen = usable(files).map(file => ({file, photo: photographed}));
+  if (!chosen.length) return;
+  const title = el("input", {maxLength: 200, required: true, value: photographed ? photoName() : stem(chosen[0].file.name)});
+  const note = el("textarea", {rows: 3, maxLength: 5000});
+  const list = el("div", {className: "moveList"}), line = progressLine();
+  const single = el("input", {type: "checkbox"});
+  const singleRow = el("label", {className: "check"}, single, tr("Jede Datei als eigenen Eintrag ablegen"));
+  const titleRow = el("label", {}, tr("Titel"), title);
+  const more = (taken, photo) => { chosen.push(...usable(taken).map(file => ({file, photo}))); paint(); };
+  const cells = new Map();
+  const paint = () => {
+    list.replaceChildren(...chosen.map((item, i) => {
+      if (!cells.has(item)) {
+        const box = el("div", {className: "vaultFile"}), head = el("div", {className: "row"});
+        const name = el("span", {}, item.photo ? tr("Foto {0}", i + 1) : item.file.name, el("small", {}, sizeText(item.file.size)));
+        head.append(name, el("button", {type: "button", onclick: () => { chosen.splice(chosen.indexOf(item), 1); chosen.length ? paint() : $("sheet").close(); }}, tr("Entfernen")));
+        box.append(head);
+        cells.set(item, box);
+        if (pictures[ending(item.file.name)]) thumbnail(item.file).then(text => {
+          if (!text || !box.isConnected) return;
+          const url = thumbLink(text);
+          links.push(url);
+          box.append(el("img", {src: url, alt: ""}));
+        });
+      }
+      return cells.get(item);
+    }));
+    singleRow.hidden = chosen.length < 2;
+    titleRow.hidden = single.checked && chosen.length > 1;
+    title.required = !titleRow.hidden;
+  };
+  single.onchange = paint;
+  const form = el("form", {}, list,
+    el("div", {className: "inline"},
+      el("button", {type: "button", onclick: () => choose($("camera"), more)}, tr("Weiteres Foto, zum Beispiel die Rückseite")),
+      el("button", {type: "button", onclick: () => choose($("files"), more)}, tr("Weitere Dateien"))),
+    singleRow, titleRow, el("label", {}, tr("Notiz"), note),
+    el("p", {className: "muted"}, tr("Auf deinem Gerät bleiben die Originale liegen. Lösche sie dort selbst, wenn sie nur noch im Tresor sein sollen.")),
+    line.box, el("footer", {}, el("button", {className: "primary"}, tr("In den Tresor legen"))));
+  onSubmit(form, async () => {
+    const separate = single.checked && chosen.length > 1;
+    const groups = separate ? chosen.map(item => [item]) : [[...chosen]];
+    let count = 0;
+    const total = chosen.length;
+    for (const group of groups) {
+      const records = [];
+      for (const {file, photo} of group) {
+        // Photos of all phones are called image.jpg.
+        const name = photo ? photoName() + (total > 1 ? " · " + (count + 1) : "") + "." + (ending(file.name) || "jpg") : file.name;
+        const label = tr("Datei {0} von {1} wird verschlüsselt", ++count, total);
+        records.push(await storeFile(file, name, done => line.show(label, done)));
+      }
+      const content = {title: separate ? stem(records[0].name) : title.value.trim(), note: note.value.trim(), files: records};
+      await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
+      line.show(tr("Der Tresor wird geprüft"), 1);
+      await checkFiles(records);
+      // What is stored is not sent again after a later error.
+      for (const item of group) chosen.splice(chosen.indexOf(item), 1);
+    }
+    $("sheet").close();
+    say(total === 1 ? tr("1 Datei liegt jetzt verschlüsselt im Tresor.") : tr("{0} Dateien liegen jetzt verschlüsselt im Tresor.", total), true);
+  });
+  paint();
+  sheet(tr("In den Tresor legen"), form);
+}
+
+// One entry
+
+function openEntry(entry) {
+  const {content} = entry;
+  const title = el("input", {maxLength: 200, required: true, value: content.title}), note = el("textarea", {rows: 3, maxLength: 5000, value: content.note || ""});
+  const line = progressLine(), urls = [];
+  atClose?.();
+  atClose = () => { for (const url of urls) URL.revokeObjectURL(url); };
+  const picture = (data, type) => {
+    const url = URL.createObjectURL(new Blob([data], {type}));
+    urls.push(url);
+    return url;
+  };
+  const update = async change => {
+    entry = await saveEntry(entry, {...entry.content, title: title.value.trim() || entry.content.title, note: note.value.trim(), ...change});
+    openEntry(entry);
+  };
+  const add = (taken, photo) => run(async () => {
+    const records = [];
+    for (const [i, file] of usable(taken).entries()) {
+      const name = photo ? photoName() + " · " + (entry.content.files.length + 1) + "." + (ending(file.name) || "jpg") : file.name;
+      records.push(await storeFile(file, name, done => line.show(tr("Datei {0} von {1} wird verschlüsselt", i + 1, taken.length), done)));
+    }
+    if (!records.length) return;
+    await update({files: [...entry.content.files, ...records]});
+    await checkFiles(records);
+  });
+  const files = content.files.map(file => {
+    const box = el("div", {className: "vaultFile"}), type = pictures[ending(file.name)], shown = el("div");
+    const reveal = async () => {
+      if (file.pages) {
+        const all = await fetchFile(file.pages);
+        let at = 0;
+        const images = file.pages.parts.map((size, i) => el("img", {loading: "lazy", alt: tr("Seite {0}", i + 1), src: picture(all.subarray(at, at += size), "image/jpeg")}));
+        shown.replaceChildren(...images);
+      } else if (type) {
+        const image = el("img", {alt: file.name, src: picture(await fetchFile(file), type)});
+        image.onerror = () => shown.replaceChildren(el("p", {}, tr("Dieser Browser kann das Bildformat nicht anzeigen. Lade die Datei herunter.")));
+        shown.replaceChildren(image);
+      }
+    };
+    const pdf = el("button", {type: "button"}, tr("PDF öffnen")), save = el("button", {type: "button"}, tr("Herunterladen")), drop = el("button", {type: "button"}, tr("Löschen"));
+    pdf.onclick = () => {
+      // Opened at once, otherwise the browser blocks the window.
+      const tab = open("", "_blank");
+      run(async () => {
+        try {
+          const url = picture(await fetchFile(file), "application/pdf");
+          if (tab) tab.location = url;
+          else throw Error(tr("Der Browser hat das neue Fenster blockiert. Lade die Datei herunter."));
+        } catch (error) { tab?.close(); throw error; }
+      }, pdf);
+    };
+    save.onclick = () => run(async () => el("a", {href: picture(await fetchFile(file), "application/octet-stream"), download: file.name}).click(), save);
+    drop.onclick = async () => {
+      if (await ask(tr("Diese Datei aus dem Tresor löschen?"), file.name + "\n\n" + tr("Das lässt sich nicht zurücknehmen."), tr("Löschen"), true))
+        run(() => update({files: entry.content.files.filter(other => other.id !== file.id)}), drop);
+    };
+    box.append(el("div", {className: "row"}, el("span", {}, file.name, el("small", {}, sizeText(file.size))),
+      el("div", {className: "inline"}, ending(file.name) === "pdf" && pdf, save, content.files.length > 1 && drop)), shown);
+    if (file.facts?.length) box.append(el("details", {}, el("summary", {}, tr("Angaben aus dem Archiv")), el("dl", {className: "vaultFacts"}, ...file.facts.flatMap(([name, value]) => [el("dt", {}, tr(name)), el("dd", {}, value)]))));
+    run(reveal);
+    return box;
+  });
+  const form = el("form", {}, el("label", {}, tr("Titel"), title), ...files,
+    el("div", {className: "inline"},
+      el("button", {type: "button", onclick: () => choose($("camera"), add)}, tr("Foto ergänzen")),
+      el("button", {type: "button", onclick: () => choose($("files"), add)}, tr("Datei ergänzen"))),
+    line.box, el("label", {}, tr("Notiz"), note),
+    el("footer", {}, el("button", {className: "primary"}, tr("Speichern")),
+      el("button", {type: "button", className: "away", onclick: async event => {
+        const button = event.currentTarget;
+        if (await ask(tr("„{0}“ endgültig löschen?", content.title), tr("Der Eintrag und seine Dateien verschwinden aus dem Tresor. Das lässt sich nicht zurücknehmen."), tr("Endgültig löschen"), true))
+          run(async () => {
+            await api("/api/vault/entries/" + entry.id + "?revision=" + entry.revision, "DELETE");
+            entries = entries.filter(other => other.id !== entry.id);
+            $("sheet").close();
+          }, button);
+      }}, tr("Eintrag löschen"))));
+  onSubmit(form, async () => {
+    await update({});
+    $("sheet").close();
+    say(tr("Gespeichert."), true);
+  });
+  sheet(content.title, form);
+}
+
+// Documents from the archive
+
+const factNames = {party: "Absender", kind: "Typ", day: "Dokumentdatum", reference: "Referenz", amount: "Betrag", due: "Fälligkeit", tags: "Tags", note: "Notiz", summary: "Zusammenfassung", description: "Bildbeschreibung"};
+function facts(d) {
+  const values = {...d, day: d.day && showDay(d.day), due: d.due && showDay(d.due), amount: [d.amount, d.currency].filter(Boolean).join(" "), tags: d.tags.join(", ")};
+  return Object.entries(factNames).filter(([key]) => values[key]).map(([key, name]) => [name, values[key]]);
+}
+async function fromArchive(d, progress) {
+  const place = "/api/documents/" + d.id + "/file/";
+  const data = new Uint8Array(await (await send(place + "original")).arrayBuffer());
+  if (await vaultCrypt.sha(data) !== d.sha) throw Error(tr("Das Original von „{0}“ passt nicht zu seiner Prüfsumme. Es bleibt im Archiv.", d.title));
+  const images = [];
+  for (const role of d.previews) images.push(new Uint8Array(await (await send(place + role)).arrayBuffer()));
+  // Photos keep their own picture. The pages stand for all that a browser cannot show.
+  const file = {...await keep(data, done => progress(done * (images.length ? 0.6 : 1))), name: d.name, facts: facts(d)};
+  if (images.length) {
+    const all = new Uint8Array(images.reduce((sum, image) => sum + image.length, 0));
+    let at = 0;
+    for (const image of images) { all.set(image, at); at += image.length; }
+    file.pages = {...await keep(all, done => progress(0.6 + done * 0.4)), parts: images.map(image => image.length)};
+  }
+  const thumb = await thumbnail(new Blob([images[0] || data]));
+  if (thumb) file.thumb = thumb;
+  return file;
+}
+async function openMove(ids) {
+  let items = (await api("/api/vault/documents", "POST", {ids})).items;
+  if (!items.length) return say(tr("Diese Dokumente sind nicht mehr im Archiv."));
+  const list = el("ul", {className: "moveList"}), line = progressLine(), together = el("input", {type: "checkbox"}), title = el("input", {maxLength: 200, value: items[0].title});
+  const togetherRow = el("label", {className: "check"}, together, tr("Alles in einen Eintrag legen, zum Beispiel Vorder- und Rückseite")), titleRow = el("label", {}, tr("Titel"), title);
+  const move = el("button", {className: "primary"}, tr("In den Tresor verschieben"));
+  const extra = el("p", {className: "warning"});
+  const paint = () => {
+    const chosen = new Set(items.map(d => d.id));
+    let open = 0;
+    list.replaceChildren(...items.map(d => {
+      const others = d.related.filter(other => !chosen.has(other.id));
+      open += others.length;
+      return el("li", {}, el("strong", {}, d.title), el("small", {}, ["D-" + d.id, d.name, sizeText(d.size), d.trash && tr("im Papierkorb"), d.busy && tr("wird gerade bearbeitet")].filter(Boolean).join(" · ")),
+        ...others.map(other => {
+          const box = el("input", {type: "checkbox"});
+          box.onchange = () => run(async () => {
+            items.push(...(await api("/api/vault/documents", "POST", {ids: [other.id]})).items);
+            paint();
+          }, box);
+          return el("label", {className: "check"}, box, other.trash ? tr("„{0}“ (D-{1}, im Papierkorb) auch verschieben", other.title, other.id) : tr("„{0}“ (D-{1}) auch verschieben", other.title, other.id));
+        }));
+    }));
+    extra.hidden = !open;
+    extra.textContent = tr("Im Archiv liegen noch andere Fassungen mit diesem Inhalt, zum Beispiel Dubletten oder der ursprüngliche Scan. Ohne Haken bleiben sie dort lesbar.");
+    togetherRow.hidden = items.length < 2;
+    titleRow.hidden = !together.checked || items.length < 2;
+    move.disabled = items.some(d => d.busy);
+  };
+  together.onchange = paint;
+  const form = el("form", {}, list, extra, togetherRow, titleRow,
+    el("p", {}, tr("Papermind legt Original und Seitenbilder verschlüsselt in den Tresor und liest sie zur Kontrolle zurück. Erst dann löscht es das Dokument mit Text, Zusammenfassung und Freigaben endgültig aus dem Archiv.")),
+    el("p", {className: "warning"}, tr("Ältere Sicherungen, Snapshots und Zweitkopien enthalten das Dokument weiterhin unverschlüsselt. Lösche sie dort selbst, wenn das nicht so bleiben soll.")),
+    sealed && el("p", {className: "warning"}, tr("Bei dir prüft ein eigener Dienst, ob Dokumente aus dem Archiv fehlen. Er kennt den Tresor noch nicht und meldet nach dem Verschieben einen Alarm.")),
+    line.box, el("footer", {}, move));
+  onSubmit(form, async () => {
+    if (!await ask(items.length === 1 ? tr("Dieses Dokument in den Tresor verschieben?") : tr("{0} Dokumente in den Tresor verschieben?", items.length), tr("Original und Angaben werden im Archiv endgültig gelöscht. Danach brauchst du zum Öffnen das Tresorpasswort."), tr("Verschieben"), true)) return;
+    const joined = together.checked && items.length > 1, total = items.length;
+    let count = 0;
+    for (const group of joined ? [[...items]] : items.map(d => [d])) {
+      const files = [];
+      for (const d of group) {
+        const label = tr("Dokument {0} von {1} wird verschlüsselt", ++count, total);
+        line.show(label, 0);
+        files.push(await fromArchive(d, done => line.show(label, done)));
+      }
+      const content = {title: joined ? title.value.trim() || group[0].title : group[0].title, note: "", files};
+      const entry = await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
+      line.show(tr("Der Tresor wird geprüft"), 1);
+      await checkFiles(parts(content));
+      await api("/api/vault/erase", "POST", {entry: entry.id, revisions: Object.fromEntries(group.map(d => [d.id, d.revision]))}).catch(error => {
+        throw Error(tr("„{0}“ liegt im Tresor, ist aber auch noch im Archiv.", content.title) + " " + error.message);
+      });
+      items = items.filter(d => !group.includes(d));
+      paint();
+    }
+    $("sheet").close();
+    say(total === 1 ? tr("Das Dokument liegt jetzt nur noch im Tresor.") : tr("{0} Dokumente liegen jetzt nur noch im Tresor.", total), true);
+  });
+  paint();
+  sheet(tr("In den Tresor verschieben"), form);
+}
+
+run(async () => {
+  $("waiting").textContent = tr("Der Tresor wird geladen …");
+  $("waiting").hidden = false;
+  if (!globalThis.crypto?.subtle) throw Error(tr("Der Tresor braucht eine sichere Verbindung. Öffne Papermind über https oder direkt auf dem Server."));
+  const report = await api("/api/vault");
+  ({keys: stored, revision, limit, sealed} = report);
+  view(stored ? "unlock" : "setup");
+});

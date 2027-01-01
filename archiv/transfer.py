@@ -16,6 +16,7 @@ import pyrage
 
 from .core import activate, checksum, event, label, sync_dir, tags, update_meta
 from .filters import ZONE
+from .vault import erased
 
 
 def file_inside(root, raw):
@@ -35,6 +36,7 @@ def snapshot(store, work):
             db.backup(target)
             target.execute("PRAGMA journal_mode=DELETE")
             files = target.execute("SELECT path,sha FROM files ORDER BY doc").fetchall()
+            files += target.execute("SELECT path,sha FROM vault_files ORDER BY id").fetchall()
         finally:
             target.close()
     return snap, files
@@ -54,7 +56,11 @@ def verify(home):
         if db.execute("""SELECT count(*) FROM documents d WHERE NOT EXISTS(
           SELECT 1 FROM files WHERE role='original' AND doc=d.id AND sha=d.sha)""").fetchone()[0]:
             raise ValueError("Unvollständige Originale.")
-        for path, sha in db.execute("SELECT path,sha FROM files"):
+        files = db.execute("SELECT path,sha FROM files").fetchall()
+        # Missing in backups from before the vault existed.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='vault_files'").fetchone():
+            files += db.execute("SELECT path,sha FROM vault_files").fetchall()
+        for path, sha in files:
             if checksum(file_inside(home, path)) != sha:
                 raise ValueError("Dateiprüfung fehlgeschlagen: " + path)
         return db.execute("SELECT count(*) FROM documents").fetchone()[0]
@@ -250,7 +256,7 @@ def restore(source, target, keyfile):
             for entry in tar:
                 if not entry.isfile() or not (
                     entry.name == "archiv.sqlite"
-                    or entry.name.startswith(("originale/", "ableitungen/"))
+                    or entry.name.startswith(("originale/", "ableitungen/", "tresor/"))
                 ):
                     raise ValueError("Ungültiger Sicherungsinhalt.")
                 tar.extract(entry, home, filter="data")
@@ -347,8 +353,11 @@ def paperless(store, directory, apply=False):
             known = db.execute(
                 "SELECT legacy_id,confirmed FROM documents WHERE sha=?", (sha,)
             ).fetchone()
+            moved = not known and erased(db, sha)
         reason = ""
-        if orig.stat().st_size > limit.bytes:
+        if moved:
+            reason = "In den Tresor verschoben."
+        elif orig.stat().st_size > limit.bytes:
             reason = f"Datei größer als {limit.megabytes} MB."
         elif sha in seen or (known and known[0] != r["pk"] and (known[0] is not None or known[1])):
             reason = "Original bereits mit anderer Zuordnung vorhanden. Manuell vergleichen."

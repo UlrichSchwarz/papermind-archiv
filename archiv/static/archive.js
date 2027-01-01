@@ -624,6 +624,10 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       !["queued", "working", "quarantine"].includes(d.job));
   const preview = d.files.includes("preview-" + page);
   const file = base(id) + "/file/";
+  const toVault = (look) =>
+    ["queued", "working"].includes(d.job)
+      ? ""
+      : '<a class="' + look + '" href="/tresor#verschieben=' + id + '">' + tr("In den Tresor") + "</a>";
   panel.classList.toggle("checking", showForm);
   panel.innerHTML =
     '<div class="row"><h2>' +
@@ -689,6 +693,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
       )
       .join("") +
     (showForm && d.job === "done" ? '<button type="button" id="digest" class="link">' + digestLabel(d.digest) + "</button>" : "") +
+    (showForm ? toVault("link") : "") +
     (showForm
       ? editForm(d)
       : '<div class="tags">' +
@@ -719,6 +724,7 @@ async function openDoc(id, num = 1, clicked = false, background = 0) {
         'archive">' + tr("Archivfassung") + "</a>"
       : "") +
     (d.review ? "" : retryButton(d)) +
+    (showForm ? "" : toVault("button")) +
     "</div>" +
     (showForm ? "<small>" : "<details><summary>" + tr("Details und Freigaben") + "</summary><small>") +
     esc(d.name) +
@@ -1480,6 +1486,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.48.0":"Neu ist der „Tresor“ für Ausweise, Testament und andere wichtige Unterlagen. Dein Browser verschlüsselt alles mit einem eigenen Passwort, auch der Server kann es nicht lesen. Du nimmst Fotos direkt auf oder verschiebst vorhandene Dokumente und Fotos aus dem Archiv und der Galerie. Im Archiv werden sie dabei endgültig gelöscht. Bewahre den Wiederherstellungsschlüssel gut auf, ohne ihn und ohne Passwort ist der Inhalt verloren.",
   "0.46.0":"In der Galerie stehen rechts neben dem Dokument jetzt vier Registerkarten: Metadaten, Zusammenfassung, Text und Verlauf. Die gewählte Karte bleibt beim Blättern offen. Zusammenfassungen lässt du dort direkt schreiben.",
   "0.45.0":"Der Hintergrunddienst hat eine eigene Kachel auf dem Dashboard. Sie zeigt, was er gerade macht, wie weit er ist, wie viele Dokumente er zuletzt bearbeitet hat, welches KI-Modell er nutzt und wie viel Rechenzeit er bekommt. Fehlt ihm etwas, steht der Grund dabei.",
   "0.44.0":"Mit dem neuen „Komplettscan“ liest Papermind alle vorhandenen Dokumente noch einmal, zum Beispiel nach einem Wechsel der KI. Du wählst Zusammenfassung, Metadaten und Texterkennung einzeln aus und nimmst alle Dokumente oder nur die, bei denen etwas fehlt. Unter „Einstellungen → Hintergrunddienst“ erledigt Papermind das auf Wunsch laufend von selbst, mit einem Regler für die Rechenzeit. Jedes Dokument bekommt einen Eintrag im Verlauf mit Datum, KI-Modell und dem, was neu gemacht wurde. Was du selbst eingetragen hast, bleibt.",

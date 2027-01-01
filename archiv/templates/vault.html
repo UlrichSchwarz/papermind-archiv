@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="{{ lang }}" data-theme="{{ look.theme }}" data-backdrop="{{ look.backdrop }}"{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{csrf}}"><title>Tresor · {{ archive_name or 'Papermind' }}</title>
+<link rel="icon" href="/static/archiv.svg"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/portal.css"><link rel="stylesheet" href="/static/vault.css">{% include 'look.html' %}<script defer src="/language.js"></script><script defer src="/static/i18n.js"></script><script defer src="/static/ask.js"></script><script defer src="/static/vaultcrypt.js"></script><script defer src="/static/vault.js"></script></head>
+<body class="portal vault"><div class="shell">
+<aside>{% include 'brand.html' %}
+<a class="portalLink" href="/">← Zum Archiv</a>
+<div class="push"></div>
+</aside>
+<main><div class="wrap">
+<div class="vaultHead"><div><h1>Tresor</h1><p>Hier liegen Ausweise, Testament und andere wichtige Unterlagen. Nur du kannst sie mit deinem Tresorpasswort öffnen.</p></div>
+<button type="button" id="lock" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Sperren</button></div>
+<p role="status" id="notice"></p>
+<div id="waiting" class="box" hidden></div>
+
+<form id="setup" class="box editor" hidden>
+<h2>Tresor einrichten</h2>
+<p>Dein Browser verschlüsselt alles, bevor er es an Papermind schickt. Der Server kennt weder das Passwort noch den Inhalt. Suche, KI und Agenten sehen den Tresor nicht.</p>
+<input hidden autocomplete="username" value="Tresor">
+<div class="fields"><label>Tresorpasswort<input type="password" name="first" autocomplete="new-password" minlength="12" maxlength="200" required></label>
+<label>Passwort wiederholen<input type="password" name="second" autocomplete="new-password" maxlength="200" required></label></div>
+<p>Mindestens 12 Zeichen. Nimm ein anderes Passwort als für die Anmeldung, am besten mehrere zufällige Wörter.</p>
+<footer><button class="primary">Weiter</button></footer>
+</form>
+
+<form id="recovery" class="box editor" hidden>
+<h2>Wiederherstellungsschlüssel aufbewahren</h2>
+<p class="warning">Vergisst du das Passwort, öffnet nur dieser Schlüssel den Tresor. Ohne beides ist der Inhalt für immer verloren. Auch Papermind kann ihn dann nicht öffnen.</p>
+<output id="recoveryKey"></output>
+<p>Drucke ihn aus oder schreibe ihn ab. Bewahre ihn getrennt von diesem Gerät auf, zum Beispiel bei deinen Papieren. Wer ihn hat und an dein Papermind oder eine Sicherung kommt, kann den Tresor öffnen.</p>
+<div class="inline"><button type="button" id="printKey">Drucken</button><button type="button" id="copyKey">Kopieren</button></div>
+<label>Gib zur Kontrolle die letzten vier Zeichen ein<input name="check" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" required></label>
+<footer><button class="primary">Fertig</button><button type="button" id="recoveryBack">Abbrechen</button></footer>
+</form>
+
+<form id="unlock" class="box editor" hidden>
+<h2>Tresor öffnen</h2>
+<input hidden autocomplete="username" value="Tresor">
+<label>Tresorpasswort<input type="password" name="password" autocomplete="current-password" maxlength="200" required></label>
+<footer><button class="primary">Öffnen</button><button type="button" class="link" id="forgot">Passwort vergessen?</button></footer>
+</form>
+
+<form id="rescue" class="box editor" hidden>
+<h2>Mit dem Wiederherstellungsschlüssel öffnen</h2>
+<input hidden autocomplete="username" value="Tresor">
+<label>Wiederherstellungsschlüssel<input name="key" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80" required></label>
+<div class="fields"><label>Neues Tresorpasswort<input type="password" name="first" autocomplete="new-password" minlength="12" maxlength="200" required></label>
+<label>Passwort wiederholen<input type="password" name="second" autocomplete="new-password" maxlength="200" required></label></div>
+<footer><button class="primary">Öffnen</button><button type="button" id="rescueBack">Zurück</button></footer>
+</form>
+
+<form id="change" class="box editor" hidden>
+<h2 id="changeTitle"></h2>
+<input hidden autocomplete="username" value="Tresor">
+<label>Aktuelles Tresorpasswort<input type="password" name="password" autocomplete="current-password" maxlength="200" required></label>
+<div class="fields" id="changeFields"><label>Neues Tresorpasswort<input type="password" name="first" autocomplete="new-password" minlength="12" maxlength="200"></label>
+<label>Passwort wiederholen<input type="password" name="second" autocomplete="new-password" maxlength="200"></label></div>
+<footer><button class="primary">Weiter</button><button type="button" id="changeBack">Abbrechen</button></footer>
+</form>
+
+<section id="inside" hidden>
+<div class="vaultTools">
+<button type="button" class="primary" id="takePhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7H8L10 4H14L16 7H20V19H4Z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto aufnehmen</button>
+<button type="button" id="pickFiles">＋ Dateien auswählen</button>
+<input type="search" id="vaultSearch" aria-label="Im Tresor suchen" placeholder="Im Tresor suchen" autocomplete="off" maxlength="200">
+</div>
+<input type="file" id="camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="files" multiple hidden>
+<div id="entries"></div>
+<p id="nothing" class="muted" hidden></p>
+<p class="muted vaultFoot">Nach fünf Minuten ohne Eingabe sperrt sich der Tresor von selbst. <button type="button" class="link" id="newPassword">Passwort ändern</button> <button type="button" class="link" id="newKey">Neuen Wiederherstellungsschlüssel erstellen</button></p>
+</section>
+</div></main></div>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="row"><h2 id="sheetTitle"></h2><button type="button" class="close" id="sheetClose" aria-label="Schließen">×</button></div><p role="status" id="sheetNotice"></p><div id="sheetBody"></div></dialog>
+</body></html>

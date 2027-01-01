@@ -17,6 +17,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet
 
+from . import vault as owner_vault
 from .core import Archive, checksum
 from .isolation import read_file, sandbox
 
@@ -60,6 +61,10 @@ def ingest_message(store, raw, rule):
                 raise ValueError("Mail verändert.")
             with store.connect() as db:
                 row = db.execute("select doc,sha from imports where source=?", (source,)).fetchone()
+                # It is in the vault now and must not return to the archive in plain text.
+                moved = owner_vault.erased(db, digest)
+            if moved:
+                continue
             if row:
                 doc = row[0]
                 if row[1] != digest:

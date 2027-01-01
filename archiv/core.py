@@ -183,12 +183,12 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import checks, copies, edits, fullscan, history, i18n, summaries, usage
+        from . import checks, copies, edits, fullscan, history, i18n, summaries, usage, vault
         from .progress import Progress
 
         self.progress = Progress()
         self.pace = fullscan.Pace()
-        for folder in ("originale", "ableitungen", "tmp"):
+        for folder in ("originale", "ableitungen", "tmp", vault.FOLDER):
             (self.home / folder).mkdir(mode=0o700, exist_ok=True)
         with self.connect() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -233,6 +233,8 @@ class Archive:
             db.execute(fullscan.TABLE)
             db.execute(fullscan.MARKS)
             db.execute(fullscan.SERVED)
+            for table in vault.TABLES:
+                db.execute(table)
             edits.adopt(db)
             # Documents for which the owner wants a second opinion of the AI.
             db.execute("CREATE TABLE IF NOT EXISTS ai_requests (doc INTEGER PRIMARY KEY)")
@@ -274,7 +276,7 @@ class Archive:
 
         modified is the date of the file outside, in seconds, if it is known.
         """
-        from . import history
+        from . import history, vault
 
         limit = limit or self.limit()
         name = Path(name).name[:240]
@@ -327,8 +329,15 @@ class Archive:
                         os.link(part, target)
                         sync_dir(target.parent)
                     doc = db.execute(
-                        """INSERT INTO documents(sha,name,ext,imported,title) VALUES (?,?,?,?,?)""",
-                        (sha, name, ext, datetime.now(UTC).isoformat(), name),
+                        """INSERT INTO documents(id,sha,name,ext,imported,title) VALUES (?,?,?,?,?,?)""",
+                        (
+                            vault.next_document(db),
+                            sha,
+                            name,
+                            ext,
+                            datetime.now(UTC).isoformat(),
+                            name,
+                        ),
                     ).lastrowid
                     db.execute(
                         "INSERT INTO files VALUES (?,?,?,?,?,?)",
@@ -371,6 +380,10 @@ class Archive:
                     shutil.rmtree(path)
 
     def reconcile(self):
+        from . import vault
+
+        # First, otherwise a deletion that was interrupted would look like a lost original.
+        vault.sweep(self)
         with self.connect(True) as db:
             normalize_index(db)
             known = {r[0] for r in db.execute("SELECT path FROM files WHERE role='original'")}
@@ -385,8 +398,9 @@ class Archive:
                         and checksum(path) == path.stem
                     ):
                         cur = db.execute(
-                            "INSERT OR IGNORE INTO documents(sha,name,ext,imported,title) VALUES (?,?,?,?,?)",
+                            "INSERT OR IGNORE INTO documents(id,sha,name,ext,imported,title) VALUES (?,?,?,?,?,?)",
                             (
+                                vault.next_document(db),
                                 path.stem,
                                 path.name,
                                 path.suffix,

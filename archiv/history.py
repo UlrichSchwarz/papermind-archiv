@@ -234,6 +234,9 @@ def check_next(archive):
         # Without a date inside, the document is as good as before. It must not be tried forever.
         pass
     with archive.connect(True) as db:
+        # The owner may have moved the document to the vault in the meantime.
+        if not db.execute("SELECT 1 FROM documents WHERE id=?", (doc,)).fetchone():
+            return True
         db.execute(
             """INSERT INTO file_dates(doc,made,altered,method) VALUES (?,?,?,?)
             ON CONFLICT(doc) DO UPDATE SET made=excluded.made,altered=excluded.altered,

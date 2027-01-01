@@ -831,7 +831,7 @@ def work_once(archive, refile):
 
 def worker(archive, stop):
     # Imported here, because the module uses the rules of this one.
-    from . import checks, fullscan, refile
+    from . import checks, fullscan, refile, vault
 
     cleanup = 0
     try:
@@ -843,6 +843,7 @@ def worker(archive, stop):
             if time.monotonic() >= cleanup:
                 cleanup = time.monotonic() + 3600
                 archive.clean_tmp()
+                vault.sweep(archive)
             if updating():
                 # The queue stays as it is and goes on after the update, whatever its outcome.
                 stop.wait(1)

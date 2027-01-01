@@ -114,6 +114,8 @@ def status(store):
         document = lost = False
         with store.connect() as db:
             total = db.execute("select count(*) from documents").fetchone()[0]
+            # What moved to the vault left the archive on purpose.
+            moved = db.execute("select count(*) from erased").fetchone()[0]
             count = db.execute("select count(*) from events").fetchone()[0]
             if db.execute(
                 "SELECT 1 FROM events WHERE action='Integritätsalarm' AND at>=datetime(?, 'unixepoch') LIMIT 1",
@@ -121,8 +123,8 @@ def status(store):
             ).fetchone():
                 state = "alarm"
                 document = True
-        if state == "ok" and (total != r["count"] or count != r["events"]):
-            lost = total < r["count"] or count < r["events"]
+        if state == "ok" and (total + moved != r["count"] or count != r["events"]):
+            lost = total + moved < r["count"] or count < r["events"]
             state = "alarm" if lost else "pending"
         return {
             **r,
