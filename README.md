@@ -93,7 +93,7 @@ Links auf **Tresor** klicken, ein eigenes Passwort wählen und den Wiederherstel
 - **Aufnehmen:** **Foto aufnehmen** öffnet auf dem Handy die Kamera. Vorder- und Rückseite kommen in einen Eintrag. **Dateien auswählen** nimmt jede Art von Datei an. Die Originale auf dem eigenen Gerät bleiben dort liegen.
 - **Aus dem Archiv verschieben:** Im geöffneten Dokument auf **In den Tresor** klicken oder in der Galerie mehrere markieren. Papermind verschlüsselt Original und Seitenbilder, liest sie zur Kontrolle zurück und löscht das Dokument danach endgültig aus dem Archiv, mit Text, Zusammenfassung, früheren Werten und Freigaben. Dubletten und ursprüngliche Scans mit demselben Inhalt nennt es vorher. Der erkannte Text kommt nicht mit.
 - **Tags:** Einträge in der Übersicht ankreuzen und darüber einen Tag anklicken oder neu anlegen, zum Beispiel für jede Person. Alle Tags stehen in der Seitenleiste und filtern per Klick. Sie gelten nur im Tresor und sind mitverschlüsselt.
-- **Ansehen:** Fotos und Seitenbilder erscheinen direkt im Eintrag. Eine neu hinzugefügte PDF öffnet sich in einem eigenen Tab. Der bleibt auch nach dem Sperren offen, bis du ihn schließt. HEIC zeigt nur Safari an.
+- **Ansehen:** Fotos und Seitenbilder erscheinen direkt im Eintrag. PDFs bekommen in der Übersicht ein Vorschaubild der ersten Seite, das der Browser selbst zeichnet. Eine neu hinzugefügte PDF öffnet sich in einem eigenen Tab. Der bleibt auch nach dem Sperren offen, bis du ihn schließt. HEIC zeigt nur Safari an.
 - **Sperren:** Nach fünf Minuten ohne Eingabe oder mit **Sperren** vergisst der Browser den Schlüssel.
 - **Passwort vergessen:** Mit dem Wiederherstellungsschlüssel setzt du ein neues. Fehlt beides, ist der Inhalt verloren. Den Tresor leert dann nur `python -m archiv vault-reset` auf dem Server.
 
@@ -507,4 +507,4 @@ Copyright © 2026 UlrichSchwarz
 
 Papermind steht unter der [GNU Affero General Public License, Version 3](LICENSE) (AGPL-3.0-only). Wer eine veränderte Fassung über ein Netzwerk anbietet, muss deren Nutzern auch den Quellcode anbieten. Das Programm wird ohne jede Gewährleistung bereitgestellt.
 
-`portable/seccomp.json` beruht auf dem Standardprofil des Projekts Moby (Apache-2.0). Die verwendeten Bibliotheken haben eigene Lizenzen. PyMuPDF steht unter AGPL-3.0 oder einer kommerziellen Lizenz von Artifex.
+`portable/seccomp.json` beruht auf dem Standardprofil des Projekts Moby (Apache-2.0). Die verwendeten Bibliotheken haben eigene Lizenzen. Die Vorschaubilder im Tresor zeichnet [PDF.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache-2.0, `archiv/static/pdfjs`). PyMuPDF steht unter AGPL-3.0 oder einer kommerziellen Lizenz von Artifex.
