@@ -92,6 +92,7 @@ Links auf **Tresor** klicken, ein eigenes Passwort wählen und den Wiederherstel
 
 - **Aufnehmen:** **Foto aufnehmen** öffnet auf dem Handy die Kamera. Vorder- und Rückseite kommen in einen Eintrag. **Dateien auswählen** nimmt jede Art von Datei an. Die Originale auf dem eigenen Gerät bleiben dort liegen.
 - **Aus dem Archiv verschieben:** Im geöffneten Dokument auf **In den Tresor** klicken oder in der Galerie mehrere markieren. Papermind verschlüsselt Original und Seitenbilder, liest sie zur Kontrolle zurück und löscht das Dokument danach endgültig aus dem Archiv, mit Text, Zusammenfassung, früheren Werten und Freigaben. Dubletten und ursprüngliche Scans mit demselben Inhalt nennt es vorher. Der erkannte Text kommt nicht mit.
+- **Tags:** Einträge in der Übersicht ankreuzen und darüber einen Tag anklicken oder neu anlegen, zum Beispiel für jede Person. Alle Tags stehen in der Seitenleiste und filtern per Klick. Sie gelten nur im Tresor und sind mitverschlüsselt.
 - **Ansehen:** Fotos und Seitenbilder erscheinen direkt im Eintrag. Eine neu hinzugefügte PDF öffnet sich in einem eigenen Tab. Der bleibt auch nach dem Sperren offen, bis du ihn schließt. HEIC zeigt nur Safari an.
 - **Sperren:** Nach fünf Minuten ohne Eingabe oder mit **Sperren** vergisst der Browser den Schlüssel.
 - **Passwort vergessen:** Mit dem Wiederherstellungsschlüssel setzt du ein neues. Fehlt beides, ist der Inhalt verloren. Den Tresor leert dann nur `python -m archiv vault-reset` auf dem Server.

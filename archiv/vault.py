@@ -125,15 +125,12 @@ def part(store, name):
 
 
 def report(store, db):
-    from . import integrity
-
     row = db.execute("SELECT keys,revision FROM vault").fetchone()
     return {
         "keys": json.loads(row["keys"]) if row else None,
         "revision": row["revision"] if row else 0,
         "entries": [dict(r) for r in db.execute("SELECT id,body,revision FROM vault_entries")],
         "limit": store.limit().megabytes,
-        "sealed": integrity.ROOT.exists(),
     }
 
 

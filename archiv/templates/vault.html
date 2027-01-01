@@ -5,6 +5,7 @@
 <body class="portal vault"><div class="shell">
 <aside>{% include 'brand.html' %}
 <a class="portalLink" href="/">← Zum Archiv</a>
+<nav id="vaultTags" aria-label="Tags" hidden><h3>Tags</h3><div id="tagList"></div></nav>
 <div class="push"></div>
 </aside>
 <main><div class="wrap">
@@ -66,10 +67,11 @@
 </div>
 <input type="file" id="camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="files" multiple hidden>
+<div id="tagBar" class="box" role="group" aria-label="Tags bearbeiten" hidden></div>
 <div id="entries"></div>
 <p id="nothing" class="muted" hidden></p>
 <p class="muted vaultFoot">Nach fünf Minuten ohne Eingabe sperrt sich der Tresor von selbst. <button type="button" class="link" id="newPassword">Passwort ändern</button> <button type="button" class="link" id="newKey">Neuen Wiederherstellungsschlüssel erstellen</button></p>
 </section>
 </div></main></div>
-<dialog id="sheet" aria-labelledby="sheetTitle"><div class="row"><h2 id="sheetTitle"></h2><button type="button" class="close" id="sheetClose" aria-label="Schließen">×</button></div><p role="status" id="sheetNotice"></p><div id="sheetBody"></div></dialog>
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="row"><h2 id="sheetTitle"></h2><button type="button" class="close" id="sheetClose" aria-label="Schließen">×</button></div><p role="status" id="sheetNotice"></p><div id="sheetWork" hidden><div class="row"><small role="status" id="sheetStep"></small><button type="button" id="sheetStop">Abbrechen</button></div><progress id="sheetBar" max="1"></progress></div><div id="sheetBody"></div></dialog>
 </body></html>

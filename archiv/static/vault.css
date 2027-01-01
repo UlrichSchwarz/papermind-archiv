@@ -18,7 +18,13 @@
 .vaultCard small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
 .vaultFoot{margin-top:26px;font-size:14px}
 .vaultFoot .link{margin-left:10px}
-#sheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px 24px}
+/* Only the contents scroll. Progress, messages and the way out stay in sight. */
+#sheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:hidden;padding:20px 24px}
+#sheet[open]{display:flex;flex-direction:column}
+#sheet>*{flex:none}
+#sheet>#sheetBody{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+#sheetWork:not([hidden]){display:grid;gap:8px;margin:12px 0 0}
+#sheetWork .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;flex-wrap:nowrap}
 #sheet>.row{display:flex;justify-content:space-between;align-items:center;margin:0;flex-wrap:nowrap}
 #sheetBody,#sheetBody form{display:grid;gap:16px;margin:12px 0 0}
 #sheetBody label:not(.check){display:grid;gap:6px;flex:none}
@@ -43,8 +49,37 @@
 .moveList>li+li{border-top:1px solid var(--stroke)}
 .moveList small{display:block;color:var(--muted)}
 .moveList .check{margin-top:10px}
-#sheetBody progress{width:100%}
+#sheetWork progress{width:100%}
 #waiting:not([hidden]){display:flex;align-items:center;gap:12px}
 @media(max-width:759px){.vaultHead{flex-wrap:wrap}#entries{grid-template-columns:repeat(2,minmax(0,1fr))}.vaultCard .thumb,.vaultCard img{height:110px}#sheet{padding:16px}.vaultTools button{flex:1 1 150px}}
 .printed{display:none}
 @media print{body.printing>*:not(.printed){display:none!important}body.printing{background:#fff!important}body.printing::before,body.printing::after{display:none!important}.printing .printed{display:block;color:#000;padding:2cm;font-size:12pt}.printed b{display:block;font:600 16pt/2 ui-monospace,monospace;margin:1cm 0}}
+/* Tags on the left, on the entries and in the windows */
+#tagList small{margin-left:auto;color:var(--faint);font-weight:400}
+#tagList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tagList .dot{flex:none}
+#tagList .all{background:none;border:1px solid var(--faint)}
+.vaultCell{position:relative;display:grid;border-radius:14px}
+.vaultCell.picked{outline:2px solid var(--accent-text);outline-offset:1px}
+.pickBox{position:absolute;top:0;left:0;padding:8px;cursor:pointer;display:block}
+.pickBox input{display:block;width:22px;height:22px;min-height:0;margin:0}
+.vaultCard .cardTags{color:var(--accent-text);overflow-wrap:anywhere}
+.vault #tagBar:not([hidden]){position:sticky;top:6px;z-index:3;display:grid;gap:12px;padding:12px 14px;margin:0 0 14px;box-shadow:0 6px 18px #0003}
+.vault #tagBar .row{display:flex;align-items:center;gap:10px;margin:0}
+#tagBar strong{margin-right:auto;color:var(--accent-text);font-size:14px}
+.tagBox{display:grid;gap:8px}
+.tagRow{display:flex;flex-wrap:wrap;gap:8px}
+.tagRow:empty{display:none}
+.tagPick{min-height:36px;padding:5px 12px;border-radius:20px;font-size:14px}
+.tagPick[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text);border-color:var(--accent-text)}
+.tagPick[aria-pressed=mixed]{border-style:dashed;border-color:var(--accent-text)}
+.newTag{display:flex;gap:8px;flex:0 1 300px;max-width:300px}
+.newTag input{flex:1 1 100px;min-width:0;min-height:36px;padding:5px 12px}
+.newTag button{min-height:36px;padding:5px 12px;font-size:14px}
+@media(max-width:759px){#vaultTags:not([hidden]){order:5;width:100%}#tagList{display:flex;gap:4px;overflow-x:auto;width:100%}#tagList button{flex:none}}
+.tagBox>span:first-child{color:var(--muted)}
+.newTag{align-items:center}
+.newTag input{margin:0}
+/* Room for the frame around the chosen field */
+#sheet>#sheetBody{padding:4px;margin-inline:-4px}
+#tagBar .row button{min-height:36px;padding:5px 12px;font-size:14px}
