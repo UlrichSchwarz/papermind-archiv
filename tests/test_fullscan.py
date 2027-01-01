@@ -435,11 +435,18 @@ def test_tile_on_the_dashboard(store, both, scan):
     assert tile()["state"] == "looking"
     assert fullscan.service_step(store)
     assert (tile()["state"], tile()["left"], tile()["model"]) == ("working", 2, "modell-a")
+    assert (tile()["done"], tile()["documents"]) == (0, 2)
     assert scan.step()
     store.pace.rest("ai", 90)
     now = tile()
     assert (now["state"], now["left"], now["day"], now["month"]) == ("resting", 1, 1, 1)
-    assert 80 < now["rest"] <= 90 and now["last"]
+    assert 80 < now["rest"] <= 90 and now["last"] and now["done"] == 1
+    # A new run begins with what is left. What is done stays done.
+    with store.connect(True) as db:
+        fullscan.stop(db)
+    store.pace.rests.clear()
+    assert fullscan.service_step(store)
+    assert (tile()["total"], tile()["done"], tile()["documents"]) == (1, 1, 2)
     store.pace.rests.clear()
     assert scan.step() and tile()["state"] == "idle"
     assert not fullscan.service_step(store) and tile()["state"] == "idle"
