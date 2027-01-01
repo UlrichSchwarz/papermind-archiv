@@ -1,19 +1,101 @@
 "use strict";
 // A whole folder: the browser reads it, the owner chooses, and only the chosen files are sent.
-let folderRunning = false;
+let importsRunning = 0;
 let folderLinks = [];
+// Whether a folder is read with everything below it. Kept until the page is left.
+let folderDeep = true;
 window.addEventListener("beforeunload", e => {
-  if (folderRunning) e.preventDefault();
+  if (importsRunning) e.preventDefault();
 });
 const megabytes = bytes => bytes < 1e5 ? Math.ceil(bytes / 1024) + " KB" : decimal(bytes / 1024 ** 2, 1) + " MB";
-const folderChoice = () => '<div class="folderChoice" hidden><h3>' + tr("Ganzen Ordner importieren") + "</h3>" +
-  "<p>" + tr("Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.") + "</p>" +
-  '<button type="button" id="pickFolder">' + tr("Ordner auswählen") + '</button><input type="file" id="folderInput" webkitdirectory multiple hidden></div>';
+// Shared by the import of single files and of a whole folder.
+const importBar = () => '<div class="importWork" hidden><div class="importLine"><strong data-import="count" role="status"></strong><span data-import="share"></span></div>' +
+  '<progress max="1" value="0" aria-label="' + tr("Fortschritt des Imports") + '"></progress>' +
+  '<div class="importLine"><small data-import="name"></small><button type="button" data-import="stop">' + tr("Anhalten") + "</button></div></div>";
+const importReport = (done, doubles, failed, left) => [
+  done > doubles || !doubles && !failed && !left ? tr("{0} jetzt im Eingang.", plural(done - doubles, tr("Datei ist"), tr("Dateien sind"))) : "",
+  doubles ? tr("{0} inhaltlich schon im Archiv.", plural(doubles, tr("Datei war"), tr("Dateien waren"))) : "",
+  failed ? tr("{0} sich nicht importieren.", plural(failed, tr("Datei ließ"), tr("Dateien ließen"))) : "",
+  left ? tr("Angehalten, {0} noch nicht importiert.", left) : "",
+].filter(Boolean).join(" ");
+// Unlike fetch, this says how much of the file has left the device.
+const uploading = (moved, begun) => (url, {headers, method, body}) => new Promise((done, fail) => {
+  const request = new XMLHttpRequest();
+  request.open(method, url);
+  for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+  request.upload.onprogress = e => e.lengthComputable && moved(e.loaded / e.total);
+  request.upload.onload = () => moved(1);
+  request.onload = () => done(new Response(request.response, {status: request.status}));
+  request.onerror = request.onabort = () => fail(Error("XMLHttpRequest"));
+  request.send(body);
+  begun(request);
+});
+// Sends one file after the other and returns how many are left after a stop.
+async function sendFiles(files, trusted, place, {stored, refused, next = () => true}) {
+  const part = name => place.querySelector('[data-import="' + name + '"]');
+  const work = place.querySelector(".importWork"), bar = work.querySelector("progress"), stop = part("stop");
+  // Small files take time as well, not only their bytes.
+  const weight = file => file.size + 50_000;
+  const total = files.reduce((sum, file) => sum + weight(file), 0);
+  let before = 0, finished = 0, stopped = false, request = null, share = 0;
+  const draw = () => {
+    const value = total ? (before + share * weight(files[finished])) / total : 0;
+    bar.value = value;
+    part("share").textContent = Math.floor(value * 100) + " %";
+  };
+  work.hidden = false;
+  work.scrollIntoView({block: "nearest"});
+  stop.disabled = false;
+  stop.onclick = () => {
+    stopped = stop.disabled = true;
+    // A file that has arrived completely is stored in any case. Its answer is still worth waiting for.
+    if (share < 1) request?.abort();
+  };
+  importsRunning++;
+  try {
+    for (const file of files) {
+      if (stopped || !next()) break;
+      share = 0;
+      part("count").textContent = tr("Datei {0} von {1}", finished + 1, files.length);
+      part("name").textContent = part("name").title = file.name;
+      draw();
+      // The browser does not say that it waits for a cloud, and it may wait without end.
+      const hint = setTimeout(() => {
+        if (!share) part("name").textContent = file.name + " · " + tr("Liegt sie noch in der Cloud, lädt dein Gerät sie zuerst herunter.");
+      }, 4000);
+      const moved = now => {
+        if (!share && now) part("name").textContent = file.name;
+        share = now;
+        draw();
+      };
+      try {
+        stored(file, await importFile(file, trusted, uploading(moved, r => { request = r; })));
+      } catch (error) {
+        if (stopped && share < 1) break;
+        refused(file, error);
+      } finally {
+        clearTimeout(hint);
+        request = null;
+      }
+      before += weight(file);
+      finished++;
+    }
+  } finally {
+    importsRunning--;
+    work.hidden = true;
+  }
+  return files.length - finished;
+}
+const deepSwitch = () => '<label class="check"><input type="checkbox" id="folderDeep"' + (folderDeep ? " checked" : "") + ">" + tr("Unterordner mit durchsuchen") + "</label>";
+const folderChoice = () => '<div class="folderChoice" hidden><div class="folderPick"><button type="button" id="pickFolder">' + tr("Ordner auswählen") + "</button>" + deepSwitch() + "</div>" +
+  "<small>" + tr("Bei einem Ordner siehst du zuerst alle Dateien und wählst aus, welche in den Eingang kommen.") + "</small>" +
+  '<input type="file" id="folderInput" webkitdirectory multiple hidden></div>';
 function offerFolder() {
   const input = $("folderInput");
   // Some mobile browsers cannot choose folders.
   input.closest(".folderChoice").hidden = !("webkitdirectory" in input);
   $("pickFolder").onclick = () => input.click();
+  $("folderDeep").onchange = e => { folderDeep = e.target.checked; };
   input.onchange = async () => {
     const files = [...input.files];
     input.value = "";
@@ -37,12 +119,13 @@ async function openFolder(files) {
   const path = file => file.webkitRelativePath || file.name;
   const type = file => "." + file.name.split(".").pop().toLowerCase();
   // System files such as .DS_Store and the lock files of Office.
-  const seen = files.filter(f => !path(f).split("/").some(part => part.startsWith(".")) && !f.name.startsWith("~$"));
+  const below = files.some(f => path(f).split("/").length > 2);
+  const seen = files.filter(f => (folderDeep || path(f).split("/").length < 3) && !path(f).split("/").some(part => part.startsWith(".")) && !f.name.startsWith("~$"));
   const other = seen.filter(f => !importTypes.includes(type(f)));
   const rows = seen.filter(f => importTypes.includes(type(f)))
     .sort((a, b) => path(a).localeCompare(path(b),locale, {numeric: true}))
     .map(file => ({file, path: path(file).split("/").slice(1).join("/") || file.name, same: []}));
-  const start = $("folderInput");
+  const start = $("modalBody").firstElementChild;
   for (let i = 0; i < rows.length; i += 1000) {
     const part = rows.slice(i, i + 1000);
     const {matches} = await api("/api/documents/names", "POST", {names: part.map(row => row.file.name)});
@@ -50,6 +133,7 @@ async function openFolder(files) {
   }
   // The dialog was closed or used for something else meanwhile.
   if (!modal.open || !start.isConnected) return;
+  if (!rows.length && below && !folderDeep) return notice(tr("Direkt in diesem Ordner ist keine Datei, die Papermind lesen kann. Schalte „Unterordner mit durchsuchen“ ein."));
   if (!rows.length) return notice(tr("In diesem Ordner ist keine Datei, die Papermind lesen kann."));
   const limit = catalog.file_limit;
   for (const row of rows) {
@@ -65,6 +149,7 @@ async function openFolder(files) {
     "<p>" + tr("{0} Wähle aus, was in den Eingang kommen soll. Die Dateien im Ordner bleiben unverändert.", plural(rows.length, tr("Datei gefunden."), tr("Dateien gefunden."))) + "</p>" +
     (known ? '<p class="folderNote">' + tr("{0} schon im Archiv. {1}Mit „Vergleichen“ siehst du beide.", plural(known, tr("Dateiname ist"), tr("Dateinamen sind")), twins ? tr("Stimmt auch die Größe überein, ist die Datei abgewählt.") + " " : "") + "</p>" : "") +
     (large ? "<p>" + tr("Zu große Dateien kannst du importieren, wenn du das Limit unter") + ' <a href="/portal#sizeView" target="_blank" rel="noopener">' + tr("Einstellungen → Dateigröße") + "</a> " + tr("erhöhst und den Ordner neu auswählst.") + "</p>" : "") +
+    (below ? deepSwitch() : "") +
     '<div class="folderTools"><div class="inline"><button type="button" data-pick="all">' + tr("Alle auswählen") + '</button><button type="button" data-pick="none">' + tr("Alle abwählen") + "</button>" +
     (known ? '<button type="button" data-pick="new">' + tr("Nur neue Dateinamen") + "</button>" : "") + "</div>" +
     '<span id="folderCount" aria-live="polite"></span></div>' +
@@ -78,8 +163,22 @@ async function openFolder(files) {
       (other.length > 100 ? "<li>" + tr("und {0} weitere", other.length - 100) + "</li>" : "") + "</ul></details>" : "") +
     '<label class="check"><input type="checkbox" id="folderTrusted" checked>' + tr("Quelle ist bekannt. Jetzt verarbeiten.") + "</label>" +
     "<small>" + tr("Unbestätigte Dateien bleiben bis zur Freigabe im Eingang. Gleiche Inhalte unter anderem Namen findet Papermind nach der Verarbeitung.") + "</small>" +
-    '<div class="folderStart"><button type="button" class="primary" id="folderStart"></button><button type="button" id="folderStop" hidden>' + tr("Anhalten") + '</button><span id="folderProgress" role="status"></span></div>', true);
+    '<div class="folderStart"><button type="button" class="primary" id="folderStart"></button><span id="folderProgress" role="status"></span></div>' + importBar(), true);
   $("modalBody").scrollTop = 0;
+  if (below) $("folderDeep").onchange = async e => {
+    const before = folderDeep;
+    folderDeep = e.target.checked;
+    e.target.disabled = true;
+    try {
+      await openFolder(files);
+    } finally {
+      // Without any file at the top, the former list stays.
+      if (e.target.isConnected) {
+        folderDeep = before;
+        Object.assign(e.target, {checked: before, disabled: false});
+      }
+    }
+  };
   const list = $("modalBody").querySelector(".folderFiles"), items = [...list.children];
   const box = i => items[i].querySelector("input");
   const count = () => {
@@ -136,48 +235,40 @@ function compareLocal({file, same}) {
 }
 async function sendFolder(rows, items, count) {
   const chosen = rows.filter(row => row.on), trusted = $("folderTrusted").checked, body = $("folderStart").closest("#modalBody");
-  const progress = $("folderProgress"), stop = $("folderStop"), startButton = $("folderStart");
-  const controls = [startButton, $("folderTrusted"), ...body.querySelectorAll("[data-pick], .folderFiles input")].filter(c => !c.disabled);
-  let stopped = false, done = 0, failed = 0, doubles = 0;
+  const progress = $("folderProgress"), startButton = $("folderStart");
+  const controls = [startButton, $("folderTrusted"), ...body.querySelectorAll("#folderDeep"), ...body.querySelectorAll("[data-pick], .folderFiles input")].filter(c => !c.disabled);
+  let done = 0, failed = 0, doubles = 0;
   controls.forEach(c => { c.disabled = true; });
-  stop.hidden = false;
-  stop.onclick = () => { stopped = true; stop.disabled = true; };
-  folderRunning = true;
-  try {
-    for (const row of chosen) {
-      // Closing the dialog ends the import after the present file.
-      if (stopped || !modal.open || !progress.isConnected) break;
-      progress.textContent = tr("Datei {0} von {1}", done + failed + 1, chosen.length) + " · " + row.file.name;
-      const item = items[rows.indexOf(row)], state = item.querySelector(".folderState");
-      try {
-        const {id, status} = await importFile(row.file, trusted);
-        done++;
-        if (status.startsWith("Duplikat")) doubles++;
-        row.done = true;
-        row.on = false;
-        state.textContent = (status.startsWith("Duplikat") ? tr("Inhalt schon im Archiv") : status === "Gespeichert" ? tr("Importiert") : said(status)) + " · D-" + id;
-        item.classList.add("done");
-      } catch (error) {
-        failed++;
-        state.textContent = tr("Nicht importiert: {0}", error.message);
-        item.classList.add("failed");
-      }
-    }
-  } finally {
-    folderRunning = false;
-  }
-  const report = tr("{0} jetzt im Eingang.", plural(done - doubles, tr("Datei ist"), tr("Dateien sind"))) +
-    (doubles ? " " + tr("{0} inhaltlich schon im Archiv.", plural(doubles, tr("Datei war"), tr("Dateien waren"))) : "") +
-    (failed ? " " + tr("{0} sich nicht importieren.", plural(failed, tr("Datei ließ"), tr("Dateien ließen"))) : "") +
-    (done + failed < chosen.length ? " " + tr("Angehalten, {0} noch nicht importiert.", chosen.length - done - failed) : "");
+  progress.textContent = "";
+  const rowOf = new Map(chosen.map(row => [row.file, row]));
+  const mark = (file, name, text) => {
+    const item = items[rows.indexOf(rowOf.get(file))];
+    item.querySelector(".folderState").textContent = text;
+    item.classList.remove("failed");
+    item.classList.add(name);
+  };
+  const left = await sendFiles(chosen.map(row => row.file), trusted, body, {
+    // Closing the dialog ends the import after the present file.
+    next: () => modal.open && progress.isConnected,
+    stored(file, {id, status}) {
+      done++;
+      const double = status.startsWith("Duplikat");
+      if (double) doubles++;
+      Object.assign(rowOf.get(file), {done: true, on: false});
+      mark(file, "done", (double ? tr("Inhalt schon im Archiv") : status === "Gespeichert" ? tr("Importiert") : said(status)) + " · D-" + id);
+    },
+    refused(file, error) {
+      failed++;
+      mark(file, "failed", tr("Nicht importiert: {0}", error.message));
+    },
+  });
+  const report = importReport(done, doubles, failed, left);
   const complete = done === chosen.length;
   if (modal.open && progress.isConnected) {
     if (complete) modal.close();
     else {
       controls.forEach(c => { c.disabled = false; });
       rows.forEach((row, i) => { if (row.done) Object.assign(items[i].querySelector("input"), {checked: false, disabled: true}); });
-      stop.hidden = true;
-      stop.disabled = false;
       progress.textContent = report;
       count();
     }

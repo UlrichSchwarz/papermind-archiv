@@ -119,7 +119,7 @@ window.addEventListener("unhandledrejection", (e) =>
     e.reason?.technical ?? String(e.reason?.message || e.reason || ""),
   ),
 );
-async function api(url, method = "GET", body) {
+async function api(url, method = "GET", body, transport = fetch) {
   const headers = {
     "X-CSRF": document.querySelector("meta[name=csrf]").content,
   };
@@ -127,7 +127,7 @@ async function api(url, method = "GET", body) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(body);
   }
-  const r = await fetch(url, { headers, method, body }).catch((e) => {
+  const r = await transport(url, { headers, method, body }).catch((e) => {
     throw failure(
       tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal."),
       method + " " + url.split("?")[0] + " · " + e.message,
@@ -1179,36 +1179,38 @@ function bindEditor(d) {
   };
 }
 const importTypes = [".pdf", ".png", ".jpeg", ".jpg", ".tif", ".tiff", ".eml", ".txt", ".heic", ".heif", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods"];
-function importFile(file, trusted) {
+function importFile(file, trusted, transport) {
   const fd = new FormData();
   fd.append("file", file);
   fd.append("trusted", trusted);
   // The archive keeps the date of the file. The upload itself does not carry it.
   fd.append("modified", Math.max(0, Math.trunc(file.lastModified) || 0));
-  return api("/api/documents", "POST", fd);
+  return api("/api/documents", "POST", fd, transport);
 }
 $("add").onclick = () => {
   show(
     tr("Dokumente importieren"),
-    '<form id="upload"><label>' + tr("PDF, E-Mail, Office, Text oder Bild · max. {0} MB je Datei", catalog.file_limit) + '<input type="file" id="files" multiple required accept="' + importTypes.join() + '"></label><label class="check"><input type="checkbox" id="trusted">' + tr("Quelle ist bekannt. Jetzt verarbeiten.") + "</label><small>" + tr("Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.") + '</small><button class="primary">' + tr("Importieren") + "</button></form>" + folderChoice(),
+    '<form id="upload"><div class="importBox"><label>' + tr("PDF, E-Mail, Office, Text oder Bild · max. {0} MB je Datei", catalog.file_limit) + '<input type="file" id="files" multiple required accept="' + importTypes.join() + '"></label>' + folderChoice() + '</div><label class="check"><input type="checkbox" id="trusted">' + tr("Quelle ist bekannt. Jetzt verarbeiten.") + "</label><small>" + tr("Unbestätigte Dateien bleiben bis zur Freigabe im Eingang.") + '</small><button class="primary">' + tr("Importieren") + "</button>" + importBar() + "</form>",
   );
   offerFolder();
   $("upload").onsubmit = async (e) => {
     e.preventDefault();
     if (!await mayLeave()) return;
     const upload = e.target, button = e.submitter, trusted = $("trusted").checked;
-    button.disabled = true;
+    const files = [...$("files").files];
+    const controls = [button, $("files"), $("trusted"), $("pickFolder"), $("folderDeep")];
+    controls.forEach(c => { c.disabled = true; });
     const results = [], failed = [];
-    for (const file of [...$("files").files]) {
-      try {
-        results.push(await importFile(file, trusted));
-      } catch (error) {
-        failed.push(file.name + ": " + error.message);
-      }
-    }
-    button.disabled = false;
-    const report = results.map((r) => said(r.status) + " · D-" + r.id)
-      .concat(failed.length ? [tr("Nicht importiert") + " · " + failed.join(" · ")] : []).join(", ");
+    const left = await sendFiles(files, trusted, upload, {
+      stored: (file, r) => results.push(r),
+      refused: (file, error) => failed.push(file.name + ": " + error.message),
+    });
+    controls.forEach(c => { c.disabled = false; });
+    const doubles = results.filter(r => r.status.startsWith("Duplikat")).length;
+    // A few documents are named one by one, many are only counted.
+    const report = (files.length > 3 ? importReport(results.length, doubles, failed.length, left)
+      : results.map((r) => said(r.status) + " · D-" + r.id).concat(left ? [importReport(0, 0, 0, left)] : []).join(", ")) +
+      (failed.length ? (results.length || left ? " " : "") + tr("Nicht importiert") + " · " + failed.join(" · ") : "");
     if (!results.length) throw failure(report);
     // The user may have opened something else meanwhile.
     if (!upload.isConnected || unsaved) {
@@ -1532,6 +1534,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.54.0":"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.",
   "0.53.0":"Gedrehte Seiten springen nicht mehr zurück. Nach dem Drehen erscheint neben den Pfeilen „Ausrichtung speichern“, danach liegt die Seite in jeder Vorschau richtig. Beim Ablegen wird die gezeigte Ausrichtung mitgespeichert. Die Pfeile bleiben beim Drehen an ihrem Platz. Auch unter „Blätter zuordnen“ lassen sich Blätter wieder drehen.",
   "0.52.0":"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.",
   "0.51.0":"PDFs im Tresor zeigen jetzt ein Vorschaubild der ersten Seite. Dein Browser zeichnet es selbst und legt es verschlüsselt ab, der Server sieht es nicht. Für vorhandene PDFs entstehen die Vorschaubilder, sobald du den Tresor öffnest.",

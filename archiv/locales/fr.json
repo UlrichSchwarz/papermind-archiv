@@ -566,8 +566,6 @@
 "„{0}“ (D-{1}) in den Papierkorb legen?": "Mettre « {0} » (D-{1}) à la corbeille ?",
 "Freigaben für dieses Dokument enden.": "Les accès accordés à ce document prennent fin.",
 "D-{0} liegt im Papierkorb.": "D-{0} est dans la corbeille.",
-"Ganzen Ordner importieren": "Importer un dossier entier",
-"Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.": "Papermind lit le dossier avec tous ses sous-dossiers et vous montre les fichiers. Vous choisissez ensuite lesquels vont dans la boîte de réception.",
 "Ordner auswählen": "Choisir un dossier",
 "In diesem Ordner sind keine Dateien.": "Ce dossier ne contient aucun fichier.",
 "Wird eingelesen …": "Lecture en cours …",
@@ -2614,5 +2612,10 @@
 "Für diese Datei gibt es keine Vorschau. Lade sie herunter.": "Il n’y a pas d’aperçu pour ce fichier. Télécharge-le.",
 "Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.": "Vue simplifiée avec le texte seul. Télécharge l’original.",
 "Diese Seite lässt sich nicht anzeigen.": "Cette page ne peut pas être affichée.",
-"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "Le coffre affiche maintenant des aperçus pour presque tous les fichiers que l’archive montre aussi. Tu vois les pages d’un PDF directement dans l’entrée ouverte. Les fichiers texte, les mails et les fichiers Office récents apparaissent en texte simplifié. Les aperçus manquants des fichiers existants sont créés à l’ouverture du coffre."
+"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "Le coffre affiche maintenant des aperçus pour presque tous les fichiers que l’archive montre aussi. Tu vois les pages d’un PDF directement dans l’entrée ouverte. Les fichiers texte, les mails et les fichiers Office récents apparaissent en texte simplifié. Les aperçus manquants des fichiers existants sont créés à l’ouverture du coffre.",
+"Fortschritt des Imports": "Progression de l’importation",
+"Unterordner mit durchsuchen": "Inclure les sous-dossiers",
+"Bei einem Ordner siehst du zuerst alle Dateien und wählst aus, welche in den Eingang kommen.": "Pour un dossier, vous voyez d’abord tous les fichiers et choisissez ceux qui vont dans la boîte de réception.",
+"Direkt in diesem Ordner ist keine Datei, die Papermind lesen kann. Schalte „Unterordner mit durchsuchen“ ein.": "Aucun fichier lisible par Papermind ne se trouve directement dans ce dossier. Activez « Inclure les sous-dossiers ».",
+"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.": "L’importation affiche maintenant la progression : une barre, le numéro du fichier en cours d’envoi et une indication si un fichier doit d’abord être chargé depuis le cloud. « Arrêter » interrompt l’importation, ce qui est déjà envoyé reste dans l’archive. Les fichiers et les dossiers se choisissent maintenant au même endroit, avec ou sans les sous-dossiers."
 }

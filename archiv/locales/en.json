@@ -566,8 +566,6 @@
 "„{0}“ (D-{1}) in den Papierkorb legen?": "Move “{0}” (D-{1}) to the trash?",
 "Freigaben für dieses Dokument enden.": "Access granted to this document ends.",
 "D-{0} liegt im Papierkorb.": "D-{0} is in the trash.",
-"Ganzen Ordner importieren": "Import a whole folder",
-"Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.": "Papermind reads the folder with all its subfolders and shows you the files. You then choose which ones go into the inbox.",
 "Ordner auswählen": "Choose folder",
 "In diesem Ordner sind keine Dateien.": "There are no files in this folder.",
 "Wird eingelesen …": "Reading …",
@@ -2614,5 +2612,10 @@
 "Für diese Datei gibt es keine Vorschau. Lade sie herunter.": "There is no preview for this file. Download it.",
 "Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.": "Simplified view with the text only. Download the original.",
 "Diese Seite lässt sich nicht anzeigen.": "This page cannot be shown.",
-"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "The vault now has previews for almost all files that the archive shows too. You see the pages of a PDF right in the open entry. Text files, mails and newer Office files appear as simplified text. Missing previews of existing files are created when you open the vault."
+"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "The vault now has previews for almost all files that the archive shows too. You see the pages of a PDF right in the open entry. Text files, mails and newer Office files appear as simplified text. Missing previews of existing files are created when you open the vault.",
+"Fortschritt des Imports": "Import progress",
+"Unterordner mit durchsuchen": "Include subfolders",
+"Bei einem Ordner siehst du zuerst alle Dateien und wählst aus, welche in den Eingang kommen.": "With a folder, you first see all files and choose which go to the inbox.",
+"Direkt in diesem Ordner ist keine Datei, die Papermind lesen kann. Schalte „Unterordner mit durchsuchen“ ein.": "There is no file directly in this folder that Papermind can read. Turn on “Include subfolders”.",
+"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.": "When importing, you now see the progress: a bar, which file is being sent, and a note when a file first has to come from the cloud. “Stop” ends the import, and what has already been sent stays in the archive. You now choose files and folders in the same box and decide whether subfolders are included."
 }
