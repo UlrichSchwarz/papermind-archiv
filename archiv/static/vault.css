@@ -18,7 +18,13 @@
 .vaultCard small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
 .vaultFoot{margin-top:26px;font-size:14px}
 .vaultFoot .link{margin-left:10px}
-#sheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px 24px}
+/* Only the contents scroll. Progress, messages and the way out stay in sight. */
+#sheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:hidden;padding:20px 24px}
+#sheet[open]{display:flex;flex-direction:column}
+#sheet>*{flex:none}
+#sheet>#sheetBody{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+#sheetWork:not([hidden]){display:grid;gap:8px;margin:12px 0 0}
+#sheetWork .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;flex-wrap:nowrap}
 #sheet>.row{display:flex;justify-content:space-between;align-items:center;margin:0;flex-wrap:nowrap}
 #sheetBody,#sheetBody form{display:grid;gap:16px;margin:12px 0 0}
 #sheetBody label:not(.check){display:grid;gap:6px;flex:none}
@@ -43,7 +49,7 @@
 .moveList>li+li{border-top:1px solid var(--stroke)}
 .moveList small{display:block;color:var(--muted)}
 .moveList .check{margin-top:10px}
-#sheetBody progress{width:100%}
+#sheetWork progress{width:100%}
 #waiting:not([hidden]){display:flex;align-items:center;gap:12px}
 @media(max-width:759px){.vaultHead{flex-wrap:wrap}#entries{grid-template-columns:repeat(2,minmax(0,1fr))}.vaultCard .thumb,.vaultCard img{height:110px}#sheet{padding:16px}.vaultTools button{flex:1 1 150px}}
 .printed{display:none}

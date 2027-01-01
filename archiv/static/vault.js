@@ -5,9 +5,13 @@ const IDLE = 5 * 60 * 1000;
 const views = ["setup", "recovery", "unlock", "rescue", "change", "inside"];
 // Only these are ever shown. Any other type could run as a page with the rights of Papermind.
 const pictures = {jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif", tif: "image/tiff", tiff: "image/tiff"};
-let stored = null, revision = 0, limit = 100, sealed = false;
+let stored = null, revision = 0, limit = 100;
 let vaultKey = null, entries = [], touched = Date.now(), busy = 0;
 let links = [];
+// The transfer that is running. Closing the window stops it.
+let job = null;
+// A request without any answer for this long has failed. One piece has 4 MB, also over a slow line.
+const PATIENCE = 3 * 60 * 1000;
 
 function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -22,12 +26,27 @@ function say(text, good = false) {
   line.textContent = text;
   line.classList.toggle("good", good);
 }
-async function send(url, method = "GET", body) {
+const stopped = () => Error(tr("Abgebrochen."));
+// Waits for something the browser itself cannot stop, for example a file that iCloud still has to load.
+const stoppable = (work, signal = job?.signal) => !signal ? work : new Promise((done, fail) => {
+  if (signal.aborted) return fail(stopped());
+  signal.addEventListener("abort", () => fail(stopped()), {once: true});
+  work.then(done, fail);
+});
+async function send(url, method = "GET", body, signal = job?.signal) {
   const raw = body instanceof ArrayBuffer;
+  if (signal?.aborted) throw stopped();
+  let late = false;
+  const both = new AbortController(), timer = setTimeout(() => { late = true; both.abort(); }, PATIENCE);
+  signal?.addEventListener("abort", () => both.abort(), {once: true});
   const r = await fetch(url, {
-    method, body: raw || !body ? body : JSON.stringify(body),
+    signal: both.signal, method, body: raw || !body ? body : JSON.stringify(body),
     headers: {"X-CSRF": document.querySelector("meta[name=csrf]").content, "Content-Type": raw ? "application/octet-stream" : "application/json"},
-  }).catch(() => { throw Error(tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal.")); });
+  }).catch(() => {
+    if (signal?.aborted) throw stopped();
+    if (late) throw Error(tr("Papermind hat drei Minuten lang nicht geantwortet. Versuche es noch einmal."));
+    throw Error(tr("Papermind ist gerade nicht erreichbar. Prüfe deine Netzwerkverbindung und versuche es in einigen Minuten noch einmal."));
+  }).finally(() => clearTimeout(timer));
   if (r.status === 401) {
     location.href = "/login";
     throw Error(tr("Bitte erneut anmelden."));
@@ -186,7 +205,10 @@ function link(data, type) {
   links.push(url);
   return url;
 }
-async function thumbnail(blob) {
+let drawing = Promise.resolve();
+// One after the other. Many large photos at once would bring the browser to a standstill.
+const thumbnail = blob => drawing = drawing.then(() => shrink(blob));
+async function shrink(blob) {
   try {
     const image = await createImageBitmap(blob), scale = Math.min(1, 480 / Math.max(image.width, image.height));
     const canvas = el("canvas", {width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale))});
@@ -250,20 +272,45 @@ function sheet(title, ...content) {
   $("sheetNotice").textContent = "";
   $("sheetBody").replaceChildren(...content);
   if (!$("sheet").open) $("sheet").showModal();
-  $("sheet").scrollTop = 0;
+  $("sheetBody").scrollTop = 0;
 }
-$("sheetClose").onclick = () => { if (!busy) $("sheet").close(); };
-$("sheet").addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+// Always closes. A running transfer is stopped first and says itself what has arrived.
+function leave() {
+  if (job) job.abort();
+  else $("sheet").close();
+}
+$("sheetClose").onclick = $("sheetStop").onclick = leave;
+$("sheet").addEventListener("cancel", event => { if (job) { event.preventDefault(); leave(); } });
 $("sheet").onclose = () => {
   $("sheetBody").replaceChildren();
   atClose?.();
   atClose = null;
   draw();
 };
-function progressLine() {
-  const bar = el("progress", {max: 1, value: 0}), text = el("small", {role: "status"});
-  return {box: el("div", {hidden: true}, text, bar), show(label, done) { this.box.hidden = false; text.textContent = label; bar.value = done; }};
+// Stands above the contents of the window, so it is always in sight. Without done the end is not known yet.
+function show(label, done) {
+  $("sheetWork").hidden = false;
+  $("sheetStep").textContent = label;
+  if (done) $("sheetBar").value = done;
+  else $("sheetBar").removeAttribute("value");
 }
+// Runs a transfer that can be stopped. saved() tells what is in the vault already.
+async function transfer(act, saved) {
+  const mine = job = new AbortController();
+  show(tr("Wird vorbereitet …"));
+  try { return await act(); } catch (error) {
+    if (!mine.signal.aborted) throw error;
+    job = null;
+    $("sheet").close();
+    // The last request may have arrived all the same. The list shows what is really there.
+    await load().catch(() => {});
+    say(tr("Abgebrochen.") + " " + saved());
+  } finally {
+    job = null;
+    $("sheetWork").hidden = true;
+  }
+}
+const arrived = count => count ? tr("Bereits im Tresor: {0}", count) : tr("Es wurde nichts in den Tresor gelegt.");
 
 // Choosing and photographing files
 
@@ -287,10 +334,19 @@ $("takePhoto").onclick = () => choose($("camera"), openAdd);
 $("pickFiles").onclick = () => choose($("files"), openAdd);
 const photoName = () => tr("Foto vom {0}", today());
 
-async function storeFile(file, name, progress) {
-  const data = new Uint8Array(await file.arrayBuffer());
-  const kept = await keep(data, progress);
-  const thumb = pictures[ending(name)] ? await thumbnail(file) : "";
+async function storeFile(file, name, i, total) {
+  const reading = tr("Datei {0} von {1} wird gelesen", i, total);
+  show(reading);
+  // The browser does not say that it waits for a cloud, and it may wait without end.
+  const hint = setTimeout(() => show(reading + ". " + tr("Liegt sie noch in der Cloud, lädt dein Gerät sie zuerst herunter.")), 4000);
+  let data;
+  try { data = new Uint8Array(await stoppable(file.arrayBuffer())); } catch (error) {
+    throw job?.signal.aborted ? error : Error(tr("{0} lässt sich nicht lesen. Liegt die Datei noch in der Cloud, lade sie zuerst auf dein Gerät.", file.name));
+  } finally { clearTimeout(hint); }
+  const label = tr("Datei {0} von {1} wird verschlüsselt und übertragen", i, total);
+  show(label);
+  const kept = await keep(data, done => show(label, done));
+  const thumb = pictures[ending(name)] ? await stoppable(shrink(file)) : "";
   return {...kept, name, ...(thumb && {thumb})};
 }
 function openAdd(files, photographed) {
@@ -299,7 +355,7 @@ function openAdd(files, photographed) {
   if (!chosen.length) return;
   const title = el("input", {maxLength: 200, required: true, value: photographed ? photoName() : stem(chosen[0].file.name)});
   const note = el("textarea", {rows: 3, maxLength: 5000});
-  const list = el("div", {className: "moveList"}), line = progressLine();
+  const list = el("div", {className: "moveList"});
   const single = el("input", {type: "checkbox"});
   const singleRow = el("label", {className: "check"}, single, tr("Jede Datei als eigenen Eintrag ablegen"));
   const titleRow = el("label", {}, tr("Titel"), title);
@@ -333,8 +389,9 @@ function openAdd(files, photographed) {
       el("button", {type: "button", onclick: () => choose($("files"), more)}, tr("Weitere Dateien"))),
     singleRow, titleRow, el("label", {}, tr("Notiz"), note),
     el("p", {className: "muted"}, tr("Auf deinem Gerät bleiben die Originale liegen. Lösche sie dort selbst, wenn sie nur noch im Tresor sein sollen.")),
-    line.box, el("footer", {}, el("button", {className: "primary"}, tr("In den Tresor legen"))));
-  onSubmit(form, async () => {
+    el("footer", {}, el("button", {className: "primary"}, tr("In den Tresor legen"))));
+  let saved = 0;
+  onSubmit(form, () => transfer(async () => {
     const separate = single.checked && chosen.length > 1;
     const groups = separate ? chosen.map(item => [item]) : [[...chosen]];
     let count = 0;
@@ -344,19 +401,20 @@ function openAdd(files, photographed) {
       for (const {file, photo} of group) {
         // Photos of all phones are called image.jpg.
         const name = photo ? photoName() + (total > 1 ? " · " + (count + 1) : "") + "." + (ending(file.name) || "jpg") : file.name;
-        const label = tr("Datei {0} von {1} wird verschlüsselt", ++count, total);
-        records.push(await storeFile(file, name, done => line.show(label, done)));
+        records.push(await storeFile(file, name, ++count, total));
       }
       const content = {title: separate ? stem(records[0].name) : title.value.trim(), note: note.value.trim(), files: records};
       await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
-      line.show(tr("Der Tresor wird geprüft"), 1);
+      saved += group.length;
+      show(tr("Der Tresor wird geprüft"));
       await checkFiles(records);
       // What is stored is not sent again after a later error.
       for (const item of group) chosen.splice(chosen.indexOf(item), 1);
+      paint();
     }
     $("sheet").close();
     say(total === 1 ? tr("1 Datei liegt jetzt verschlüsselt im Tresor.") : tr("{0} Dateien liegen jetzt verschlüsselt im Tresor.", total), true);
-  });
+  }, () => arrived(saved)));
   paint();
   sheet(tr("In den Tresor legen"), form);
 }
@@ -366,7 +424,7 @@ function openAdd(files, photographed) {
 function openEntry(entry) {
   const {content} = entry;
   const title = el("input", {maxLength: 200, required: true, value: content.title}), note = el("textarea", {rows: 3, maxLength: 5000, value: content.note || ""});
-  const line = progressLine(), urls = [];
+  const urls = [];
   atClose?.();
   atClose = () => { for (const url of urls) URL.revokeObjectURL(url); };
   const picture = (data, type) => {
@@ -378,16 +436,19 @@ function openEntry(entry) {
     entry = await saveEntry(entry, {...entry.content, title: title.value.trim() || entry.content.title, note: note.value.trim(), ...change});
     openEntry(entry);
   };
-  const add = (taken, photo) => run(async () => {
-    const records = [];
-    for (const [i, file] of usable(taken).entries()) {
+  let added = 0;
+  const add = (taken, photo) => run(() => transfer(async () => {
+    const records = [], files = usable(taken);
+    for (const [i, file] of files.entries()) {
       const name = photo ? photoName() + " · " + (entry.content.files.length + 1) + "." + (ending(file.name) || "jpg") : file.name;
-      records.push(await storeFile(file, name, done => line.show(tr("Datei {0} von {1} wird verschlüsselt", i + 1, taken.length), done)));
+      records.push(await storeFile(file, name, i + 1, files.length));
     }
     if (!records.length) return;
     await update({files: [...entry.content.files, ...records]});
+    added = records.length;
+    show(tr("Der Tresor wird geprüft"));
     await checkFiles(records);
-  });
+  }, () => arrived(added)));
   const files = content.files.map(file => {
     const box = el("div", {className: "vaultFile"}), type = pictures[ending(file.name)], shown = el("div");
     const reveal = async () => {
@@ -429,7 +490,7 @@ function openEntry(entry) {
     el("div", {className: "inline"},
       el("button", {type: "button", onclick: () => choose($("camera"), add)}, tr("Foto ergänzen")),
       el("button", {type: "button", onclick: () => choose($("files"), add)}, tr("Datei ergänzen"))),
-    line.box, el("label", {}, tr("Notiz"), note),
+    el("label", {}, tr("Notiz"), note),
     el("footer", {}, el("button", {className: "primary"}, tr("Speichern")),
       el("button", {type: "button", className: "away", onclick: async event => {
         const button = event.currentTarget;
@@ -476,7 +537,7 @@ async function fromArchive(d, progress) {
 async function openMove(ids) {
   let items = (await api("/api/vault/documents", "POST", {ids})).items;
   if (!items.length) return say(tr("Diese Dokumente sind nicht mehr im Archiv."));
-  const list = el("ul", {className: "moveList"}), line = progressLine(), together = el("input", {type: "checkbox"}), title = el("input", {maxLength: 200, value: items[0].title});
+  const list = el("ul", {className: "moveList"}), together = el("input", {type: "checkbox"}), title = el("input", {maxLength: 200, value: items[0].title});
   const togetherRow = el("label", {className: "check"}, together, tr("Alles in einen Eintrag legen, zum Beispiel Vorder- und Rückseite")), titleRow = el("label", {}, tr("Titel"), title);
   const move = el("button", {className: "primary"}, tr("In den Tresor verschieben"));
   const extra = el("p", {className: "warning"});
@@ -506,32 +567,36 @@ async function openMove(ids) {
   const form = el("form", {}, list, extra, togetherRow, titleRow,
     el("p", {}, tr("Papermind legt Original und Seitenbilder verschlüsselt in den Tresor und liest sie zur Kontrolle zurück. Erst dann löscht es das Dokument mit Text, Zusammenfassung und Freigaben endgültig aus dem Archiv.")),
     el("p", {className: "warning"}, tr("Ältere Sicherungen, Snapshots und Zweitkopien enthalten das Dokument weiterhin unverschlüsselt. Lösche sie dort selbst, wenn das nicht so bleiben soll.")),
-    sealed && el("p", {className: "warning"}, tr("Bei dir prüft ein eigener Dienst, ob Dokumente aus dem Archiv fehlen. Er kennt den Tresor noch nicht und meldet nach dem Verschieben einen Alarm.")),
-    line.box, el("footer", {}, move));
+    el("footer", {}, move));
+  let saved = 0;
   onSubmit(form, async () => {
     if (!await ask(items.length === 1 ? tr("Dieses Dokument in den Tresor verschieben?") : tr("{0} Dokumente in den Tresor verschieben?", items.length), tr("Original und Angaben werden im Archiv endgültig gelöscht. Danach brauchst du zum Öffnen das Tresorpasswort."), tr("Verschieben"), true)) return;
+    await transfer(transport, () => arrived(saved));
+  });
+  const transport = async () => {
     const joined = together.checked && items.length > 1, total = items.length;
     let count = 0;
     for (const group of joined ? [[...items]] : items.map(d => [d])) {
       const files = [];
       for (const d of group) {
         const label = tr("Dokument {0} von {1} wird verschlüsselt", ++count, total);
-        line.show(label, 0);
-        files.push(await fromArchive(d, done => line.show(label, done)));
+        show(label);
+        files.push(await fromArchive(d, done => show(label, done)));
       }
       const content = {title: joined ? title.value.trim() || group[0].title : group[0].title, note: "", files};
       const entry = await saveEntry({id: vaultCrypt.name(), revision: 0}, content);
-      line.show(tr("Der Tresor wird geprüft"), 1);
+      show(tr("Der Tresor wird geprüft"));
       await checkFiles(parts(content));
-      await api("/api/vault/erase", "POST", {entry: entry.id, revisions: Object.fromEntries(group.map(d => [d.id, d.revision]))}).catch(error => {
+      await api("/api/vault/erase", "POST", {entry: entry.id, revisions: Object.fromEntries(group.map(d => [d.id, d.revision]))}, null).catch(error => {
         throw Error(tr("„{0}“ liegt im Tresor, ist aber auch noch im Archiv.", content.title) + " " + error.message);
       });
+      saved += group.length;
       items = items.filter(d => !group.includes(d));
       paint();
     }
     $("sheet").close();
     say(total === 1 ? tr("Das Dokument liegt jetzt nur noch im Tresor.") : tr("{0} Dokumente liegen jetzt nur noch im Tresor.", total), true);
-  });
+  };
   paint();
   sheet(tr("In den Tresor verschieben"), form);
 }
@@ -541,6 +606,6 @@ run(async () => {
   $("waiting").hidden = false;
   if (!globalThis.crypto?.subtle) throw Error(tr("Der Tresor braucht eine sichere Verbindung. Öffne Papermind über https oder direkt auf dem Server."));
   const report = await api("/api/vault");
-  ({keys: stored, revision, limit, sealed} = report);
+  ({keys: stored, revision, limit} = report);
   view(stored ? "unlock" : "setup");
 });

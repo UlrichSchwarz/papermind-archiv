@@ -2510,7 +2510,6 @@
 "Notiz": "Note",
 "Auf deinem Gerät bleiben die Originale liegen. Lösche sie dort selbst, wenn sie nur noch im Tresor sein sollen.": "Les originaux restent sur ton appareil. Supprime-les toi-même s’ils ne doivent exister que dans le coffre.",
 "In den Tresor legen": "Mettre dans le coffre",
-"Datei {0} von {1} wird verschlüsselt": "Chiffrement du fichier {0} sur {1}",
 "Der Tresor wird geprüft": "Vérification du coffre",
 "1 Datei liegt jetzt verschlüsselt im Tresor.": "1 fichier est maintenant chiffré dans le coffre.",
 "{0} Dateien liegen jetzt verschlüsselt im Tresor.": "{0} fichiers sont maintenant chiffrés dans le coffre.",
@@ -2537,7 +2536,6 @@
 "Im Archiv liegen noch andere Fassungen mit diesem Inhalt, zum Beispiel Dubletten oder der ursprüngliche Scan. Ohne Haken bleiben sie dort lesbar.": "L’archive contient d’autres versions de ce contenu, par exemple des doublons ou le scan d’origine. Sans coche, elles y restent lisibles.",
 "Papermind legt Original und Seitenbilder verschlüsselt in den Tresor und liest sie zur Kontrolle zurück. Erst dann löscht es das Dokument mit Text, Zusammenfassung und Freigaben endgültig aus dem Archiv.": "Papermind met l’original et les images des pages chiffrés dans le coffre, puis les relit pour vérifier. Ensuite seulement, il supprime définitivement le document de l’archive avec son texte, son résumé et ses droits d’accès.",
 "Ältere Sicherungen, Snapshots und Zweitkopien enthalten das Dokument weiterhin unverschlüsselt. Lösche sie dort selbst, wenn das nicht so bleiben soll.": "Les anciennes sauvegardes, instantanés et copies contiennent toujours le document sans le chiffrement du coffre. Supprime-les toi-même si tu ne le souhaites pas.",
-"Bei dir prüft ein eigener Dienst, ob Dokumente aus dem Archiv fehlen. Er kennt den Tresor noch nicht und meldet nach dem Verschieben einen Alarm.": "Chez toi, un service séparé vérifie si des documents manquent dans l’archive. Il ne connaît pas encore le coffre et donnera l’alerte après le déplacement.",
 "Dieses Dokument in den Tresor verschieben?": "Déplacer ce document dans le coffre ?",
 "{0} Dokumente in den Tresor verschieben?": "Déplacer {0} documents dans le coffre ?",
 "Original und Angaben werden im Archiv endgültig gelöscht. Danach brauchst du zum Öffnen das Tresorpasswort.": "L’original et ses informations sont supprimés définitivement de l’archive. Ensuite, il faut le mot de passe du coffre pour l’ouvrir.",
@@ -2595,5 +2593,15 @@
 "Damit würdest du dieses Gerät aussperren. Nimm es in die Liste auf oder ändere den Zugriff über den SSH-Tunnel.": "Cela bloquerait l’appareil que tu utilises. Ajoute-le à la liste ou modifie l’accès par le tunnel SSH.",
 "Zugriff im Netzwerk geändert": "Accès réseau modifié",
 "Nur SSH-Tunnel": "Tunnel SSH uniquement",
-"Du legst jetzt fest, welche Geräte Papermind im eigenen Netzwerk öffnen dürfen: schon bei der Einrichtung oder später unter „Einstellungen → Zugriff“. Zur Wahl stehen nur der SSH-Tunnel, bestimmte Geräte oder alle Geräte im eigenen Netzwerk. Die Verbindung läuft verschlüsselt. Abgewiesene Geräte sehen eine Erklärung statt einer leeren Seite, und du kannst sie mit einem Klick in die Liste aufnehmen. Ohne deine Auswahl ändert sich nichts.": "Tu décides maintenant quels appareils peuvent ouvrir Papermind dans ton propre réseau : dès l’installation ou plus tard sous « Paramètres → Accès ». Au choix : uniquement le tunnel SSH, certains appareils ou tous les appareils de ton réseau. La connexion est chiffrée. Les appareils refusés voient une explication au lieu d’une page vide, et tu les ajoutes à la liste en un clic. Sans choix de ta part, rien ne change."
+"Du legst jetzt fest, welche Geräte Papermind im eigenen Netzwerk öffnen dürfen: schon bei der Einrichtung oder später unter „Einstellungen → Zugriff“. Zur Wahl stehen nur der SSH-Tunnel, bestimmte Geräte oder alle Geräte im eigenen Netzwerk. Die Verbindung läuft verschlüsselt. Abgewiesene Geräte sehen eine Erklärung statt einer leeren Seite, und du kannst sie mit einem Klick in die Liste aufnehmen. Ohne deine Auswahl ändert sich nichts.": "Tu décides maintenant quels appareils peuvent ouvrir Papermind dans ton propre réseau : dès l’installation ou plus tard sous « Paramètres → Accès ». Au choix : uniquement le tunnel SSH, certains appareils ou tous les appareils de ton réseau. La connexion est chiffrée. Les appareils refusés voient une explication au lieu d’une page vide, et tu les ajoutes à la liste en un clic. Sans choix de ta part, rien ne change.",
+"Abgebrochen.": "Annulé.",
+"Papermind hat drei Minuten lang nicht geantwortet. Versuche es noch einmal.": "Papermind n’a pas répondu pendant trois minutes. Réessaie.",
+"Wird vorbereitet …": "Préparation …",
+"Bereits im Tresor: {0}": "Déjà dans le coffre : {0}",
+"Es wurde nichts in den Tresor gelegt.": "Rien n’a été mis dans le coffre.",
+"Datei {0} von {1} wird gelesen": "Lecture du fichier {0} sur {1}",
+"Liegt sie noch in der Cloud, lädt dein Gerät sie zuerst herunter.": "S’il est encore dans le cloud, ton appareil le télécharge d’abord.",
+"{0} lässt sich nicht lesen. Liegt die Datei noch in der Cloud, lade sie zuerst auf dein Gerät.": "{0} est illisible. Si le fichier est encore dans le cloud, télécharge-le d’abord sur ton appareil.",
+"Datei {0} von {1} wird verschlüsselt und übertragen": "Chiffrement et envoi du fichier {0} sur {1}",
+"Beim Ablegen im Tresor siehst du jetzt sofort, welche Datei gerade gelesen oder übertragen wird. Liegt sie noch in der Cloud, steht das dabei. Das Fenster lässt sich jederzeit schließen und der Vorgang abbrechen. Was schon im Tresor liegt, bleibt dort.": "Quand tu mets des fichiers dans le coffre, tu vois maintenant tout de suite quel fichier est lu ou envoyé. S’il est encore dans le cloud, c’est indiqué. Tu peux fermer la fenêtre et annuler à tout moment. Ce qui est déjà dans le coffre y reste."
 }
