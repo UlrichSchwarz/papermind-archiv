@@ -141,13 +141,14 @@ function drawService(s) {
     idle: () => ["ok", tr("Alles erledigt"), tr("Neue Lücken bemerkt er innerhalb einer Minute.")],
     looking: () => ["ok", tr("Eingeschaltet"), tr("Er sieht gleich nach, was zu tun ist.")],
   }[s.state]();
-  const off = s.state === "off", done = s.total - s.left;
+  const off = s.state === "off", bad = state === "error", bar = (label, done, total) => total ? gauge(label, done, total, decimal(done) + " / " + decimal(total)) : "";
+  const bars = (s.running ? bar(tr("Lauf"), s.total - s.left, s.total) : "") + bar(tr("Gesamt"), s.done, s.documents);
   const model = !s.model ? tr("Keines") : s.place ? s.model + " · " + s.place : s.model;
-  // A small tile has room for the button only where the owner has something to do.
-  const open = '<a class="button serviceOpen ' + (off ? "primary" : state === "error" ? "" : s.running ? "l" : "m") + '" data-keep="open" href="/portal#serviceView">' + (off ? tr("Einschalten") : tr("Einstellen")) + "</a>";
-  fill("serviceBody", '<div class="tileParts"><div>' + tileState(state, text) + (note ? '<small class="serviceNote">' + esc(note) + "</small>" : "") +
-    (s.running ? gauge(tr("Fortschritt"), done, s.total, tr("{0} von {1}", decimal(done), decimal(s.total))) : "") + open +
-    '</div><div class="m">' + tileRow(tr("Erledigt in 24 Std."), decimal(s.day)) + tileRow(tr("Erledigt in 30 Tagen"), decimal(s.month)) +
+  // Small tiles have room for the button or for the bars. Where something is wrong, the button matters more.
+  const open = '<a class="button serviceOpen ' + (off ? "primary" : bad ? "" : bars ? "l" : "m") + '" data-keep="open" href="/portal#serviceView">' + (off ? tr("Einschalten") : tr("Einstellen")) + "</a>";
+  fill("serviceBody", '<div class="tileParts"><div>' + tileState(state, text) + (note ? '<small class="serviceNote' + (s.running && !bad ? " short" : "") + '" title="' + esc(note) + '">' + esc(note) + "</small>" : "") +
+    (bars && '<div class="serviceBars' + (bad ? " l" : "") + '">' + bars + "</div>") + open +
+    '</div><div class="m">' + tileRow(tr("Erledigt in 24 Std."), decimal(s.day)) + tileRow(tr("In 30 Tagen"), decimal(s.month)) +
     tileRow(tr("Zuletzt"), s.last ? lastTime(s.last) : tr("Noch nie")) + tileRow(tr("Rechenzeit"), s.share + " %") + tileRow(tr("Modell"), model) + "</div></div>" +
     '<div class="l">' + tileRow(tr("Nicht geklappt"), decimal(s.failures)) +
     Object.keys(scanKinds).map(k => tileRow(scanKinds[k][0], s.kinds.includes(k) ? tr("Ja") : tr("Nein"))).join("") + "</div>");

@@ -168,7 +168,7 @@ Dokumente mit mehr als 6600 Zeichen liest die KI vollständig in mehreren Abschn
 - **Texterkennung:** Sie legt je Dokument eine weitere Fassung an und braucht dafür Speicherplatz. Klappt sie nicht, bleibt der bisherige Text.
 - **Verlauf:** Jedes Dokument bekommt einen Eintrag mit Datum, KI-Modell und dem, was neu gemacht wurde.
 
-Unter **Einstellungen → Hintergrunddienst** erledigt Papermind dieselben Aufgaben laufend von selbst, immer nur dort, wo etwas fehlt. Der Regler legt die Rechenzeit fest: Bei 50 % pausiert der Dienst nach jedem Dokument so lange, wie er daran gearbeitet hat. Während er ein Dokument bearbeitet, nutzen Texterkennung und KI die volle Leistung. Der Dienst ist zuerst ausgeschaltet. Eine Online-KI verwendet er erst nach deiner Zustimmung. Auf dem Dashboard zeigt die Kachel **Hintergrunddienst**, was er gerade macht, wie weit er ist und was er zuletzt erledigt hat.
+Unter **Einstellungen → Hintergrunddienst** erledigt Papermind dieselben Aufgaben laufend von selbst, immer nur dort, wo etwas fehlt. Der Regler legt die Rechenzeit fest: Bei 50 % pausiert der Dienst nach jedem Dokument so lange, wie er daran gearbeitet hat. Während er ein Dokument bearbeitet, nutzen Texterkennung und KI die volle Leistung. Der Dienst ist zuerst ausgeschaltet. Eine Online-KI verwendet er erst nach deiner Zustimmung. Auf dem Dashboard zeigt die Kachel **Hintergrunddienst**, was er gerade macht und was er zuletzt erledigt hat. **Lauf** zählt die Dokumente, bei denen zu Beginn des Laufs etwas fehlte, **Gesamt** alle Dokumente, bei denen nichts mehr zu tun ist. Was erledigt ist, merkt sich der Dienst auch über einen Neustart hinweg.
 
 #### Online-KI, zum Beispiel Hetzner
 

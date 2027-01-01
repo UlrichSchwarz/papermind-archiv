@@ -233,6 +233,7 @@ class Archive:
             db.execute(fullscan.TABLE)
             db.execute(fullscan.MARKS)
             db.execute(fullscan.SERVED)
+            db.execute(fullscan.PROPOSALS)
             for table in vault.TABLES:
                 db.execute(table)
             edits.adopt(db)
