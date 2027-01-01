@@ -12,10 +12,20 @@
 <form id="unlock"><label>Benutzername<input autocomplete="username" value="archiv" readonly></label>
 <label>Passwort aus der Installation<input type="password" id="phrase" autocomplete="current-password" required></label>
 <button class="primary">Weiter</button></form></section>
+<section id="access" hidden><h2>Wer darf Papermind öffnen?</h2>
+<p>Ohne Freigabe erreichst du Papermind nur über den SSH-Tunnel. Anmelden muss sich immer jeder. Du kannst das später unter „Einstellungen → Zugriff“ ändern.</p>
+<form id="rules">
+<label class="choice"><input type="radio" name="mode" value="tunnel" checked><span><b>Nur über den SSH-Tunnel</b>Kein Gerät im Netzwerk kommt direkt hinein.</span></label>
+<label class="choice"><input type="radio" name="mode" value="devices"><span><b>Nur bestimmte Geräte</b>Du trägst ein, welche Geräte hineindürfen. Alle anderen werden abgewiesen.</span></label>
+<div id="devices" hidden><div id="rows"></div><button type="button" id="add">Gerät hinzufügen</button>
+<p class="hint">Die Adresse steht auf dem Gerät in den WLAN-Einstellungen. Reserviere sie im Router, sonst ist das Gerät nach einem Wechsel ausgesperrt. Auf dem iPhone stellst du dafür „Private WLAN-Adresse“ auf „Fest“.</p></div>
+<label class="choice"><input type="radio" name="mode" value="network"><span><b>Alle Geräte im eigenen Netzwerk</b><i id="networks"></i></span></label>
+<button class="primary">Weiter</button></form></section>
 <section id="choose" hidden><h2>Wie möchtest du starten?</h2>
 <button class="primary" id="import">Sicherung wiederherstellen</button>
 <button id="empty">Leeres Archiv anlegen</button>
-<p>Bei einem leeren Archiv gilt dein Einrichtungspasswort. Nach einer Wiederherstellung gilt die bisherige Anmeldung.</p></section>
+<p>Bei einem leeren Archiv gilt dein Einrichtungspasswort. Nach einer Wiederherstellung gilt die bisherige Anmeldung.</p>
+<button id="again">Zurück</button></section>
 <section id="restore" hidden>
 <h2>Verschlüsselte Sicherung importieren</h2>
 <p>Die Entschlüsselung läuft in diesem Browser. Nur die entschlüsselten Archivdaten gehen über den lokalen Tunnel an den neuen Server.</p>
@@ -31,5 +41,7 @@
 </form></section>
 <section id="progress" hidden><h2>Wiederherstellung</h2><progress id="bar"></progress><p>Browser und SSH-Verbindung geöffnet lassen.</p><button id="stop">Abbrechen</button></section>
 <p role="status" id="status">Einrichtung wird geladen …</p>
+<section id="ready" hidden><h2>Im Netzwerk erreichbar</h2><div id="links"></div>
+<p>Beim ersten Öffnen warnt der Browser, weil er das Zertifikat von Papermind noch nicht kennt. Unter „Einstellungen → Zugriff“ kannst du es laden und auf deinen Geräten installieren.</p></section>
 <button id="open" class="primary" hidden>Zum Archiv</button>
 </main></body></html>

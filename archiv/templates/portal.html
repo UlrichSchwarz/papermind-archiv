@@ -10,6 +10,7 @@
 {% if admin %}
 <div class="subnav" id="settingsMenu">
 <a href="/portal#users">Benutzer</a>
+<a href="/portal#accessView">Zugriff</a>
 <a href="/portal#scanner">Scannereingang</a>
 <a href="/portal#sizeView">Dateigröße</a>
 <a href="/portal#blankView">Leere Seiten</a>
@@ -100,7 +101,7 @@
 <div class="box"><h2>Was enthalten ist</h2>
 <p>Aussehen, Kacheln und ihre Größe, Meine Filter, Favoriten, Ablageregeln, Schreibweisen von Absendern, Name, Sprache, Dateigröße, Leere Seiten, KI mit Adresse und Modell, Zeitlimit und die Auswahl bei Suchläufen.</p>
 <h2>Was fehlt</h2>
-<p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben und der Scannerordner. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
+<p>Passwörter und Schlüssel, Benutzer, Agenten, E-Mail-Konten, Freigaben, der Scannerordner und die erlaubten Geräte unter „Zugriff“. Auch Dokumente sind nicht dabei, dafür brauchst du eine Sicherung des Archivs.</p></div></section>
 <section id="sizeView" hidden>
 <h1>Dateigröße</h1><p>Wie groß eine Datei höchstens sein darf, damit Papermind sie annimmt</p>
 <form method="post" class="box editor" id="sizeForm">
@@ -142,6 +143,28 @@
 <label class="check"><input name="active" type="checkbox" checked> Anmeldung erlauben</label>
 <footer><button class="primary">Speichern</button><button type="reset">Abbrechen</button></footer></form>
 </section>
+<section id="accessView" hidden>
+<h1>Zugriff</h1><p>Lege fest, welche Geräte Papermind im eigenen Netzwerk öffnen dürfen. Anmelden muss sich trotzdem jeder.</p>
+<div class="box" id="accessState" hidden><h2 id="accessTitle"></h2><div id="accessLinks"></div><small id="accessError"></small></div>
+<form method="post" class="box editor" id="accessForm" hidden>
+<label class="check"><input type="radio" name="mode" value="tunnel"> Nur über den SSH-Tunnel</label>
+<label class="check"><input type="radio" name="mode" value="devices"> Nur bestimmte Geräte</label>
+<div id="accessDevices"><div id="accessRows"></div>
+<button type="button" id="accessAdd">Gerät hinzufügen</button>
+<small>Die Adresse steht auf dem Gerät in den WLAN-Einstellungen. Reserviere sie im Router, sonst ist das Gerät nach einem Wechsel ausgesperrt. Auf dem iPhone stellst du dafür „Private WLAN-Adresse“ auf „Fest“.</small></div>
+<label class="check"><input type="radio" name="mode" value="network"> Alle Geräte im eigenen Netzwerk</label>
+<small id="accessNetworks"></small>
+<p role="status" id="accessStatus"></p>
+<footer><button class="primary">Speichern</button></footer></form>
+<div class="box list" id="accessRefused" hidden></div>
+<div class="box" id="accessTrust" hidden><h2>Warnung im Browser vermeiden</h2>
+<p>Die Verbindung ist verschlüsselt. Der Browser kennt das Zertifikat von Papermind aber noch nicht und warnt beim ersten Öffnen. Installiere es auf jedem Gerät einmal, dann bleibt die Warnung aus.</p>
+<a class="button" href="/portal/access/certificate">Zertifikat laden</a>
+<details><summary>Details</summary>
+<p>iPhone und iPad: Zertifikat in Safari laden, unter „Einstellungen → Allgemein → VPN und Geräteverwaltung“ installieren und danach unter „Allgemein → Info → Zertifikatsvertrauenseinstellungen“ einschalten.</p>
+<p>Mac: Datei in der Schlüsselbundverwaltung öffnen und auf „Immer vertrauen“ stellen. Windows: Datei öffnen und unter „Vertrauenswürdige Stammzertifizierungsstellen“ installieren.</p>
+<p>Es gilt nur für Adressen im eigenen Netzwerk, nicht für Seiten im Internet. Vergleiche vor dem Installieren den Fingerabdruck:</p>
+<code id="accessPrint"></code></details></div></section>
 <section id="scanner" hidden>
 <h1>Scannereingang</h1>
 <p>Hier legst du fest, wo Papermind neue PDF-Dateien abholt. Der Scanner muss in denselben Ordner schreiben.</p>

@@ -4,27 +4,62 @@ import {bytesToHex} from "@noble/hashes/utils.js";
 const $=id=>document.getElementById(id);
 let session="",cancelled=false;
 function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error)}
-function show(panel){for(const id of ["login","choose","restore","progress"])$(id).hidden=id!==panel}
+function show(panel){for(const id of ["login","access","choose","restore","progress"])$(id).hidden=id!==panel}
 async function post(action,body="",offset=0){
   const res=await fetch("/setup/"+action,{method:"POST",body,headers:{"X-Setup":"1","X-Session":session,"X-Offset":String(offset)}});
-  if(!res.ok)throw new Error(String(res.status));
+  if(!res.ok)throw Object.assign(new Error(String(res.status)),{detail:(await res.json().catch(()=>({}))).detail||""});
   return res.json();
 }
-function success(total){
+function success({total,links}){
   show("");session="";
   status("Archiv eingerichtet · "+total.toLocaleString("de-DE")+" Dokumente. Der Dienst startet neu. Melde dich als „archiv“ an. Nach einem Import gilt dein bisheriges Archivpasswort.");
-  setTimeout(()=>{$("open").hidden=false},3200);
+  $("links").replaceChildren(...links.map(link=>{const p=document.createElement("p"),a=document.createElement("a");a.href=a.textContent=link;p.append(a);return p}));
+  setTimeout(()=>{$("open").hidden=false;$("ready").hidden=!links.length},3200);
 }
 $("open").onclick=()=>location.replace("/");
 $("unlock").onsubmit=async e=>{
   e.preventDefault();
-  try{session=(await post("login",$("phrase").value)).session;show("choose");status("")}
+  try{
+    const answer=await post("login",$("phrase").value),{available,networks}=answer.network;
+    session=answer.session;
+    $("networks").textContent=networks.length?"Das sind alle Adressen aus "+networks.join(", ")+".":"Dieser Server hat keine Adresse im eigenen Netzwerk.";
+    show(available?"access":"choose");$("again").hidden=!available;status("");
+  }
   catch{status("Anmeldung fehlgeschlagen. Passwort prüfen und kurz warten.",true)}
   finally{$("phrase").value=""}
 };
+function addDevice(){
+  const row=document.createElement("div");row.className="device";
+  for(const [text,limit] of [["Adresse",40],["Name (freiwillig)",60]]){
+    const label=document.createElement("label"),field=document.createElement("input");
+    field.maxLength=limit;field.autocomplete="off";field.spellcheck=false;
+    label.append(text,field);row.append(label);
+  }
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Entfernen";
+  remove.onclick=()=>{row.remove();$("add").focus()};
+  row.append(remove);$("rows").append(row);
+  return row;
+}
+$("add").onclick=()=>addDevice().querySelector("input").focus();
+$("rules").onchange=()=>{
+  const own=$("rules").elements.mode.value==="devices";
+  $("devices").hidden=!own;
+  if(own && !$("rows").children.length)addDevice();
+};
+$("rules").onsubmit=async e=>{
+  e.preventDefault();
+  const devices=[...$("rows").children].map(row=>{
+    const [address,name]=[...row.querySelectorAll("input")].map(field=>field.value.trim());
+    return {address,name};
+  }).filter(device=>device.address||device.name);
+  const mode=$("rules").elements.mode.value;
+  try{await post("access",JSON.stringify({mode,devices:mode==="devices"?devices:[]}));show("choose");status("")}
+  catch(err){status(err.message==="401"?"Sitzung abgelaufen. Bitte neu laden.":err.detail||"Auswahl nicht gespeichert. Bitte noch einmal versuchen.",true)}
+};
+$("again").onclick=()=>{show("access");status("")};
 $("empty").onclick=async()=>{
   if(!await ask("Leeres Archiv einrichten?","Der Importassistent wird damit beendet.","Einrichten"))return;
-  try{success((await post("new")).total)}catch{status("Einrichtung fehlgeschlagen. Bitte neu laden.",true)}
+  try{success(await post("new"))}catch{status("Einrichtung fehlgeschlagen. Bitte neu laden.",true)}
 };
 $("import").onclick=()=>{show("restore");status("")};
 $("back").onclick=()=>{$("upload").reset();method();show("choose");status("")};
@@ -99,7 +134,7 @@ $("upload").onsubmit=async e=>{
     if(proof)require(bytesToHex(hash.digest())===proof.toLowerCase());
     phase="Archivprüfung fehlgeschlagen. Sicherung und Version prüfen.";
     $("stop").hidden=true;status("Datenbank und alle Dateiprüfsummen werden geprüft …");
-    success((await post("finish")).total);
+    success(await post("finish"));
   }catch(err){
     if(started)await post("cancel").catch(()=>{});
     show("restore");

@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import os
 import resource
 import secrets
@@ -10,9 +11,7 @@ from contextlib import suppress
 from getpass import getpass
 from pathlib import Path
 
-import uvicorn
-
-from . import vault
+from . import access, vault
 from .core import Archive, event
 from .processing import process_one
 from .scanner import scan
@@ -118,9 +117,9 @@ def main():
                 resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
         # Large uploads wait on disk. The usual place is often a small part of the memory.
         tempfile.tempdir = str(store.home / "tmp")
-        uvicorn.run(
-            make_app(), host=args.host, port=args.port, access_log=False, proxy_headers=False
-        )
+        with suppress(KeyboardInterrupt):
+            if not asyncio.run(access.serve(make_app(), store.home, args.host, args.port)):
+                sys.exit(3)
     if args.cmd == "client":
         token = secrets.token_urlsafe(36)
         with store.connect(True) as db:

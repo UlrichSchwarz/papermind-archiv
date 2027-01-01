@@ -8,11 +8,13 @@ import urllib.error
 import urllib.request
 import urllib.response
 from email.message import Message
+from ipaddress import IPv4Address
 
 import pytest
 from fastapi.testclient import TestClient
 
 import papermind as pm
+from archiv import access
 from archiv.web import ph
 from portable import modules
 from portable.setup import setup
@@ -120,10 +122,29 @@ def client(tmp_path, monkeypatch):
 
 
 def test_new(client, tmp_path):
-    assert client.post("/setup/new").json() == {"total": 0}
+    assert client.post("/setup/new").json() == {"total": 0, "links": []}
     assert (tmp_path / "data/archiv.sqlite").is_file()
     assert client.post("/setup/new").status_code == 409
     assert not (tmp_path / "setup.hash").exists()
+
+
+def test_access_is_chosen_during_setup(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(access, "available", lambda: True)
+    phone = str(IPv4Address(0xC0A80114))
+    wrong = client.post("/setup/access", json={"mode": "devices", "devices": []})
+    assert wrong.status_code == 400 and wrong.json()["detail"]
+    rules = {"mode": "devices", "devices": [{"address": phone, "name": "Handy"}]}
+    assert client.post("/setup/access", json=rules).json() == rules
+    assert client.post("/setup/new").json()["total"] == 0
+    assert access.load(tmp_path / "data").model_dump() == rules
+
+
+def test_access_stays_closed_without_a_choice(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(access, "available", lambda: False)
+    assert client.post("/setup/access", json={"mode": "network"}).status_code == 400
+    client.post("/setup/new")
+    assert access.load(tmp_path / "data").mode == "tunnel"
+    assert not (tmp_path / "data" / access.FILE).exists()
 
 
 def test_upload(client, tmp_path):
