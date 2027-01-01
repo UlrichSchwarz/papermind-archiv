@@ -109,7 +109,7 @@ Links auf **Tresor** klicken, ein eigenes Passwort wählen und den Wiederherstel
 
 ### Ganze Ordner importieren
 
-**Importieren → Ordner auswählen** liest einen Ordner mit allen Unterordnern ein, auch einen verbundenen Netzwerkordner. Papermind zeigt zuerst alle lesbaren Dateien. Erst **Importieren** überträgt die ausgewählten in den Eingang. Die Dateien im Ordner bleiben unverändert.
+**Importieren → Ordner auswählen** liest einen Ordner ein, auch einen verbundenen Netzwerkordner. **Unterordner mit durchsuchen** legt fest, ob auch die Ordner darin dazugehören. Papermind zeigt zuerst alle lesbaren Dateien. Erst **Importieren** überträgt die ausgewählten in den Eingang. Ein Balken zeigt den Fortschritt, **Anhalten** beendet die Übertragung. Die Dateien im Ordner bleiben unverändert.
 
 - **Gleicher Dateiname:** Papermind markiert Dateien, deren Name schon im Archiv ist. Stimmt auch die Größe überein, ist die Datei abgewählt. **Vergleichen** zeigt Größe, Datum und die erste Seite aus dem Archiv und öffnet die neue Datei in einem eigenen Tab.
 - **Gleicher Inhalt:** Eine genau gleiche Datei wird nie doppelt gespeichert, auch nicht unter anderem Namen. Liegt sie im Papierkorb, holt der Import sie zurück. Ähnliche Dokumente findet Papermind nach der Verarbeitung.

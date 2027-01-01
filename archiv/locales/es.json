@@ -566,8 +566,6 @@
 "„{0}“ (D-{1}) in den Papierkorb legen?": "¿Mover «{0}» (D-{1}) a la papelera?",
 "Freigaben für dieses Dokument enden.": "Los accesos a este documento terminan.",
 "D-{0} liegt im Papierkorb.": "D-{0} está en la papelera.",
-"Ganzen Ordner importieren": "Importar una carpeta entera",
-"Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.": "Papermind lee la carpeta con todas sus subcarpetas y te muestra los archivos. Después eliges cuáles van a la entrada.",
 "Ordner auswählen": "Elegir carpeta",
 "In diesem Ordner sind keine Dateien.": "No hay archivos en esta carpeta.",
 "Wird eingelesen …": "Leyendo …",
@@ -2614,5 +2612,10 @@
 "Für diese Datei gibt es keine Vorschau. Lade sie herunter.": "No hay vista previa de este archivo. Descárgalo.",
 "Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.": "Vista simplificada solo con el texto. Descarga el original.",
 "Diese Seite lässt sich nicht anzeigen.": "Esta página no se puede mostrar.",
-"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "La caja fuerte tiene ahora vistas previas de casi todos los archivos que también muestra el archivo. Las páginas de un PDF se ven directamente en la entrada abierta. Los archivos de texto, correos y archivos de Office recientes aparecen como texto simplificado. Las vistas previas que faltan se crean al abrir la caja fuerte."
+"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "La caja fuerte tiene ahora vistas previas de casi todos los archivos que también muestra el archivo. Las páginas de un PDF se ven directamente en la entrada abierta. Los archivos de texto, correos y archivos de Office recientes aparecen como texto simplificado. Las vistas previas que faltan se crean al abrir la caja fuerte.",
+"Fortschritt des Imports": "Progreso de la importación",
+"Unterordner mit durchsuchen": "Incluir subcarpetas",
+"Bei einem Ordner siehst du zuerst alle Dateien und wählst aus, welche in den Eingang kommen.": "Con una carpeta ves primero todos los archivos y eliges cuáles van a la entrada.",
+"Direkt in diesem Ordner ist keine Datei, die Papermind lesen kann. Schalte „Unterordner mit durchsuchen“ ein.": "Directamente en esta carpeta no hay ningún archivo que Papermind pueda leer. Activa «Incluir subcarpetas».",
+"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.": "Al importar ahora ves el progreso: una barra, qué archivo se está enviando y un aviso si un archivo debe llegar primero desde la nube. Con «Detener» interrumpes la importación, lo ya enviado permanece en el archivo. Ahora eliges archivos y carpetas en el mismo recuadro y decides si se incluyen las subcarpetas."
 }

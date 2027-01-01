@@ -566,8 +566,6 @@
 "„{0}“ (D-{1}) in den Papierkorb legen?": "Spostare «{0}» (D-{1}) nel cestino?",
 "Freigaben für dieses Dokument enden.": "Gli accessi a questo documento terminano.",
 "D-{0} liegt im Papierkorb.": "D-{0} è nel cestino.",
-"Ganzen Ordner importieren": "Importa un’intera cartella",
-"Papermind liest den Ordner mit allen Unterordnern ein und zeigt dir die Dateien. Du wählst dann aus, welche in den Eingang kommen.": "Papermind legge la cartella con tutte le sottocartelle e ti mostra i file. Poi scegli quali mettere in arrivo.",
 "Ordner auswählen": "Scegli cartella",
 "In diesem Ordner sind keine Dateien.": "In questa cartella non ci sono file.",
 "Wird eingelesen …": "Lettura …",
@@ -2614,5 +2612,10 @@
 "Für diese Datei gibt es keine Vorschau. Lade sie herunter.": "Non c’è un’anteprima per questo file. Scaricalo.",
 "Vereinfachte Ansicht nur mit dem Text. Das Original lädst du herunter.": "Vista semplificata con solo il testo. Scarica l’originale.",
 "Diese Seite lässt sich nicht anzeigen.": "Questa pagina non può essere mostrata.",
-"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "La cassaforte ha ora anteprime per quasi tutti i file che mostra anche l’archivio. Vedi le pagine di un PDF direttamente nella voce aperta. File di testo, e-mail e file Office recenti appaiono come testo semplificato. Le anteprime mancanti dei file esistenti vengono create all’apertura della cassaforte."
+"Im Tresor gibt es jetzt Vorschauen für fast alle Dateien, die auch das Archiv anzeigt. Die Seiten einer PDF siehst du direkt im geöffneten Eintrag. Textdateien, Mails und neuere Office-Dateien erscheinen vereinfacht als Text. Fehlende Vorschauen vorhandener Dateien entstehen beim Öffnen des Tresors.": "La cassaforte ha ora anteprime per quasi tutti i file che mostra anche l’archivio. Vedi le pagine di un PDF direttamente nella voce aperta. File di testo, e-mail e file Office recenti appaiono come testo semplificato. Le anteprime mancanti dei file esistenti vengono create all’apertura della cassaforte.",
+"Fortschritt des Imports": "Avanzamento dell’importazione",
+"Unterordner mit durchsuchen": "Includi le sottocartelle",
+"Bei einem Ordner siehst du zuerst alle Dateien und wählst aus, welche in den Eingang kommen.": "Con una cartella vedi prima tutti i file e scegli quali vanno in arrivo.",
+"Direkt in diesem Ordner ist keine Datei, die Papermind lesen kann. Schalte „Unterordner mit durchsuchen“ ein.": "Direttamente in questa cartella non c’è alcun file che Papermind possa leggere. Attiva «Includi le sottocartelle».",
+"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.": "Durante l’importazione ora vedi l’avanzamento: una barra, quale file è in invio e un avviso se un file deve prima arrivare dal cloud. Con «Ferma» interrompi, ciò che è già stato inviato resta nell’archivio. Ora scegli file e cartelle nello stesso riquadro e decidi se includere le sottocartelle."
 }
