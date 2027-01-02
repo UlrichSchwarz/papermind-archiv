@@ -1,6 +1,6 @@
 body.audit {height:auto;overflow:auto;background:var(--base);color:var(--type)}
 .report {max-width:980px;margin:auto;padding:24px clamp(16px,4vw,36px) 60px;line-height:1.55}
-.report header,.report .intro,.report .actions,.metrics>div,.operator {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.report header,.report .intro,.report .actions,.metrics>div,.operator label {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .report header,.report .intro {justify-content:space-between}
 .report header {border-bottom:1px solid var(--stroke);padding-bottom:18px}
 .report .brand {margin:0;padding:0}
@@ -23,9 +23,13 @@ body.audit {height:auto;overflow:auto;background:var(--base);color:var(--type)}
 .finding {padding:0 20px 16px 44px}
 .finding strong {display:block;margin-top:10px}
 .report input[type=checkbox] {width:20px;height:20px;min-height:0;accent-color:var(--violet);margin:2px 0;flex:none}
-.operator,.report .intro label {cursor:pointer;display:flex;gap:12px;flex-wrap:nowrap;align-items:flex-start}
+.operator label,.report .intro label {cursor:pointer;display:flex;gap:12px;flex-wrap:nowrap;align-items:flex-start}
 .operator {padding:16px 18px}
 .operator span span,.operator small {display:block}
+.prompt {display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:10px 0 0 32px}
+.prompt details {flex-basis:100%;min-width:0}
+.prompt summary {cursor:pointer;color:var(--muted);font-size:.92rem;width:fit-content}
+.prompt pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;margin:10px 0 0;padding:14px;border:1px solid var(--stroke);border-radius:12px;background:var(--base);font-size:.85rem;line-height:1.5}
 .operator time,.meter {color:var(--cyan)}
 .report [role=alert] {color:var(--danger)}
 @media screen {
@@ -40,7 +44,7 @@ body.audit {height:auto;overflow:auto;background:var(--base);color:var(--type)}
 @media print {
 body.audit,.report * {background:white!important;color:black!important;box-shadow:none!important}
 .report {padding:0;font:10pt/1.35 sans-serif}
-.report header a,.report .actions,.report .intro label {display:none}
+.report header a,.report .actions,.report .intro label,.prompt,.promptHint {display:none}
 .auditRow,.operator,.metrics {break-inside:avoid}
 .report h2 {break-after:avoid}
 }

@@ -1,3 +1,5 @@
+import html
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -124,3 +126,29 @@ def test_translations():
             *(text for item in s.REASONS.values() for text in item.values()),
         ]:
             assert msg in texts
+
+
+def test_prompts(store):
+    from archiv import i18n
+
+    ignored = (i18n.BASE.parent / ".dockerignore").read_text().split()
+    assert "!archiv/prompts/*.json" in ignored
+    shape = None
+    for lang in i18n.LANGUAGES:
+        texts = s.prompts(lang)
+        assert list(texts) == list(s.MANUAL) and len(set(texts.values())) == len(s.MANUAL)
+        for name, text in texts.items():
+            title = i18n.catalog(lang).get(s.TITLES[name], s.TITLES[name])
+            assert title in text and "papermind.service" in text
+        source = json.loads((i18n.BASE / f"prompts/{lang}.json").read_text())
+        count = [len(source[k]) for k in ("rule_list", "fact_list", "report_list")]
+        count += [len(p["steps"]) for p in source["points"].values()]
+        shape = shape or count
+        assert count == shape, lang
+
+    set_password(store, ADMIN_PASSWORD)
+    admin = login(make_app(store, False), "archiv", ADMIN_PASSWORD)
+    for lang in ("de", "it"):
+        admin.put("/portal/language", json={"language": lang})
+        page = html.unescape(admin.get("/sicherheit").text)
+        assert all(text in page for text in s.prompts(lang).values())

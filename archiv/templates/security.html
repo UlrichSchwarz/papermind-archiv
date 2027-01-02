@@ -26,10 +26,15 @@
 </div>
 <div class="intro manualStart"><h2>Checkliste für Betreiber</h2><span class="meter" aria-live="polite"><strong id="remaining">{{ remaining }}</strong> offen</span></div>
 <p>Diese Punkte prüfst du selbst. Bestätigungen gelten 30 Tage für diese Installation und ändern keine Systemeinstellungen.</p>
+<p class="promptHint">Zu jedem Punkt gibt es einen Prompt für den Agenten, der den Server betreut. Er prüft zuerst nur lesend und fragt vor jeder Änderung.</p>
+<p id="copied" hidden>Kopiert. Jetzt beim Agenten des Serverbetreibers einfügen.</p>
+<p id="selected" hidden>Markiert. Drücke ⌘C oder Strg+C.</p>
 <p role="alert" hidden>Speichern fehlgeschlagen. Bitte neu laden.</p>
 <div class="auditGroup">
 {% for code,checked in manual %}
-<label class="operator"><input type="checkbox" value="{{ code }}" {% if checked %}checked{% endif %}>
+<div class="operator"><label><input type="checkbox" value="{{ code }}" {% if checked %}checked{% endif %}>
 <span><strong>{{ _(titles[code]) }}</strong><span>{{ _(steps[code]) }}</span><small><time>{{ checked }}</time></small></span></label>
+<div class="prompt"><button type="button">Prompt kopieren</button><small role="status"></small>
+<details><summary>Prompt ansehen</summary><pre tabindex="0">{{ prompts[code] }}</pre></details></div></div>
 {% endfor %}</div>
 </div></body></html>

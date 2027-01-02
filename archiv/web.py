@@ -1059,6 +1059,8 @@ def make_app(archive=None, start=True):
     @app.get("/sicherheit")
     def security_page(request: Request):
         data = security_report.report(store, secure or "network_origin" in request.scope)
+        with store.connect() as db:
+            data["prompts"] = security_report.prompts(i18n.load(db))
         return templates.TemplateResponse(
             request, "security.html", {**data, "csrf": request.state.csrf, "demo": demo}
         )

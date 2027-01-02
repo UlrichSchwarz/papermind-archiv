@@ -1543,6 +1543,7 @@ const updateReasons={
 };
 const releaseNotes={
   "0.59.0":"Unter „Blätter zuordnen“ kannst du Dokumente jetzt mit „Einzeln behalten“ lösen, der Vorschlag kommt dann nicht wieder. „Herausnehmen“ lässt ein Blatt im Archiv, „Papierkorb“ entfernt es. Ganze Dokumente ziehst du einfach aufeinander.",
+  "0.58.0":"In der Checkliste für Betreiber steht jetzt zu jedem der neun Punkte ein fertiger Prompt. Du kopierst ihn mit einem Klick und gibst ihn dem Agenten, der deinen Server betreut. Er prüft zuerst nur lesend, belegt seine Ergebnisse und schlägt Korrekturen vor, die du freigibst.",
   "0.57.0":"Dashboard und Galerie bauen sich wieder schneller auf. Die Farbdesigns zeichnen ihre Flächen mit viel weniger Aufwand und sehen dabei fast gleich aus. Beim Öffnen des Dashboards fragt Papermind außerdem nichts mehr doppelt ab, und der Vergleich loser Blätter läuft nur noch, wenn sich im Eingang etwas geändert hat.",
   "0.56.0":"Papermind ist wieder deutlich schneller. Die Arbeit im Hintergrund hat den Server bisher dauerhaft ausgelastet, sobald viele Dokumente im Eingang lagen, auch wenn es nichts zu tun gab. Der Eingang öffnet sich schneller, die Suche nach häufigen Wörtern braucht viel weniger Zeit, und dein Browser lädt die Oberfläche nicht mehr bei jedem Aufruf neu.",
   "0.55.0":"Unter Dashboard → Sicherheit findest du jetzt einen Sicherheitsbericht mit elf lokalen Prüfungen und neun Aufgaben für Betreiber. Du kannst offene Punkte filtern, Maßnahmen nachlesen und den Bericht als PDF drucken. Deine Bestätigungen gelten 30 Tage.",
