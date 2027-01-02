@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
-from . import access, dashboard, i18n, integrity, releases
+from . import access, dashboard, i18n, integrity, releases, update_review
 from .core import BASE
 from .search import AgentPolicy
 
@@ -201,7 +201,10 @@ def report(store, secure):
         else ("ok" if shutil.which("bwrap") else "action"),
         "mcp": evaluate(lambda: unrestricted(store)),
     }
-    order = ("action", "review", "unknown", "ok")
+    daily_patches = update_review.review(store.home, now)
+    if daily_patches["state"]:
+        checks["daily_patches"] = daily_patches["state"]
+    order = update_review.ORDER
     rows = sorted(checks.items(), key=lambda x: order.index(x[1]))
     manual = [(name, confirmed(store.home, name, now)) for name in MANUAL]
     return {
@@ -213,6 +216,7 @@ def report(store, secure):
         "reasons": REASONS,
         "at": stamp(now),
         "rows": rows,
+        "daily_patches": daily_patches,
         "manual": manual,
         "counts": {v: list(checks.values()).count(v) for v in order},
         "remaining": sum(not ts for _, ts in manual),

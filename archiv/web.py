@@ -43,6 +43,7 @@ from . import (
     sheets,
     summaries,
     twins,
+    update_review,
     vault,
 )
 from .access import Gate
@@ -666,6 +667,10 @@ def make_app(archive=None, start=True):
             store.reconcile()
             thread = threading.Thread(target=worker, args=(store, stop), daemon=True)
             thread.start()
+            if not demo:
+                threading.Thread(
+                    target=update_review.run, args=(store.home, stop), daemon=True
+                ).start()
             threading.Thread(target=inbox.run, args=(stop,), daemon=True).start()
             threading.Thread(target=assistant.run, args=(stop,), daemon=True).start()
         try:
@@ -1064,6 +1069,17 @@ def make_app(archive=None, start=True):
         return templates.TemplateResponse(
             request, "security.html", {**data, "csrf": request.state.csrf, "demo": demo}
         )
+
+    @app.put("/api/security/update-review")
+    def review_settings(schedule: update_review.Schedule):
+        if demo:
+            raise HTTPException(403)
+        try:
+            update_review.save(store.home, schedule)
+            update_review.review(store.home, int(time.time()), automatic=True)
+        except OSError:
+            raise HTTPException(503) from None
+        return {"ok": True}
 
     @app.put("/api/security/checklist/{name}")
     def operator_check(name: str, checked: Annotated[bool, Query()]):
