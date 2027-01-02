@@ -4,6 +4,7 @@ Everything runs locally and without a model. Each clue stays visible as a reason
 is rearranged before the owner has confirmed the proposal.
 """
 
+import hashlib
 import json
 import math
 import re
@@ -11,6 +12,7 @@ import shutil
 import tempfile
 import threading
 from collections import Counter
+from copy import deepcopy
 from datetime import UTC, date, datetime, timedelta
 from functools import cache, lru_cache
 from itertools import pairwise
@@ -552,85 +554,112 @@ def duplex_guess(pages):
     return bool(kept and blank) and total % 2 == 0 and all(n % 2 == 0 for n in blank)
 
 
+# The last proposal and what it was made from. Every dashboard asks for it when it opens.
+last = {}
+
+
+def read(db, filed, first):
+    """The sheets to compare, with a short name for exactly this state of them."""
+    found, total, skipped = [], 0, 0
+    setting = BlankPages.load(db)
+    for d in candidates(db, filed, first):
+        rows = db.execute(
+            """SELECT p.number,p.text,p.source,f.path FROM pages p LEFT JOIN files f
+            ON f.doc=p.doc AND f.version=p.version AND f.role='preview-'||p.number
+            WHERE p.doc=? AND p.version=? ORDER BY p.number""",
+            (d["id"], d["version"]),
+        ).fetchall()
+        if total + len(rows) > MAX_SHEETS:
+            skipped += len(rows)
+            continue
+        total += len(rows)
+        found.append((d, rows))
+    # How rare a word is depends on all pages.
+    size = db.execute("SELECT count(*) FROM pages_fts").fetchone()[0]
+    state = hashlib.sha256(repr((size, skipped, setting)).encode())
+    for d, rows in found:
+        state.update(repr((tuple(d), [tuple(r) for r in rows])).encode())
+    return found, skipped, setting, state.hexdigest()
+
+
 def propose(store, *, filed=False, first=0, duplex=None):
     with store.connect() as db:
-        docs = {}
-        setting = BlankPages.load(db)
-        sheets = []
-        arranged = set()
-        skipped = 0
-        for d in candidates(db, filed, first):
-            detect = setting.scanner if d["scanner"] else setting.upload
-            # What the owner has arranged may contain a blank sheet on purpose.
-            detect = detect and not d["arranged"]
-            rows = db.execute(
-                """SELECT p.number,p.text,p.source,f.path FROM pages p LEFT JOIN files f
-                ON f.doc=p.doc AND f.version=p.version AND f.role='preview-'||p.number
-                WHERE p.doc=? AND p.version=? ORDER BY p.number""",
-                (d["id"], d["version"]),
-            ).fetchall()
-            if len(sheets) + len(rows) > MAX_SHEETS:
-                skipped += len(rows)
-                continue
-            # Only a title that somebody has chosen says more than the text of the sheets.
-            chosen = d["title"] not in (Path(d["name"]).stem, d["party"] + " · " + d["kind"])
-            docs[d["id"]] = {k: d[k] for k in ("id", "title", "version", "revision", "state")} | {
-                "pages": len(rows),
-                "name": short(d["title"], 90) if chosen else "",
-                "labels": [headline(r["text"]) for r in rows],
-            }
-            if d["arranged"]:
-                arranged.add(d["id"])
-            for r in rows:
-                sheet = facts(r["text"])
-                style, shape, blank = None, 1.414, False
-                if r["path"]:
-                    with Image.open(store.home / r["path"], formats=["JPEG"]) as image:
-                        shape = max(image.size) / min(image.size)
-                    style = typeface(store.home / r["path"])
-                    if detect and not r["text"].strip():
-                        blank = looks_blank(store.home / r["path"])
-                sheets.append(
-                    sheet
-                    | {
-                        "doc": d["id"],
-                        "page": r["number"],
-                        "source": r["source"],
-                        "original": original_page(r),
-                        "style": style,
-                        "shape": shape,
-                        "blank": blank,
-                    }
-                )
-        sheets.sort(key=lambda s: (s["doc"], s["page"]))
-        by_doc = {}
-        for i, s in enumerate(sheets):
-            by_doc.setdefault(s["doc"], []).append(i)
-        # One duplex stack says nothing about the other scans in the inbox.
-        both = {
-            doc
-            for doc, m in by_doc.items()
-            if doc not in arranged
-            and (duplex_guess([sheets[i] for i in m]) if duplex is None else duplex)
+        found, skipped, setting, state = read(db, filed, first)
+        state = (store.home, filed, first, duplex, state)
+        known = last.get("plan")
+        if not known or known[0] != state:
+            known = state, compose(store, db, found, skipped, setting, duplex)
+            last["plan"] = known
+        return deepcopy(known[1])
+
+
+def compose(store, db, found, skipped, setting, duplex):
+    docs = {}
+    sheets = []
+    arranged = set()
+    for d, rows in found:
+        detect = setting.scanner if d["scanner"] else setting.upload
+        # What the owner has arranged may contain a blank sheet on purpose.
+        detect = detect and not d["arranged"]
+        # Only a title that somebody has chosen says more than the text of the sheets.
+        chosen = d["title"] not in (Path(d["name"]).stem, d["party"] + " · " + d["kind"])
+        docs[d["id"]] = {k: d[k] for k in ("id", "title", "version", "revision", "state")} | {
+            "pages": len(rows),
+            "name": short(d["title"], 90) if chosen else "",
+            "labels": [headline(r["text"]) for r in rows],
         }
-        # Blank sheets belong to nothing. The owner sees them and can take them back.
-        removed = [[s["doc"], s["page"]] for s in sheets if s["blank"]]
-        sheets = [s for s in sheets if not s["blank"]]
-        place = {(s["doc"], s["original"]): i for i, s in enumerate(sheets)}
-        pairs = [
-            (i, place[s["doc"], s["original"] + 1], "Vorder- und Rückseite")
-            for i, s in enumerate(sheets)
-            if s["doc"] in both and s["original"] % 2 and (s["doc"], s["original"] + 1) in place
-        ]
-        # What the owner has put together stays together.
-        pairs += [
-            (i, i + 1, "bereits so zugeordnet")
-            for i, (a, b) in enumerate(pairwise(sheets))
-            if a["doc"] == b["doc"] and a["doc"] in arranged
-        ]
-        found, _ = cluster(sheets, rarity(sheets, db), pairs)
+        if d["arranged"]:
+            arranged.add(d["id"])
+        for r in rows:
+            sheet = facts(r["text"])
+            style, shape, blank = None, 1.414, False
+            if r["path"]:
+                with Image.open(store.home / r["path"], formats=["JPEG"]) as image:
+                    shape = max(image.size) / min(image.size)
+                style = typeface(store.home / r["path"])
+                if detect and not r["text"].strip():
+                    blank = looks_blank(store.home / r["path"])
+            sheets.append(
+                sheet
+                | {
+                    "doc": d["id"],
+                    "page": r["number"],
+                    "source": r["source"],
+                    "original": original_page(r),
+                    "style": style,
+                    "shape": shape,
+                    "blank": blank,
+                }
+            )
+    sheets.sort(key=lambda s: (s["doc"], s["page"]))
+    by_doc = {}
+    for i, s in enumerate(sheets):
+        by_doc.setdefault(s["doc"], []).append(i)
+    # One duplex stack says nothing about the other scans in the inbox.
+    both = {
+        doc
+        for doc, m in by_doc.items()
+        if doc not in arranged
+        and (duplex_guess([sheets[i] for i in m]) if duplex is None else duplex)
+    }
+    # Blank sheets belong to nothing. The owner sees them and can take them back.
+    removed = [[s["doc"], s["page"]] for s in sheets if s["blank"]]
+    sheets = [s for s in sheets if not s["blank"]]
+    place = {(s["doc"], s["original"]): i for i, s in enumerate(sheets)}
+    pairs = [
+        (i, place[s["doc"], s["original"] + 1], "Vorder- und Rückseite")
+        for i, s in enumerate(sheets)
+        if s["doc"] in both and s["original"] % 2 and (s["doc"], s["original"] + 1) in place
+    ]
+    # What the owner has put together stays together.
+    pairs += [
+        (i, i + 1, "bereits so zugeordnet")
+        for i, (a, b) in enumerate(pairwise(sheets))
+        if a["doc"] == b["doc"] and a["doc"] in arranged
+    ]
+    joined, _ = cluster(sheets, rarity(sheets, db), pairs)
     groups = []
-    for members, links in found:
+    for members, links in joined:
         kept = (
             len({sheets[i]["doc"] for i in members}) == 1 and sheets[members[0]]["doc"] in arranged
         )

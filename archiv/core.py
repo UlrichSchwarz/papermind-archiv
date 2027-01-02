@@ -24,6 +24,8 @@ INDEXES = (
     "CREATE INDEX IF NOT EXISTS imports_by_doc ON imports(doc)",
     "CREATE INDEX IF NOT EXISTS suggestions_by_doc ON suggestions(doc)",
     "CREATE INDEX IF NOT EXISTS grants_by_doc ON grants(doc)",
+    # Only the few pages with a warning. In the table it stands behind the whole text of the page.
+    "CREATE INDEX IF NOT EXISTS pages_with_warning ON pages(doc,version,warning) WHERE warning!=''",
 )
 
 
