@@ -9,6 +9,7 @@
 !archiv/**/*.py
 !archiv/schema.sql
 !archiv/locales/*.json
+!archiv/prompts/*.json
 !archiv/templates/*.html
 !archiv/static/*.js
 !archiv/static/*.css

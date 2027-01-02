@@ -28,9 +28,24 @@
       }
     });
   }
+  for (const box of document.querySelectorAll(".prompt")) {
+    const text = box.querySelector("pre");
+    box.querySelector("button").addEventListener("click", async () => {
+      let result = "#copied";
+      try {
+        await navigator.clipboard.writeText(text.textContent);
+      } catch {
+        box.querySelector("details").open = true;
+        getSelection().selectAllChildren(text);
+        result = "#selected";
+      }
+      for (const status of document.querySelectorAll(".prompt [role=status]")) status.textContent = "";
+      box.querySelector("[role=status]").textContent = document.querySelector(result).textContent;
+    });
+  }
   let collapsed = [];
   window.addEventListener("beforeprint", () => {
-    collapsed = [...document.querySelectorAll("details:not([open])")];
+    collapsed = [...document.querySelectorAll(".auditRow:not([open])")];
     for (const item of collapsed) item.open = true;
   });
   window.addEventListener("afterprint", () => { for (const item of collapsed) item.open = false; });
