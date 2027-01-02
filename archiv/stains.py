@@ -163,7 +163,8 @@ WAITING = f"""FROM documents d JOIN jobs j ON j.doc=d.id
 WHERE d.id>coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='stains_checked'),0)
 AND d.state!='filed' AND j.state='done' AND d.id NOT IN (SELECT doc FROM trash)
 AND EXISTS (SELECT 1 FROM pages p
-  WHERE p.doc=d.id AND p.version=d.version AND p.warning='{NO_TEXT}')"""
+  WHERE p.doc=d.id AND p.version=d.version
+  AND p.warning!='' AND p.warning='{NO_TEXT}')"""
 
 
 def check_next(archive):

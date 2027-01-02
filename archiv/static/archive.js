@@ -247,7 +247,8 @@ function empty(text, desc) {
 async function load(id = 0, focusPage = 0, background = 0) {
   const n = ++request;
   if(view==="dashboard"){
-    securityStatus();
+    // While the page opens, both reports are already on their way.
+    if(!earlyReport)securityStatus();
     selection++;
     history.replaceState(null,"","#dashboard");
     return dashboard();
@@ -1447,6 +1448,11 @@ function openSettings(section) {
 };
 async function init() {
   const requestedSetting=location.hash;
+  // The numbers of the dashboard need nothing from the catalog, so both are fetched together.
+  if(view==="dashboard"){
+    earlyReport=dashboardReport();
+    earlyReport.catch(()=>{});
+  }
   await info();
   try {
     await load(current, page);
@@ -1455,6 +1461,8 @@ async function init() {
     notice(tr("Verlinkte Fundstelle nicht verfügbar."));
     await load();
   }
+  // Whoever has already moved on sees fresh numbers later.
+  earlyReport=null;
   if(requestedSetting==="#mcpConfig")return location.replace("/portal#agents");
   const selected=Array.from(document.querySelectorAll("[data-config]")).find(a=>a.hash===requestedSetting);
   if(selected){
@@ -1481,7 +1489,7 @@ window.onhashchange = async () => {
   if (view === "dashboard" || view === "gallery") await reset("all");
   await openDoc(Number(target[1]), Number(target[2]) || 1, true);
 };
-let sample, logPages = [0], logNext, dashRequest = 0;
+let sample, logPages = [0], logNext, dashRequest = 0, earlyReport;
 const decimal = (n, digits=0) => n.toLocaleString(locale,{maximumFractionDigits:digits});
 const sizeGiB = n => decimal(n/1073741824,2) + " GiB";
 function gauge(label,value,max,display){
@@ -1534,6 +1542,7 @@ const updateReasons={
   "waiting-idle":tr("Papermind beginnt keine neuen Dokumente mehr und wartet, bis das laufende fertig ist. Bei vielen Seiten kann das einige Minuten dauern. Alle übrigen bleiben in der Warteschlange und kommen nach dem Update dran. Dauert es länger als 15 Minuten, bricht das Update ab, nichts wird geändert und die Verarbeitung läuft weiter.")
 };
 const releaseNotes={
+  "0.57.0":"Dashboard und Galerie bauen sich wieder schneller auf. Die Farbdesigns zeichnen ihre Flächen mit viel weniger Aufwand und sehen dabei fast gleich aus. Beim Öffnen des Dashboards fragt Papermind außerdem nichts mehr doppelt ab, und der Vergleich loser Blätter läuft nur noch, wenn sich im Eingang etwas geändert hat.",
   "0.56.0":"Papermind ist wieder deutlich schneller. Die Arbeit im Hintergrund hat den Server bisher dauerhaft ausgelastet, sobald viele Dokumente im Eingang lagen, auch wenn es nichts zu tun gab. Der Eingang öffnet sich schneller, die Suche nach häufigen Wörtern braucht viel weniger Zeit, und dein Browser lädt die Oberfläche nicht mehr bei jedem Aufruf neu.",
   "0.55.0":"Unter Dashboard → Sicherheit findest du jetzt einen Sicherheitsbericht mit elf lokalen Prüfungen und neun Aufgaben für Betreiber. Du kannst offene Punkte filtern, Maßnahmen nachlesen und den Bericht als PDF drucken. Deine Bestätigungen gelten 30 Tage.",
   "0.54.0":"Beim Importieren siehst du jetzt den Fortschritt: einen Balken, die wievielte Datei gerade übertragen wird und den Hinweis, wenn eine Datei erst aus der Cloud geladen wird. Mit „Anhalten“ brichst du ab, was schon übertragen ist, bleibt im Archiv. Dateien und Ordner wählst du jetzt im selben Kasten und entscheidest, ob Unterordner mit durchsucht werden.",
@@ -2015,11 +2024,14 @@ $("dashPause").onclick=()=>{
   if(!paused)dashboard();
 };
 $("dashReload").onclick=()=>{securityStatus();dashboard()};
+const dashboardReport=()=>api("/api/dashboard?"+new URLSearchParams({category:$("logFilter").value,before:logPages.at(-1)}));
 async function dashboard(){
   const n=++dashRequest;
+  const early=earlyReport;
+  earlyReport=null;
   let r;
   try{
-    r=await api("/api/dashboard?"+new URLSearchParams({category:$("logFilter").value,before:logPages.at(-1)}));
+    r=await (early || dashboardReport());
   }catch{
     if(n===dashRequest && view==="dashboard"){
       $("dashTime").classList.add("warn");

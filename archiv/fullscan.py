@@ -138,7 +138,7 @@ def plan(db, wish, service, auto=False, doc=None):
     rows = db.execute(
         """SELECT d.id,d.version,d.state,j.state job,g.body!='' written,g.origin,g.version read,
         EXISTS(SELECT 1 FROM pages p WHERE p.doc=d.id AND p.version=d.version
-            AND p.warning NOT IN ('',?,?)) flawed,
+            AND p.warning!='' AND p.warning NOT IN (?,?)) flawed,
         coalesce((SELECT e.detail FROM events e WHERE e.doc=d.id
             AND e.action='KI-Scan eingeordnet' ORDER BY e.id DESC LIMIT 1),'') proposal
         FROM documents d JOIN jobs j ON j.doc=d.id LEFT JOIN digests g ON g.doc=d.id
