@@ -145,9 +145,10 @@
   --warn-soft:color-mix(in oklab,var(--amber) 11%,var(--panel));
   --warn-line:color-mix(in oklab,var(--amber) 38%,var(--panel));
   --good-soft:color-mix(in oklab,var(--green) 18%,var(--panel));
-  /* Glass: a page that lets the light through, and panels with a bright upper edge */
+  /* Glass: a page that lets the light through, and panels with a bright upper edge.
+     The browser computes a gradient for every pixel, so it only covers a strip at the top. */
   --page:color-mix(in oklab,var(--deep) 77%,transparent);
-  --glass:linear-gradient(180deg,color-mix(in oklab,var(--silk-b) 17%,transparent),color-mix(in oklab,var(--silk-a) 9%,transparent) 70%),color-mix(in oklab,var(--panel) 58%,transparent);
+  --glass:linear-gradient(180deg,color-mix(in oklab,var(--silk-b) 9%,transparent),transparent) 0 0/100% 72px no-repeat,color-mix(in oklab,color-mix(in oklab,var(--silk-a) 17%,var(--panel)) 63%,transparent);
   --glass-line:color-mix(in oklab,var(--rim) 15%,transparent);
   --glass-edge:color-mix(in oklab,var(--rim) 42%,transparent);
   --spark:color-mix(in oklab,var(--rim) 88%,transparent);
@@ -168,7 +169,7 @@
   --amber:#8a5a00;
   --danger:#b3261e;
   --page:color-mix(in oklab,var(--panel) 72%,transparent);
-  --glass:linear-gradient(180deg,#ffffffd9,color-mix(in oklab,var(--panel) 75%,transparent));
+  --glass:linear-gradient(180deg,#fff9,transparent) 0 0/100% 72px no-repeat,color-mix(in oklab,color-mix(in oklab,#fff 30%,var(--panel)) 78%,transparent);
   --glass-line:color-mix(in oklab,var(--accent) 20%,transparent);
   --spark:color-mix(in oklab,var(--accent) 80%,transparent);
   --corner:color-mix(in oklab,var(--accent) 48%,transparent);
@@ -248,7 +249,7 @@ aside .status {--fill:var(--panel)}
     linear-gradient(90deg,var(--corner),var(--glass-line) 60px calc(var(--x) - 70px),var(--spark) var(--x),var(--glass-line) calc(var(--x) + 90px) calc(100% - 60px),var(--corner)) 50% 100%/calc(100% - 2*var(--r)) 1px no-repeat border-box,
     linear-gradient(180deg,var(--corner),var(--glass-line) 46px calc(100% - 34px),var(--corner)) 0 50%/1px calc(100% - 2*var(--r)) no-repeat border-box,
     linear-gradient(180deg,var(--corner),var(--glass-line) 46px calc(100% - 34px),var(--corner)) 100% 50%/1px calc(100% - 2*var(--r)) no-repeat border-box,
-    radial-gradient(ellipse 150px 34px at var(--x) 0,color-mix(in oklab,var(--spark) 17%,transparent),transparent) border-box,
+    radial-gradient(ellipse 150px 34px at var(--x) 0,color-mix(in oklab,var(--spark) 17%,transparent),transparent) 0 0/100% 34px no-repeat border-box,
     var(--fill);
 }
 :root:not([data-theme="classic"]) .shell {box-shadow:0 24px 70px #0006}

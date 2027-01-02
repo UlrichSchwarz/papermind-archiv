@@ -5,7 +5,7 @@ from io import BytesIO
 import pytest
 from fastapi.testclient import TestClient
 
-from archiv import refile, web
+from archiv import fullscan, refile, sheets, stains, web
 from archiv.core import change_summary
 from archiv.local_ai import CANDIDATES
 from archiv.search import search
@@ -77,3 +77,35 @@ def test_browser_keeps_the_interface_but_no_document(store):
     for address in ("/", "/language.js", "/api/documents", f"/api/documents/{doc}/file/original"):
         answer = client.get(address)
         assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+
+
+def test_the_warnings_are_found_without_the_text_of_the_pages(store):
+    """The dashboard asks for them, and a warning stands behind the whole text of its page."""
+    with store.connect() as db:
+        sqls = []
+        db.set_trace_callback(sqls.append)
+        fullscan.plan(db, fullscan.Wish(kinds=["ocr"]), None)
+        db.set_trace_callback(None)
+        for sql in (next(s for s in sqls if "flawed" in s), f"SELECT d.id {stains.WAITING}"):
+            steps = [r["detail"] for r in db.execute("EXPLAIN QUERY PLAN " + sql)]
+            assert any("COVERING INDEX pages_with_warning" in step for step in steps)
+
+
+def test_sheets_are_compared_again_only_after_a_change(store, monkeypatch):
+    calls = []
+    compose = sheets.compose
+    monkeypatch.setattr(sheets, "compose", lambda *a: calls.append(1) or compose(*a))
+    first = sheets.propose(store)
+    first["groups"].append("changed by the caller")
+    assert sheets.propose(store)["groups"] == [] and len(calls) == 1
+    with store.connect(True) as db:
+        db.execute(
+            "INSERT INTO documents(id,sha,name,ext,imported,title) VALUES (1,'1','a.pdf','.pdf','','a')"
+        )
+        db.execute("INSERT INTO jobs(doc,state) VALUES (1,'done')")
+        db.execute("INSERT INTO imports(source,doc,at) VALUES ('Scanner-Test',1,'')")
+        db.execute("INSERT INTO pages SELECT id,version,1,'Strom','OCR','' FROM documents")
+    assert list(sheets.propose(store)["documents"]) == [1] and len(calls) == 2
+    with store.connect(True) as db:
+        db.execute("UPDATE pages SET text='Gas' WHERE doc=1")
+    assert sheets.propose(store)["documents"][1]["labels"] == ["Gas"] and len(calls) == 3
