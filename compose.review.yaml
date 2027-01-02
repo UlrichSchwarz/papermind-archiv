@@ -1,0 +1,10 @@
+# Optional. Mount only the directory of machine-readable update reports.
+services:
+  papermind:
+    volumes:
+      - type: bind
+        source: ${PAPERMIND_REVIEW_DIR:?Set PAPERMIND_REVIEW_DIR to the local reports directory}
+        target: /var/lib/pm-review
+        read_only: true
+        bind:
+          create_host_path: false

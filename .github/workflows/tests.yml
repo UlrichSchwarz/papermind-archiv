@@ -53,6 +53,8 @@ jobs:
           echo "PAPERMIND_APPARMOR=papermind" > .env
       - name: Image bauen
         run: docker compose build --quiet
+      - name: Automatische Nachprüfung im Container
+        run: docker compose run --rm -T -v ./tests:/tests:ro papermind .venv/bin/python /tests/review_runtime.py docker
       - name: Dokumente und Sicherung
         run: docker compose run --rm -T -v ./tests:/tests:ro papermind .venv/bin/python /tests/container.py
       - name: Dienst starten

@@ -273,6 +273,41 @@ Papermind unterscheidet Handlungsbedarf, zu prüfende Punkte, fehlende Nachweise
 
 Firewall, SSH, Netzwerkziele, Systemupdates, Zertifikate, Containerrechte, Konten, Notfallzugang und Alarmierung prüft der Betreiber. Ein Häkchen speichert nur den Zeitpunkt im lokalen Datenverzeichnis und verfällt nach 30 Tagen. Auch nach einem Umzug mit kopiertem Datenverzeichnis die Punkte erneut kontrollieren. Zu jedem dieser Punkte steht ein Prompt zum Kopieren bereit. Er beauftragt den Agenten, der den Server betreut, mit genau dieser Prüfung: zuerst nur lesend, mit Nachweisen und mit Korrekturen erst nach Freigabe. Papermind sendet den Prompt nirgendwohin. Die Liste ändert keine Host-Einstellungen. Sie ergänzt die [OWASP-Empfehlungen für Container](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) und [Sitzungsschutz](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
+### Automatische Nachprüfung der Systemupdates
+
+Im **Sicherheitsbericht → Automatische Nachprüfung der Systemupdates** wählen Administratoren Installation, Uhrzeit und Zeitzone. Die Funktion ist anfangs ausgeschaltet. Der manuelle Haken bleibt unabhängig. Papermind wertet **vorhandene lokale Prüfergebnisse** aus. Die Aktualisierung von Paketlisten, die Prüfung des tatsächlich laufenden Images, Sicherungen, Installationen und Neustarts bleiben Aufgabe der jeweiligen Systemverwaltung.
+
+| Profil | Benötigte Nachweise | Bereitstellung |
+| --- | --- | --- |
+| Raspberry Pi | `host.json` | Lokaler Updateprüfdienst des Pi |
+| LXC | `host.json` und `guest.json` | Host und Gast getrennt prüfen und die Ergebnisse im Gast bereitstellen |
+| Docker | `host.json` und `container.json` | Host und laufendes Image außerhalb der App prüfen und das Berichtsverzeichnis nur lesend einbinden |
+
+**1. Quelle einrichten.** Ein vertrauenswürdiger Prüfdienst schreibt die Berichte in ein eigenes lokales Verzeichnis. Papermind liest standardmäßig `/var/lib/pm-review`. Für LXC oder Raspberry Pi kann der Betreiber im systemd-Drop-in unter `[Service]` mit `Environment=PAPERMIND_REVIEW_DIR=/absoluter/pfad` ein anderes Verzeichnis wählen. Die Änderung der Dienstumgebung wird nach Neuladen des Dienstmanagers und Neustart von Papermind wirksam. Für das Standarddienstkonto eignet sich ein Verzeichnis mit Eigentümer des Prüfdienstes, Gruppe `papermind-app` und Modus `2750`. Die Gruppe wird an neue Berichte vererbt. Nur der Prüfdienst darf die Dateien ändern. Keinen Scanner-, Archiv- oder Schlüsselordner verwenden.
+
+Für Docker den absoluten Host-Pfad in der lokalen `.env` als `PAPERMIND_REVIEW_DIR` setzen. Der Containerbenutzer benötigt Leserechte an den Berichten und Zugriff auf das Verzeichnis. Mit [compose.review.yaml](compose.review.yaml) wird ausschließlich dieser Ordner lesend eingebunden. Beide Compose-Dateien auch bei späteren Starts angeben.
+
+```sh
+docker compose -f compose.yaml -f compose.review.yaml config --quiet
+docker compose -f compose.yaml -f compose.review.yaml up -d
+```
+
+**2. Ergebnisse veröffentlichen.** Das optionale Hilfsprogramm [update_evidence.py](scripts/update_evidence.py) braucht nur Python 3. Es schreibt eine Datei atomar mit Modus `0640`. Der jeweilige Prüfjob ruft es direkt nach seiner eigenen Auswertung auf. Die Variablen im Beispiel stammen aus dem Prüfjob. Nur bei bestätigtem Erfolg und vollständiger Zählung `checked` verwenden. Bei einem Fehler den Fehlerstatus schreiben, damit ein alter Erfolg nicht stehen bleibt.
+
+```sh
+python3 scripts/update_evidence.py "$BERICHTSORDNER" "$ZIEL" checked --security "$SICHERHEIT" --other "$WEITERE"
+# Alternativer Aufruf im Fehlerzweig
+python3 scripts/update_evidence.py "$BERICHTSORDNER" "$ZIEL" failed
+```
+
+Als Ziel gelten `host`, `guest` oder `container`. Weitere Ergebnisse sind `busy`, `blocked` und `incomplete`. Für offene Neustarts und zurückgehaltene Pakete gibt es `--reboot`, `--restart` und `--held`. Mit `--installed` die Zahl installierter Pakete übergeben. Weder Protokolle noch Paketnamen, Zugangsdaten oder Freitext übermitteln.
+
+Bestehende Dienste können stattdessen eine gemeinsame `status.json` mit dem Unix-Zeitpunkt `at` und genau den zum Profil gehörenden Zielobjekten bereitstellen. Sie hat Vorrang vor den Einzeldateien. Jedes Zielobjekt hat die Felder `at` (Unix-Sekunden des Prüflaufs), `state` (`ok`, `review`, `action` oder `unknown`), `codes` (Liste der [unterstützten Gründe](archiv/update_review.py)), `security`, `other` und `installed` (ganze Zahlen von 0 bis 99999). Nur `ok` hat keine Gründe und erfordert null offene Updates und einen gültigen Zeitpunkt. Nur reguläre JSON-Dateien bis 8192 Byte ohne Schreibrecht für alle verwenden. Die Berichte sind lokale Angaben des Betreibers. Papermind kann ihre Herkunft nicht unabhängig bestätigen.
+
+**3. Zeitplan prüfen.** Eine Uhrzeit nach Abschluss aller Prüfläufe wählen. Die Zeitzone gilt für alle Quellen. Beim Speichern, beim Start und täglich zur eingestellten Ortszeit wird der Stand ausgewertet. Ab diesem Zeitpunkt braucht jedes System einen Nachweis vom aktuellen Kalendertag. Nachweise über 26 Stunden gelten immer als veraltet. Verspätete Ergebnisse werden binnen einer Minute berücksichtigt. Zum Anzeigen die Seite neu laden. Bei einem fehlenden oder ungültigen Bericht die Quelle, Dateirechte und Zeitzone kontrollieren. Ohne vollständigen Nachweis wird der Punkt nicht bestätigt.
+
+**Deaktivieren.** Im gleichen Formular **Aus** wählen und speichern. Der bisherige manuelle Prüfpunkt bleibt verfügbar. Externe Prüfdienste und Zeitpläne werden durch die Einstellung nicht verändert.
+
 ### Integrität und Signaturen
 
 Mit den **separaten Prüf-, Signatur- und Speicherdiensten** lässt sich der Weg vom Original bis zum Prüfbericht nachvollziehen.

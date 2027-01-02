@@ -11,10 +11,52 @@
 <div class="actions"><a class="button" href="/sicherheit">Erneut prüfen</a><button type="button" id="print" class="primary">Drucken / PDF</button></div></div>
 <p>Lokale Momentaufnahme ohne Netzwerkscan. Die Prüfdienste liefern ihre letzten Ergebnisse.</p>
 {% set labels = {"action":"Handlungsbedarf","review":"Prüfen","unknown":"Kein Nachweis","ok":"Bestätigt"} %}
+{% set daily = daily_patches %}
+{% if not demo %}
+<details class="reviewSetup" id="update-review">
+<summary>Automatische Nachprüfung der Systemupdates <small>{% if daily.state %}{{ daily.schedule.clock }} · {{ daily.schedule.zone }}{% else %}Nicht eingerichtet{% endif %}</small></summary>
+<form id="reviewForm">
+<p>Der lokale Prüfdienst liefert die Ergebnisse. Papermind prüft sie täglich und installiert keine Updates.</p>
+<div class="scheduleFields">
+<label>Installation<select name="profile">
+<option value="off">Aus</option>
+{% for value, label in [('lxc','LXC · Host und Gast'),('pi','Raspberry Pi'),('docker','Docker · Host und Container')] %}
+<option value="{{ value }}" {% if daily.schedule.profile == value %}selected{% endif %}>{{ _(label) }}</option>
+{% endfor %}
+</select></label>
+<label>Uhrzeit<input type="time" required name="clock" value="{{ daily.schedule.clock }}"></label>
+<label>Zeitzone<input type="text" list="reviewZones" name="zone" required maxlength="80" value="{{ daily.schedule.zone }}" autocomplete="off"></label>
+<datalist id="reviewZones"><option value="UTC"></option></datalist>
+<button class="primary" type="submit">Speichern</button>
+</div>
+<small>Die Zeitzone gilt für alle Systeme. Ab der gewählten Uhrzeit muss für jedes System ein Nachweis vom selben Kalendertag vorliegen.</small>
+<small class="reviewSource">{{ _("Lokale Nachweise") }} · <code id="reviewFiles"></code></small>
+<p role="status" hidden>Installation, Uhrzeit und Zeitzone prüfen.</p>
+</form>
+</details>
+{% endif %}
 <div class="metrics">{% for state,n in counts.items() %}<div class="{{ state }}"><strong>{{ n }}</strong>{{ _(labels[state]) }}</div>{% endfor %}</div>
 <div class="intro"><h2>Automatische Prüfungen</h2><label><input id="filter" type="checkbox" role="switch"> Nur offene Punkte</label></div>
 <div class="auditGroup">
 {% for code,state in rows %}
+{% if code == "daily_patches" %}
+<details class="auditRow {{ state }}" id="daily-patches" {% if state!="ok" %}open{% endif %}>
+<summary><span>Systemupdates</span><b>{{ _(labels[state]) }}</b></summary>
+<div class="finding">
+{% if daily.checked %}<small>{{ _("Nachprüfung") }} · {{ daily.checked }} · {{ daily.schedule.zone }}</small>{% endif %}
+{% if daily.message %}<p>{{ _(daily.message) }}</p>{% endif %}
+{% for part in daily.parts %}
+<div class="reviewPart {{ part.state }}">
+<div>{{ part.name }} · <b>{{ _(labels[part.state]) }}</b> <small>{{ part.stamp }}</small></div>
+{% if part.security or part.other or part.installed %}
+<small>{{ _("Sicherheitsupdates") }} · {{ part.security }} / {{ _("Weitere Updates") }} · {{ part.other }} / {{ _("Installiert") }} · {{ part.installed }}</small>
+{% endif %}
+{% for message in part.messages %}<p>{{ _(message) }}</p>{% endfor %}
+</div>
+{% endfor %}
+{% if state != "ok" %}<small>{{ _(steps["patches"]) }}</small>{% endif %}
+</div></details>
+{% else %}
 <details class="auditRow {{ state }}" {% if state=="action" %}open{% endif %}>
 <summary><span>{{ _(titles[code]) }}</span><b>{{ _(labels[state]) }}</b></summary>
 <div class="finding">
@@ -22,6 +64,7 @@
 <p>{{ _(reasons[code][state]) }}</p>
 {% if state!="ok" %}<strong>Maßnahme</strong><p>{{ _(steps[code]) }}</p>{% endif %}</div>
 </details>
+{% endif %}
 {% endfor %}
 </div>
 <div class="intro manualStart"><h2>Checkliste für Betreiber</h2><span class="meter" aria-live="polite"><strong id="remaining">{{ remaining }}</strong> offen</span></div>
@@ -33,7 +76,7 @@
 <div class="auditGroup">
 {% for code,checked in manual %}
 <div class="operator"><label><input type="checkbox" value="{{ code }}" {% if checked %}checked{% endif %}>
-<span><strong>{{ _(titles[code]) }}</strong><span>{{ _(steps[code]) }}</span><small><time>{{ checked }}</time></small></span></label>
+<span><strong>{{ _(titles[code]) }}</strong><span>{{ _(steps[code]) }}</span>{% if code=="patches" and daily.state %}<small>{{ _("Nachprüfung") }} · {{ _(labels[daily.state]) }}</small>{% endif %}<small><time>{{ checked }}</time></small></span></label>
 <div class="prompt"><button type="button">Prompt kopieren</button><small role="status"></small>
 <details><summary>Prompt ansehen</summary><pre tabindex="0">{{ prompts[code] }}</pre></details></div></div>
 {% endfor %}</div>

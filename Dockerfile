@@ -4,7 +4,7 @@ FROM golang:1-trixie AS age
 RUN CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.4.0 filippo.io/age/cmd/age-keygen@v1.4.0
 FROM python:3.13-slim-trixie
 COPY --from=age /go/bin/ /usr/local/bin/
-RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr bubblewrap ghostscript libheif-examples libreoffice-calc-nogui libreoffice-writer-nogui fonts-liberation && rm -rf /var/lib/apt/lists/* && python -m pip uninstall --yes --quiet --root-user-action=ignore pip && python -m compileall -q /usr/local/lib/python3.13 && useradd --create-home app
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr bubblewrap ghostscript libheif-examples libreoffice-calc-nogui libreoffice-writer-nogui fonts-liberation && rm -rf /var/lib/apt/lists/* && python -m pip uninstall --yes --quiet --root-user-action=ignore pip && python -m compileall -q /usr/local/lib/python3.13 && useradd --create-home app
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 # Every document starts new Python processes. Without bytecode each one compiles all modules again.
