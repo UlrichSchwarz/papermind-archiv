@@ -1,15 +1,18 @@
 """Owner-only, local evidence. No network calls, shell commands or changes to the host."""
 
+import json
 import os
 import shutil
 import sqlite3
 import sys
 import time
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
-from . import access, dashboard, integrity, releases
+from . import access, dashboard, i18n, integrity, releases
+from .core import BASE
 from .search import AgentPolicy
 
 DAY = 86400
@@ -51,6 +54,31 @@ def confirmed(home, name, now):
         return stamp(ts) if recent(ts, 30 * DAY, now) else ""
     except (OSError, ValueError):
         return ""
+
+
+@lru_cache
+def prompts(language):
+    """A complete task for the agent of whoever runs the server, one for each manual check."""
+    t = json.loads((BASE / "prompts" / f"{language}.json").read_text("utf-8"))
+    titles = i18n.catalog(language)
+
+    def section(name, lines):
+        return f"{t[name]}:\n" + "\n".join(lines)
+
+    def write(name):
+        point, title = t["points"][name], TITLES[name]
+        return "\n\n".join(
+            [
+                t["intro"],
+                f"{t['point']}: {titles.get(title, title)}\n{t['goal']}: {point['goal']}",
+                section("rules", [f"- {x}" for x in t["rule_list"]]),
+                section("facts", [f"- {x}" for x in t["fact_list"]]),
+                section("steps", [f"{i}. {x}" for i, x in enumerate(point["steps"], 1)]),
+                section("report", [f"- {x}" for x in t["report_list"]]),
+            ]
+        )
+
+    return {name: write(name) for name in MANUAL}
 
 
 def privileges():
