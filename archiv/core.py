@@ -194,7 +194,18 @@ class Archive:
             raise PermissionError("Privates Datenverzeichnis mit Modus 0700 erforderlich.")
         self.db = self.home / "archiv.sqlite"
         # Loaded here, because its parts need this module.
-        from . import checks, copies, edits, fullscan, history, i18n, summaries, usage, vault
+        from . import (
+            checks,
+            copies,
+            edits,
+            fullscan,
+            history,
+            i18n,
+            sheets,
+            summaries,
+            usage,
+            vault,
+        )
         from .progress import Progress
 
         self.progress = Progress()
@@ -238,6 +249,7 @@ class Archive:
             db.execute(edits.TABLE)
             db.execute(checks.TABLE)
             db.execute(copies.TABLE)
+            db.execute(sheets.TABLE)
             db.execute(summaries.TABLE)
             db.execute(history.TABLE)
             db.execute(history.CHANGES)

@@ -367,3 +367,60 @@ def test_owner_only(store, monkeypatch):
         csrf = web.get("/").text.split('name="csrf" content="')[1].split('"')[0]
         done = web.post("/api/sheets", json=body, headers={"X-CSRF": csrf})
         assert done.status_code == 200 and len(done.json()["created"]) == 2, done.text
+
+
+def test_a_refused_proposal_does_not_come_back(store):
+    a, b = (stack(store, [text], f"{n}.pdf")["id"] for n, text in enumerate(LETTER))
+    assert together(sheets.propose(store)) == [[(a, 1), (b, 1)]]
+    with store.connect(True) as db:
+        sheets.keep(db, sheets.Kept(documents=[a, b]))
+        assert not db.execute("SELECT 1 FROM trash").fetchone()
+        assert not db.execute("SELECT 1 FROM events WHERE actor='Nutzer'").fetchone()
+    proposal = sheets.propose(store)
+    assert together(proposal) == [[(a, 1)], [(b, 1)]]
+    assert all(g["unchanged"] for g in proposal["groups"])
+    # The owner may still join them by hand.
+    proposal["groups"] = [{"pages": [[a, 1], [b, 1]]}]
+    assert len(apply(store, proposal)["created"]) == 1
+
+
+def test_a_sheet_taken_out_stays_apart_from_the_new_document(store):
+    a, b, c = (stack(store, [t], f"{n}.pdf")["id"] for n, t in enumerate([*LETTER, POWER[0]]))
+    with store.connect(True) as db:
+        sheets.keep(db, sheets.Kept(documents=[a, b], out=c))
+        assert sheets.parted(db) == {(a, c), (c, a), (b, c), (c, b)}
+        with pytest.raises(ValueError):
+            sheets.keep(db, sheets.Kept(documents=[a, 999]))
+    proposal = sheets.propose(store)
+    proposal["groups"] = [{"pages": [[a, 1], [b, 1]]}, {"pages": [[c, 1]]}]
+    (new,) = apply(store, proposal)["created"]
+    with store.connect() as db:
+        assert (c, new) in sheets.parted(db)
+
+
+def test_a_stack_can_stay_as_it_is(store):
+    d = stack(store, [DOCTOR[0], POWER[0]])["id"]
+    assert len(sheets.propose(store)["groups"]) == 2
+    with store.connect(True) as db:
+        db.execute("UPDATE documents SET warning=? WHERE id=?", ("A · " + sheets.SEVERAL, d))
+        sheets.keep(db, sheets.Kept(documents=[d]))
+        assert db.execute("SELECT warning FROM documents WHERE id=?", (d,)).fetchone()[0] == "A"
+        pages = db.execute("SELECT * FROM pages WHERE doc=?", (d,)).fetchall()
+        assert sheets.several_warning(db, d, pages) == ""
+    assert sheets.propose(store)["groups"][0]["unchanged"]
+
+
+def test_the_same_form_filled_in_twice_is_two_documents():
+    form = (
+        "Praxis Beispiel\nPrivatliquidation und Einverständniserklärung\nDiagnose {}\n"
+        "Die Durchführung obiger Leistung erfolgt auf meinen eigenen Wunsch nach eingehender "
+        "Aufklärung, auch darüber, dass diese Rechnung nicht von der Krankenkasse erstattet "
+        "werden kann, weil sie keine vertragliche Leistung entsprechend Gesetzbuch darstellt.\n"
+        "Kosten für oben aufgeführte Leistung trage ich selbst, Unterschrift, Datum\n"
+    )
+    pages = [
+        sheets.facts(form.format(x)) | {"doc": n, "original": 1, "style": None, "shape": 1.4}
+        for n, x in enumerate(("Ultraschall Brust", "Ultraschall Organe"))
+    ]
+    groups, _ = sheets.cluster(pages, sheets.rarity(pages))
+    assert len(groups) == 2

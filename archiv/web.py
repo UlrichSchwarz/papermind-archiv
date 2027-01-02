@@ -1497,6 +1497,12 @@ def make_app(archive=None, start=True):
     def sheet_arrangement(item: sheets.Arrangement):
         return sheets.rearrange(store, item)
 
+    @app.post("/api/sheets/keep")
+    def sheets_kept(item: sheets.Kept):
+        with store.connect(True) as db:
+            sheets.keep(db, item)
+        return {"ok": True}
+
     @app.post("/api/gallery/selection")
     def gallery_selection(item: GallerySelection):
         return store.gallery_tags(item.ids)

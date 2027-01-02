@@ -15,7 +15,7 @@ from collections import Counter
 from copy import deepcopy
 from datetime import UTC, date, datetime, timedelta
 from functools import cache, lru_cache
-from itertools import pairwise
+from itertools import combinations, combinations_with_replacement, pairwise
 from pathlib import Path
 from unicodedata import combining, normalize
 
@@ -28,6 +28,8 @@ from .core import apply_tag_delta, checksum, event, index_metadata, nfkc, refkey
 from .isolation import result_file, sandbox
 
 MAX_SHEETS = 200
+# Two documents that the owner keeps apart. With a=b this document stays exactly as it is.
+TABLE = "CREATE TABLE IF NOT EXISTS sheet_marks (a INTEGER, b INTEGER, PRIMARY KEY(a,b))"
 SOURCE = "Blattsortierung"
 SCANNER = """EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
     AND (i.source IN ('Scanner-TrueNAS','Scanner-Test') OR i.source LIKE '/%.pdf'))"""
@@ -355,7 +357,15 @@ def compare(a, b, weight):
     common = {v for v in common if not any(v in s or s in v for s in a["ibans"] | shared)}
     if common:
         add(min(2.0, sum(0.8 * weight(v) for v in common)), "gleiche Nummern im Text")
-    top = sum(weight(w) for w in a["words"].keys() & b["words"].keys())
+    # The same form, filled in twice. The next page of a letter does not repeat the last one.
+    common = a["words"].keys() & b["words"].keys()
+    if (
+        not (a["number"] or b["number"])
+        and len(common) >= 20
+        and len(common) >= 0.7 * len(a["words"].keys() | b["words"].keys())
+    ):
+        add(-6)
+    top = sum(weight(w) for w in common)
     size = min(mass(a, weight), mass(b, weight))
     if size > 0:
         likeness = top / (size + 4)
@@ -404,7 +414,7 @@ def rarity(sheets, db=None):
     return weight
 
 
-def cluster(sheets, weight, pairs=()):
+def cluster(sheets, weight, pairs=(), apart=()):
     """Join the best pairs first. One clear contradiction anywhere in a group blocks a join."""
     n = len(sheets)
     group = {i: [i] for i in range(n)}
@@ -414,6 +424,8 @@ def cluster(sheets, weight, pairs=()):
     for i in range(n):
         for j in range(i + 1, n):
             clues = compare(sheets[i], sheets[j], weight)
+            if (sheets[i]["doc"], sheets[j]["doc"]) in apart:
+                clues.append((-99, ""))
             against[i, j] = sum(v for v, _ in clues if v < 0)
             ranked.append((sum(v for v, _ in clues) - 2.0, i, j, clues))
     links = {i: [] for i in range(n)}
@@ -494,7 +506,11 @@ def several_warning(db, doc, pages):
         and not db.execute("SELECT 1 FROM documents d WHERE id=? AND " + SCANNED, (doc,)).fetchone()
     ):
         return ""
-    if db.execute("SELECT 1 FROM imports WHERE doc=? AND source=?", (doc, SOURCE)).fetchone():
+    if db.execute(
+        """SELECT 1 FROM imports WHERE doc=? AND source=?
+        UNION SELECT 1 FROM sheet_marks WHERE a=? AND b=?""",
+        (doc, SOURCE, doc, doc),
+    ).fetchone():
         return ""
     return SEVERAL if several(pages) else ""
 
@@ -531,7 +547,8 @@ def candidates(db, filed=False, first=0):
     return db.execute(
         f"""SELECT d.id,d.title,d.name,d.ext,d.version,d.revision,d.state,d.sha,d.party,d.kind,
         {SCANNER} scanner,EXISTS(SELECT 1 FROM imports i WHERE i.doc=d.id
-          AND i.source='{SOURCE}') arranged FROM documents d
+          AND i.source='{SOURCE}') OR EXISTS(SELECT 1 FROM sheet_marks m WHERE m.a=d.id
+          AND m.b=d.id) arranged FROM documents d
         JOIN jobs j ON j.doc=d.id WHERE j.state='done' AND d.legacy_id IS NULL
         AND d.id NOT IN (SELECT doc FROM trash)
         AND (d.ext='.pdf' OR EXISTS(SELECT 1 FROM files f WHERE f.doc=d.id AND f.role='ocr'
@@ -576,7 +593,8 @@ def read(db, filed, first):
         found.append((d, rows))
     # How rare a word is depends on all pages.
     size = db.execute("SELECT count(*) FROM pages_fts").fetchone()[0]
-    state = hashlib.sha256(repr((size, skipped, setting)).encode())
+    marks = [tuple(r) for r in db.execute("SELECT a,b FROM sheet_marks WHERE a<b ORDER BY a,b")]
+    state = hashlib.sha256(repr((size, skipped, setting, marks)).encode())
     for d, rows in found:
         state.update(repr((tuple(d), [tuple(r) for r in rows])).encode())
     return found, skipped, setting, state.hexdigest()
@@ -657,7 +675,7 @@ def compose(store, db, found, skipped, setting, duplex):
         for i, (a, b) in enumerate(pairwise(sheets))
         if a["doc"] == b["doc"] and a["doc"] in arranged
     ]
-    joined, _ = cluster(sheets, rarity(sheets, db), pairs)
+    joined, _ = cluster(sheets, rarity(sheets, db), pairs, parted(db))
     groups = []
     for members, links in joined:
         kept = (
@@ -695,6 +713,56 @@ class Arrangement(Contract):
     groups: list[list[tuple[int, int]]] = Field(max_length=MAX_SHEETS)
     # Sheets that no new document gets. They stay in the former scan.
     removed: list[tuple[int, int]] = Field(default=[], max_length=MAX_SHEETS)
+
+
+class Kept(Contract):
+    documents: list[int] = Field(min_length=1, max_length=MAX_SHEETS)
+    # Only this one does not belong to the others. Without it, all of them stay as they are.
+    out: int | None = None
+
+
+def parted(db):
+    rows = db.execute("SELECT a,b FROM sheet_marks WHERE a<b").fetchall()
+    return {pair for a, b in rows for pair in ((a, b), (b, a))}
+
+
+def part(db, pairs):
+    db.executemany(
+        "INSERT OR IGNORE INTO sheet_marks(a,b) VALUES (?,?)",
+        {(min(pair), max(pair)) for pair in pairs},
+    )
+
+
+def keep(db, plan):
+    """The owner says no to a proposal. Nothing changes except that it does not come back."""
+    docs = set(plan.documents) | ({plan.out} if plan.out else set())
+    if not docs <= {d["id"] for d in candidates(db, True)}:
+        raise ValueError("Ein Dokument wurde inzwischen geändert. Bitte die Zuordnung neu öffnen.")
+    if plan.out:
+        part(db, [(plan.out, doc) for doc in docs - {plan.out}])
+        return
+    part(db, combinations_with_replacement(sorted(docs), 2))
+    for doc in docs:
+        (warning,) = db.execute("SELECT warning FROM documents WHERE id=?", (doc,)).fetchone()
+        rest = " · ".join(note for note in warning.split(" · ") if note != SEVERAL)
+        if rest != warning:
+            db.execute("UPDATE documents SET warning=? WHERE id=?", (rest, doc))
+        # Not as an action of the user, which would rule out the automatic filing.
+        others = ", ".join(f"D-{other}" for other in sorted(docs - {doc}))
+        event(db, doc, "Beim Zuordnen einzeln behalten", others)
+
+
+def inherit(db, created, groups):
+    """What was kept apart stays apart in the new documents, and so do the parts of one scan."""
+    heirs = {}
+    for doc, group in zip(created, groups):
+        for source, _ in group:
+            heirs.setdefault(source, set()).add(doc)
+    pairs = [pair for docs in heirs.values() for pair in combinations(docs, 2)]
+    for a, b in db.execute("SELECT a,b FROM sheet_marks WHERE a<b").fetchall():
+        if a in heirs or b in heirs:
+            pairs += [(x, y) for x in heirs.get(a, {a}) for y in heirs.get(b, {b}) if x != y]
+    part(db, pairs)
 
 
 busy = threading.Lock()
@@ -806,5 +874,6 @@ def _rearrange(store, plan):
             if gone:
                 detail.append("Beim Zuordnen gelöscht: S. " + ", ".join(gone))
             event(db, source, "Papierkorb · Freigaben entzogen", " · ".join(detail), "Nutzer")
+        inherit(db, created, groups)
         twins.settle(db, created)
     return {"created": created, "replaced": used}
